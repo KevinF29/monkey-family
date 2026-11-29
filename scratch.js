@@ -22,7 +22,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const label=r=>!r?"":r.t==="ban"?r.v+" banane"+(r.v>1?"s":""):r.t==="boost"?r.v+" booster"+(r.v>1?"s":""):(r.v/60)+" h d'attente en moins";
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const rpc=(n,a)=>window.MF_RPC(n,a||{});
-const ERR={no_bananas:"Pas assez de bananes.",scratch_limit:"Plus de tickets payants aujourd'hui : reviens demain !",scratch_free_used:"Ton ticket gratuit du jour est déjà pris.",scratch_closed:"Les tickets ne sont pas encore en vente.",not_member:"Ton accès est en pause."};
+const ERR={no_bananas:"Pas assez de bananes.",scratch_limit:"Plus de tickets payants aujourd'hui : reviens demain !",scratch_free_used:"Ton ticket gratuit du jour est déjà pris.",scratch_closed:"Le Monkey Cash n'est pas dans les jeux de cette semaine.",not_member:"Ton accès est en pause."};
 const errText=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:"Connexion impossible : réessaie dans un instant.";};
 
 /* ---------- état ---------- */
@@ -189,8 +189,8 @@ function build(){
    <p class="sc-note" id="scOpenNote"></p>
    <div class="sc-bar"><button type="button" class="sc-sbtn sc-warn" id="scOpen"></button></div>
    <h3>Chances par ticket</h3>
-   <ul class="sc-odds">${[["Jackpot · 3 boosters","1 %"],["1 booster","2,5 %"],["25 🍌","4 %"],["−2 h d'attente","5 %"],["10 🍌","10 %"],["5 🍌","15 %"],["Perdu","62,5 %"]].map(([a,b])=>`<li><span>${a}</span><b>${b}</b></li>`).join("")}</ul>
-   <p class="sc-note">Un ticket gagne un peu plus d'1 fois sur 3 (37,5 %). Un ticket payant rend en moyenne 4,95 🍌 pour 5 🍌 (en comptant un booster à 40 🍌), sans compter le sablier.</p>
+   <ul class="sc-odds">${[["Jackpot · 3 boosters","1 %"],["1 booster","3 %"],["25 🍌","5 %"],["−2 h d'attente","7 %"],["10 🍌","12 %"],["5 🍌","17 %"],["Perdu","55 %"]].map(([a,b])=>`<li><span>${a}</span><b>${b}</b></li>`).join("")}</ul>
+   <p class="sc-note">Un ticket gagne presque 1 fois sur 2 (45 %). Un ticket payant rend en moyenne 5,7 🍌 pour 5 🍌 (en comptant un booster à 40 🍌), sans compter le sablier.</p>
   </aside>
   <div class="sc-jp" id="scJp" hidden><div class="sc-rays"></div><div class="sc-jpin"><img class="sc-coin" id="scJpImg" alt=""><div class="sc-jpt" id="scJpT"></div><div class="sc-jps" id="scJpS"></div><button type="button" class="sc-btn" id="scJpOk">Récupérer</button></div></div>`;
   document.body.appendChild(root);
@@ -207,6 +207,7 @@ function build(){
   setSound(sound);
   $("#scVib").addEventListener("change",e=>{buzz=e.target.checked;});
   $("#scAdd").addEventListener("click",async e=>{e.target.disabled=true;try{const st=await rpc("mf_admin_bananas",{p_n:50});if(INFO)INFO.state=st;applyState(st);say("+50 bananes sur ton compte.");}catch(x){say(errText(x),"bad");}e.target.disabled=false;render();});
+  if(window.MF_MYSTERY)$("#scReset").parentNode.appendChild(window.MF_MYSTERY.adminButton("scratch"));
   $("#scReset").addEventListener("click",async e=>{e.target.disabled=true;try{take(await rpc("mf_scratch_admin",{p_action:"reset"}));T=null;phase="none";paintGrid();foil.reset();say("Ton ticket gratuit et tes tickets payants du jour sont rendus.");}catch(x){say(errText(x),"bad");}e.target.disabled=false;render();});
   $("#scOpen").addEventListener("click",openToAll);
   $("#scJp").addEventListener("click",e=>{if(e.target.id==="scJp"||e.target.id==="scJpOk"||e.target.closest(".sc-jpin"))closeJp();});
@@ -269,6 +270,7 @@ async function buy(paid){
   busy=true;render();audio();
   const f=force;force="";const fs=$("#scForce");if(fs)fs.value="";
   try{const r=await rpc("mf_scratch_buy",{p_paid:!!paid,p_force:f||null});take(r);
+    if(r.pending&&r.pending.mys&&window.MF_MYSTERY)await window.MF_MYSTERY.show(r.pending.mys);
     if(r.pending)show(r.pending,true);else say(idleText());applyState(hidden());}
   catch(e){say(errText(e),"bad");try{take(await rpc("mf_scratch_status"));}catch(x){}}
   busy=false;render();
