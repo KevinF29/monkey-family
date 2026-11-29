@@ -3,11 +3,13 @@
    par lot : la plus haute gagne un lot positif, la plus BASSE prend une perte, les mises identiques s'annulent.
    Le lot suivant arrive dès que tout le monde a misé (au plus tard 1 h après). Tout se passe sur le serveur (mf_cri_*, supabase-criee.sql).
    Jeu de l'Arène, toujours là. Visible par l'admin seulement tant que le jeu n'est pas ouvert (réglages admin → « Ouvrir à tous »).
-   Pas encore d'illustrations : si packs/cri-logo.webp existe, il remplace le titre en texte. */
+   Images de Kévin (packs/cri-*.webp, facultatives) : sans elles, titre en texte, fond dégradé, lots dessinés, pas de singe. */
 (function(){
 "use strict";
 
 const LOGO="packs/cri-logo.webp";
+const IMG={fond:"packs/cri-fond.webp",singe:"packs/cri-singe.webp",adjuge:"packs/cri-adjuge.webp",dos:"packs/cri-dos.webp",
+ boost2:"packs/cri-boost2.webp",boost1:"packs/cri-boost1.webp",sablier:"packs/cri-sablier.webp",bananes:"packs/cri-bananes.webp",perte:"packs/cri-perte.webp"};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ERR={cri_closed:"La Criée n'est pas ouverte en ce moment.",cri_over:"La Criée du jour est terminée.",cri_already:"Tu es déjà inscrit.",
  cri_not_in:"Tu ne fais pas partie de cette Criée.",cri_not_open:"Pas de lot en vente pour l'instant.",cri_bad:"Cette carte n'est plus dans ta main.",not_member:"Ton accès est en pause."};
@@ -25,14 +27,15 @@ const rk=r=>r===1?"1er":`${r}e`;
 /* ---------- style ---------- */
 const CSS=`
 #mfCRI{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;align-items:center;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;color:#fbf3dc;font:16px/1.45 Quicksand,system-ui,sans-serif;
- background:#3a1f0e;background-image:radial-gradient(ellipse at 50% -10%,#b0702a,transparent 60%),repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 2px,transparent 2px 46px),linear-gradient(180deg,#5a3216,#24120a)}
+ background:#3a1f0e;background-image:linear-gradient(rgba(30,14,4,.30),rgba(30,14,4,.62)),url(${IMG.fond}),radial-gradient(ellipse at 50% -10%,#b0702a,transparent 60%),linear-gradient(180deg,#5a3216,#24120a);
+ background-size:cover,cover,auto,auto;background-position:center}
 #mfCRI[hidden]{display:none}
 #mfCRI *{box-sizing:border-box;min-width:0}
 #mfCRI [hidden]{display:none!important}
 #mfCRI,#mfCRI *{-webkit-tap-highlight-color:transparent}
 #mfCRI button:focus-visible{outline:3px solid #8fd3ff;outline-offset:2px}
 .cr-top{flex:none;position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:max(8px,env(safe-area-inset-top)) 58px 6px}
-.cr-logo{display:block;height:clamp(44px,8svh,84px);width:auto;max-width:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.cr-logo{display:block;height:clamp(56px,11svh,112px);width:auto;max-width:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
 .cr-logoT{margin:0;font:400 clamp(24px,6.6vw,34px)/1.1 "Titan One",sans-serif;color:#ffd23f;text-shadow:0 3px 0 #6b3f1d;text-align:center}
 .cr-btn{position:absolute;top:max(8px,env(safe-area-inset-top));width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(40,20,8,.85);color:#ffd23f;font:700 19px Quicksand,sans-serif;cursor:pointer;display:grid;place-items:center}
 .cr-btn.l{left:10px}.cr-btn.r{right:10px}
@@ -40,7 +43,7 @@ const CSS=`
 .cr-chip{background:#2a1408;border:1px solid #7a4a20;border-radius:999px;padding:3px 10px;font-weight:700;font-size:13.5px;white-space:nowrap}
 .cr-chip b{color:#ffd23f}
 .cr-main{flex:1;min-height:0;width:100%;max-width:560px;overflow-y:auto;overscroll-behavior:contain;padding:4px 12px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
-.cr-box{background:rgba(0,0,0,.30);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px}
+.cr-box{background:rgba(36,16,4,.74);border:1px solid rgba(255,210,63,.22);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border-radius:16px;padding:12px}
 .cr-box h3{margin:0 0 8px;font:400 16px "Titan One",sans-serif;color:#ffd23f;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .cr-box h3 small{font:700 12.5px Quicksand,sans-serif;color:#f0dcb8}
 .cr-ban{text-align:center;font-weight:700}
@@ -56,7 +59,16 @@ const CSS=`
 .cr-lot.x{background:linear-gradient(160deg,#d0503a,#7a1a12)}
 .cr-lot.t{background:linear-gradient(160deg,#5ab0ff,#1f4f9a)}
 .cr-lot.b{background:linear-gradient(160deg,#ffd86a,#c48a12);color:#4a2a00;text-shadow:0 1px 0 rgba(255,255,255,.5)}
-.cr-lot.q{background:repeating-linear-gradient(45deg,#6b3f1d 0 10px,#5a3216 10px 20px);font-size:40px;color:#ffd23f}
+.cr-lot.q{background:url(${IMG.dos}) center/100% 100% no-repeat,repeating-linear-gradient(45deg,#6b3f1d 0 10px,#5a3216 10px 20px);font-size:40px;color:#ffd23f;border:0;box-shadow:0 6px 14px rgba(0,0,0,.45)}
+.cr-lot.q.img{font-size:0}
+.cr-lot .im{width:74px;height:74px;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));margin-bottom:2px}
+.cr-lot .lb{font:400 24px/1 "Titan One",sans-serif}
+.cr-lot.b .lb{font-size:16px}
+.cr-ban.sg{display:flex;align-items:center;gap:10px;text-align:left}
+.cr-ban .sgi{flex:none;height:96px;width:auto;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}
+.cr-ban .sgi.hit{animation:crHit .45s cubic-bezier(.2,1.6,.4,1) both}
+.cr-ban .sgt{flex:1}
+@keyframes crHit{0%{transform:rotate(-8deg) scale(.9)}60%{transform:rotate(3deg) scale(1.06)}100%{transform:none}}
 .cr-lot.new{animation:crFlip .6s cubic-bezier(.2,1.4,.4,1) both}
 .cr-lotd{flex:1;display:flex;flex-direction:column;gap:6px}
 .cr-dir{font:400 16px/1.2 "Titan One",sans-serif}
@@ -124,7 +136,7 @@ const CSS=`
 .cr-toast.on{transform:translate(-50%,0);opacity:1}
 @keyframes crFlip{from{transform:rotateY(90deg) scale(.8);opacity:0}to{transform:none;opacity:1}}
 @keyframes crPop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
-@media(prefers-reduced-motion:reduce){.cr-toast,.cr-panel{transition:none}.cr-lot.new,.cr-card,.cr-res.new{animation:none}.cr-c.on,.cr-c:active,.cr-big:active{transform:none}}
+@media(prefers-reduced-motion:reduce){.cr-toast,.cr-panel{transition:none}.cr-lot.new,.cr-card,.cr-res.new,.cr-ban .sgi.hit{animation:none}.cr-c.on,.cr-c:active,.cr-big:active{transform:none}}
 `;
 
 /* ---------- état ---------- */
@@ -142,10 +154,13 @@ const live=()=>run()&&!!S.lot;
 
 /* ---------- morceaux d'écran ---------- */
 function lotCard(v,b,h,isNew){const cls=b>0?"b":h>0?"t":v<0?"x":"g",x=[];
- if(b>0)x.push(`<small>${b} booster${b>1?"s":""}</small>`);if(h>0&&b>0)x.push(`<small>et ${esc(htxt(h))}</small>`);
+ const src=b>1?IMG.boost2:b>0?IMG.boost1:h>0?IMG.sablier:v<0?IMG.perte:IMG.bananes;
+ const emo=b>0?(b>1?"🎁🎁":"🎁"):h>0?"⏳":v<0?"🪰":"🍌";
+ const lb=b>0?`${b} booster${b>1?"s":""}`:h>0?`-${h%60?h+" min":h/60+" h"}`:`${sgn(v)}`;
+ if(h>0&&b>0)x.push(`<small>et ${esc(htxt(h))}</small>`);
  if(v&&(b>0||h>0))x.push(`<small>et ${esc(sgn(v))} 🍌</small>`);
- const main=b>0?`<span class="e">${b>1?"🎁🎁":"🎁"}</span>`:h>0?`<span class="e">⏳</span>-${h%60?h+"<small>min</small>":h/60+" h"}<small>d'attente</small>`:`${esc(sgn(v))}<small>🍌</small>`;
- return `<div class="cr-lot ${cls}${isNew?" new":""}" aria-hidden="true">${main}${x.join("")}</div>`;}
+ if(!b&&h>0)x.push(`<small>d'attente</small>`);
+ return `<div class="cr-lot ${cls}${isNew?" new":""}" aria-hidden="true"><img class="im" src="${src}" alt="" data-emo="${emo}"><span class="lb">${esc(lb)}</span>${x.join("")}</div>`;}
 // lots encore à venir (le paquet du jour est public, l'ordre non)
 function leftLots(){const all=(S.items||[]).map(x=>({v:+x.v||0,b:+x.b||0,h:+x.h||0}));
  const out=(S.rounds||[]).map(r=>({v:+r.lv||0,b:+r.lb||0,h:+r.lh||0}));if(S.lot)out.push({v:+S.lot.lv||0,b:+S.lot.lb||0,h:+S.lot.lh||0});
@@ -161,7 +176,7 @@ function bannerHTML(){const n=+S.inN||0,need=+S.minPlayers||2;
 function lotHTML(){const L=S.lot,isNew=S.step+1>shownStep();
  const left=leftLots().map(x=>`<span class="${x.b?"b":x.h?"t":x.v<0?"x":"g"}">${x.b?"🎁".repeat(Math.min(x.b,3)):x.h?"⏳ -"+(x.h%60?x.h+" min":x.h/60+" h"):esc(sgn(x.v))}</span>`).join("");
  const head=`<h3>Le lot en vente<small>${esc(S.step)}/${esc(S.cards)} adjugés</small></h3>`;
- if(!L)return `${head}<div class="cr-lotw"><div class="cr-lot q" aria-hidden="true">?</div><div class="cr-lotd"><span class="cr-sub">${run()?"Le commissaire-priseur singe prépare le premier lot…":"Plus rien à vendre aujourd'hui."}</span></div></div>${left&&run()?`<div class="cr-left" aria-label="Lots à venir">${left}</div>`:""}`;
+ if(!L)return `${head}<div class="cr-lotw"><div class="cr-lot q${dosOK?" img":""}" aria-hidden="true">?</div><div class="cr-lotd"><span class="cr-sub">${run()?"Le commissaire-priseur singe prépare le premier lot…":"Plus rien à vendre aujourd'hui."}</span></div></div>${left&&run()?`<div class="cr-left" aria-label="Lots à venir">${left}</div>`:""}`;
  const pos=!!L.pos;
  return `${head}<div class="cr-lotw" role="group" aria-label="Lot ${S.step+1} : ${esc(lt(L))}">${lotCard(+L.v,+L.b,+L.h||0,isNew)}<div class="cr-lotd">
    <span class="cr-dir ${pos?"up":"dn"}">${pos?"⬆️ La plus HAUTE mise l'emporte":"⬇️ La plus BASSE mise prend la perte"}</span>
@@ -201,15 +216,21 @@ function playersHTML(){const L=S.players||[],me=S.me_uid,lv=live();if(!L.length)
 function logHTML(){const R=(S.rounds||[]).slice(0,-1).reverse();if(!R.length)return "";
  return `<div class="cr-box"><h3>Les lots précédents<small>${R.length}</small></h3><ul class="cr-log">${R.map(r=>`<li>Lot ${esc(r.s)} · ${esc(lt(r))} : ${r.w?`${esc(nameOf(r.w))} (${esc(r.wc)})`:"tout s'est annulé"}<br><small class="cr-sub">${(r.bids||[]).map(b=>`${esc(nameOf(b.uid))} ${esc(b.c)}`).join(" · ")}</small></li>`).join("")}</ul></div>`;}
 
+let adjUntil=0,dosOK=false;
+function singe(old){const last=(S.rounds||[]).slice(-1)[0],fresh=old>=0&&last&&+last.s>old;
+ if(fresh){adjUntil=Date.now()+3500;setTimeout(()=>{if(root&&!root.hidden&&!busy)render();},3600);}
+ const adj=S.status!=="run"||Date.now()<adjUntil;
+ return `<img class="sgi${fresh?" hit":""}" src="${adj?IMG.adjuge:IMG.singe}" alt="" aria-hidden="true">`;}
 function render(){if(!root||!S)return;const st=S.state,old=shownStep();
  $("#crBan").textContent=st?st.bananas:"…";$("#crStep").textContent=`${S.step}/${S.cards}`;
  const last=(S.rounds||[]).slice(-1)[0];
- $("#crMain").innerHTML=`<div class="cr-box">${bannerHTML()}</div>
+ $("#crMain").innerHTML=`<div class="cr-box cr-ban sg">${singe(old)}<div class="sgt">${bannerHTML()}</div></div>
   <div class="cr-box">${lotHTML()}</div>
   <div class="cr-box">${meHTML()}</div>
   ${last?`<div class="cr-box"><h3>Dernier lot</h3>${roundHTML(last,old>=0&&+last.s>old)}</div>`:""}
   <div class="cr-box"><h3>Les enchérisseurs<small>${esc(S.inN)} joueur${+S.inN>1?"s":""}</small></h3>${playersHTML()}</div>
   ${logHTML()}`;
+ root.querySelectorAll("#crMain img").forEach(i=>{i.onerror=()=>{const e=i.dataset.emo;if(e){const s=document.createElement("span");s.className="e";s.textContent=e;i.replaceWith(s);}else i.remove();};});
  const j=$("#crJoin");if(j)j.addEventListener("click",join);
  root.querySelectorAll("button.cr-c").forEach(b=>b.addEventListener("click",()=>bid(+b.dataset.c)));
  $("#crHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(fmtDay(h.day))} : ${h.rank?`${esc(rk(+h.rank))}, `:""}${esc(sgn(+h.score))} 🍌 → +${esc(h.gain)} 🍌${+h.boost?` et ${esc(h.boost)} 🎁`:""}${+h.mins?` et ⏳ ${esc(htxt(+h.mins))}`:""}</li>`).join("");
@@ -276,6 +297,7 @@ function build(){
  <div class="cr-toast" role="status"></div>`;
  document.body.appendChild(root);
  $("#crAdm").hidden=!ADMIN;
+ {const d=new Image();d.onload=()=>{dosOK=true;if(S&&!root.hidden)render();};d.src=IMG.dos;}
  const lg=$(".cr-logo");lg.onload=()=>{if(lg.naturalWidth){lg.hidden=false;$(".cr-logoT").hidden=true;}};
  root.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($(".cr-ov"))return;if($("#crPanel").classList.contains("open"))panel(false);else close();});
  $("#crClose").addEventListener("click",close);
