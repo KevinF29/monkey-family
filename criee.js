@@ -185,6 +185,10 @@ function lotHTML(){const L=S.lot,isNew=S.step+1>shownStep();
    ${+L.n>1?`<span class="cr-pot">Avec le report de ${+L.n-1} lot${+L.n>2?"s":""} : ${esc(lt(L))}</span>`:""}
    <span class="cr-sub">Les mises identiques s'annulent. Si tout s'annule, le lot reste en jeu et s'ajoute au suivant.</span></div></div>
   ${left?`<div class="cr-left" aria-label="Lots à venir après celui-ci">${left}</div>`:""}`;}
+// inscription à la Criée de demain (quand celle du jour est finie)
+function nextHTML(){const nx=S.next||{};
+ if(nx.joined)return `<div class="cr-join"><p><b>Tu es inscrit pour la Criée de demain</b> (ouverture ${esc(hh(+nx.startAt))}).</p><p class="cr-sub">${+nx.n} joueur${+nx.n>1?"s":""} inscrit${+nx.n>1?"s":""} pour l'instant.</p></div>`;
+ return `<div class="cr-join"><button type="button" class="cr-big" id="crJoin"${busy?" disabled":""}>${busy?"…":"Je m'inscris pour demain"}</button></div>`;}
 function meHTML(){const me=S.me;
  if(!me){const nx=S.next||{};
   if(run())return `<div class="cr-join"><p class="cr-sub">${S.step?`${S.step} lot${S.step>1?"s":""} déjà adjugé${S.step>1?"s":""}. Tu peux encore entrer : tu recevras ${+S.cards-S.step} cartes tirées au hasard (une par lot restant).`:"Inscris-toi, c'est gratuit ! Tu reçois 15 cartes, de 1 à 15."}</p>
@@ -203,6 +207,7 @@ function meHTML(){const me=S.me;
    return has?`<button type="button" class="cr-c${bid===c?" on":""}" data-c="${c}" aria-pressed="${bid===c}"${busy||!lv?" disabled":""} aria-label="Miser ${c}">${c}</button>`
     :`<span class="cr-c gone" aria-hidden="true">${c}</span>`;}).join("")}</div>`}
   <p class="cr-sub" style="margin:10px 0 0;text-align:center">${msg}</p>
+  ${me.done||S.status!=="run"?`<div style="margin-top:12px">${nextHTML()}</div>`:""}
   ${me.ghost?`<p class="cr-sub" style="text-align:center">👻 Admin : tu joues sans compter. Ta carte ne gêne personne, tu gagnes seulement les bananes d'un lot que tu aurais remporté (jamais de booster), et tu ne bloques pas les lots.</p>`:""}`;}
 function roundHTML(r,isNew){const pos=!!r.pos,bids=r.bids||[],cnt={};bids.forEach(b=>{cnt[b.c]=(cnt[b.c]||0)+1;});
  const w=r.w,me=S.me_uid,meAdm=S.me&&S.me.ghost;
@@ -343,7 +348,7 @@ async function boot(){
    if(me&&R&&L&&!me.bid)return {line:`À toi de miser sur le lot ${I.step+1} : ${lt(I.lot)} !`,pre:"Au plus tard dans ",in:due,hot:true};
    if(me&&R&&L)return {line:`Tu mises ton ${me.bid} · ${I.bidN}/${I.inN} ont misé · score ${sgn(+me.score)} 🍌`,pre:"Au plus tard dans ",in:due,hot:false};
    if(me&&R)return {line:`Inscrit · ${I.inN}/${I.minPlayers} joueurs`,pre:+I.startAt>nowS()?"Ouverture dans ":"",in:+I.startAt>nowS()?+I.startAt-nowS():null,hot:false};
-   if(me&&me.done)return {line:`${me.rank?rk(+me.rank)+" · ":""}${sgn(+me.score)} 🍌 aujourd'hui`,pre:"Prochaine Criée dans ",in:tomorrow,hot:false};
+   if(me&&me.done)return {line:`${me.rank?rk(+me.rank)+" · ":""}${sgn(+me.score)} 🍌 aujourd'hui${I.next&&I.next.joined?" · inscrit pour demain":" · inscris-toi pour demain"}`,pre:"Prochaine Criée dans ",in:tomorrow,hot:false};
    if(I.next&&I.next.joined)return {line:"Inscrit pour la Criée de demain",pre:"Ouverture dans ",in:tomorrow,hot:false};
    return {line:"Criée terminée · inscris-toi pour demain",pre:"Prochaine Criée dans ",in:tomorrow,hot:false};}});
 }
