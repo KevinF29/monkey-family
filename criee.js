@@ -48,7 +48,7 @@ const CSS=`
 .cr-box h3{margin:0 0 8px;font:400 16px "Titan One",sans-serif;color:#ffd23f;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .cr-box h3 small{font:700 12.5px Quicksand,sans-serif;color:#f0dcb8}
 .cr-ban{text-align:center;font-weight:700}
-.cr-ban .big{display:block;font:400 clamp(19px,5.3vw,25px)/1.2 "Titan One",sans-serif;color:#fff}
+.cr-ban .cr-bt{display:block;font:400 clamp(19px,5.3vw,25px)/1.2 "Titan One",sans-serif;color:#fff}
 .cr-sub{font-size:13.5px;font-weight:700;color:#f0dcb8}
 /* le lot */
 .cr-lotw{display:flex;align-items:center;gap:14px}
@@ -71,7 +71,7 @@ const CSS=`
 .cr-ban .sgi.hit{animation:crHit .45s cubic-bezier(.2,1.6,.4,1) both}
 .cr-ban .sgt{flex:1}
 @keyframes crHit{0%{transform:rotate(-8deg) scale(.9)}60%{transform:rotate(3deg) scale(1.06)}100%{transform:none}}
-.cr-lot.new{animation:crFlip .6s cubic-bezier(.2,1.4,.4,1) both}
+.cr-lot.cr-new{animation:crFlip .6s cubic-bezier(.2,1.4,.4,1) both}
 .cr-lotd{flex:1;display:flex;flex-direction:column;gap:6px}
 .cr-dir{font:400 16px/1.2 "Titan One",sans-serif}
 .cr-dir.up{color:#9ff0a0}.cr-dir.dn{color:#ffab98}
@@ -90,13 +90,14 @@ const CSS=`
 .cr-me{display:flex;justify-content:space-around;gap:8px;text-align:center;margin-bottom:10px}
 .cr-me b{display:block;font:400 26px/1.1 "Titan One",sans-serif;color:#fff}
 .cr-me b.neg{color:#ffab98}
+.cr-me b,.cr-me b *{background:none;border:0;box-shadow:none;padding:0;border-radius:0;font-variant-emoji:text}
 .cr-big{min-height:56px;padding:8px 24px;border-radius:16px;border:0;background:#ffd23f;color:#3b2410;font:400 19px "Titan One",sans-serif;cursor:pointer;box-shadow:0 4px 0 #b8901a;align-self:center}
 .cr-big:active{transform:translateY(2px);box-shadow:0 2px 0 #b8901a}
 .cr-big:disabled{background:#4a4030;color:#a09880;box-shadow:none;cursor:default}
 .cr-join{display:flex;flex-direction:column;gap:10px;text-align:center}
 /* dernier lot */
 .cr-res{display:flex;flex-direction:column;gap:6px}
-.cr-res.new{animation:crPop .5s both}
+.cr-res.cr-new{animation:crPop .5s both}
 .cr-bids{display:flex;flex-wrap:wrap;gap:6px}
 .cr-bid{display:flex;align-items:center;gap:6px;padding:4px 8px 4px 4px;border-radius:10px;background:rgba(0,0,0,.35);font-size:13.5px;font-weight:700}
 .cr-bid i{font-style:normal;display:grid;place-items:center;width:30px;height:38px;border-radius:6px;background:#f6e6b8;color:#5a2a12;font:400 17px/1 "Titan One",sans-serif}
@@ -138,7 +139,7 @@ const CSS=`
 .cr-toast.on{transform:translate(-50%,0);opacity:1}
 @keyframes crFlip{from{transform:rotateY(90deg) scale(.8);opacity:0}to{transform:none;opacity:1}}
 @keyframes crPop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
-@media(prefers-reduced-motion:reduce){.cr-toast,.cr-panel{transition:none}.cr-lot.new,.cr-card,.cr-res.new,.cr-ban .sgi.hit{animation:none}.cr-c.on,.cr-c:active,.cr-big:active{transform:none}}
+@media(prefers-reduced-motion:reduce){.cr-toast,.cr-panel{transition:none}.cr-lot.cr-new,.cr-card,.cr-res.cr-new,.cr-ban .sgi.hit{animation:none}.cr-c.on,.cr-c:active,.cr-big:active{transform:none}}
 `;
 
 /* ---------- état ---------- */
@@ -162,19 +163,19 @@ function lotCard(v,b,h,isNew){const cls=b>0?"b":h>0?"t":h<0?"tx":v<0?"x":"g",x=[
  if(h&&b>0)x.push(`<small>et ${esc(htxt(h))}</small>`);
  if(!b&&h)x.push(`<small>d'attente</small>`);
  if(v&&(b>0||h))x.push(`<small>et ${esc(sgn(v))} 🍌</small>`);
- return `<div class="cr-lot ${cls}${isNew?" new":""}" aria-hidden="true"><img class="im" src="${src}" alt="" data-emo="${emo}"><span class="lb">${esc(lb)}</span>${x.join("")}</div>`;}
+ return `<div class="cr-lot ${cls}${isNew?" cr-new":""}" aria-hidden="true"><img class="im" src="${src}" alt="" data-emo="${emo}"><span class="lb">${esc(lb)}</span>${x.join("")}</div>`;}
 // lots encore à venir (le paquet du jour est public, l'ordre non)
 function leftLots(){const all=(S.items||[]).map(x=>({v:+x.v||0,b:+x.b||0,h:+x.h||0}));
  const out=(S.rounds||[]).map(r=>({v:+r.lv||0,b:+r.lb||0,h:+r.lh||0}));if(S.lot)out.push({v:+S.lot.lv||0,b:+S.lot.lb||0,h:+S.lot.lh||0});
  out.forEach(o=>{const i=all.findIndex(a=>a.v===o.v&&a.b===o.b&&a.h===o.h);if(i>=0)all.splice(i,1);});
  return all.sort((a,b)=>b.b-a.b||b.h-a.h||b.v-a.v);}
 function bannerHTML(){const n=+S.inN||0,need=+S.minPlayers||2;
- if(S.status!=="run"){const last=(S.rounds||[]).slice(-1)[0];return `<div class="cr-ban"><span class="big">Criée terminée</span>${last&&last.at?`Dernier lot adjugé à ${esc(hh(+last.at))}. `:""}Prochaine Criée demain à ${esc(hh(+S.next.startAt))}.</div>`;}
+ if(S.status!=="run"){const last=(S.rounds||[]).slice(-1)[0];return `<div class="cr-ban"><span class="cr-bt">Criée terminée</span>${last&&last.at?`Dernier lot adjugé à ${esc(hh(+last.at))}. `:""}Prochaine Criée demain à ${esc(hh(+S.next.startAt))}.</div>`;}
  if(!S.lot){
-  if(+S.startAt>nowS())return `<div class="cr-ban"><span class="big">Ouverture à ${esc(hh(+S.startAt))}</span>dans ${esc(dur(+S.startAt-nowS()))} · ${n} joueur${n>1?"s":""} inscrit${n>1?"s":""}${n<need?` (il en faut ${need})`:""}</div>`;
-  return `<div class="cr-ban"><span class="big">La Criée attend ses enchérisseurs</span>${n} joueur${n>1?"s":""} sur ${need} minimum : le 1er lot part dès que ${need-n>1?`${need-n} potes de plus seront là`:"le prochain pote sera là"}.</div>`;}
+  if(+S.startAt>nowS())return `<div class="cr-ban"><span class="cr-bt">Ouverture à ${esc(hh(+S.startAt))}</span>dans ${esc(dur(+S.startAt-nowS()))} · ${n} joueur${n>1?"s":""} inscrit${n>1?"s":""}${n<need?` (il en faut ${need})`:""}</div>`;
+  return `<div class="cr-ban"><span class="cr-bt">La Criée attend ses enchérisseurs</span>${n} joueur${n>1?"s":""} sur ${need} minimum : le 1er lot part dès que ${need-n>1?`${need-n} potes de plus seront là`:"le prochain pote sera là"}.</div>`;}
  const bd=+S.bidN||0,left=+S.dueAt-nowS();
- return `<div class="cr-ban"><span class="big">Lot ${S.step+1}/${S.cards} : misez !</span>${bd}/${n} ${n>1?"ont":"a"} misé · adjugé dès que tout le monde a misé, au plus tard à ${esc(hh(+S.dueAt))} (dans ${esc(dur(left))})</div>`;}
+ return `<div class="cr-ban"><span class="cr-bt">Lot ${S.step+1}/${S.cards} : misez !</span>${bd}/${n} ${n>1?"ont":"a"} misé · adjugé dès que tout le monde a misé, au plus tard à ${esc(hh(+S.dueAt))} (dans ${esc(dur(left))})</div>`;}
 function lotHTML(){const L=S.lot,isNew=S.step+1>shownStep();
  const left=leftLots().map(x=>`<span class="${x.b?"b":x.h>0?"t":x.h<0?"tx":x.v<0?"x":"g"}">${x.b?"🎁".repeat(Math.min(x.b,3)):x.h?(x.h>0?"⏳ ":"⌛ ")+hs(x.h):esc(sgn(x.v))}</span>`).join("");
  const head=`<h3>Le lot en vente<small>${esc(S.step)}/${esc(S.cards)} adjugés</small></h3>`;
@@ -212,7 +213,7 @@ function meHTML(){const me=S.me;
 function roundHTML(r,isNew){const pos=!!r.pos,bids=r.bids||[],cnt={};bids.forEach(b=>{cnt[b.c]=(cnt[b.c]||0)+1;});
  const w=r.w,me=S.me_uid,meAdm=S.me&&S.me.ghost;
  const head=w?`<b>${esc(nameOf(w))}</b> ${pos?"remporte":"se prend"} <b>${esc(lt(r))}</b> avec un ${esc(r.wc)} !`:`Toutes les mises se sont annulées : <b>${esc(lt(r))}</b> ${+r.s<+S.cards?"reste en jeu":"ne part chez personne"} !`;
- return `<div class="cr-res${isNew?" new":""}"><span>Lot ${esc(r.s)} · ${head}</span>
+ return `<div class="cr-res${isNew?" cr-new":""}"><span>Lot ${esc(r.s)} · ${head}</span>
   <div class="cr-bids">${bids.map(b=>`<span class="cr-bid${cnt[b.c]>1?" x":""}${b.uid===w?" w"+(pos?"":" neg"):""}"><i>${esc(b.c)}</i>${esc(nameOf(b.uid))}${b.uid===me?" (toi)":""}${b.a?" <small>· au hasard</small>":""}</span>`).join("")}</div>
   ${meAdm&&r.agc!=null?`<span class="cr-sub">👻 Ta carte : ${esc(r.agc)}${r.ag?` → tu ${pos?"gagnes":"prends"} ${esc(sgn(+r.v))} 🍌`:""}</span>`:""}</div>`;}
 function playersHTML(){const L=S.players||[],me=S.me_uid,lv=live();if(!L.length)return `<p class="cr-empty">Personne n'est encore inscrit. Sois le premier !</p>`;
