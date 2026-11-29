@@ -9,7 +9,7 @@
 
 const LOGO="packs/cri-logo.webp";
 const IMG={fond:"packs/cri-fond.webp",singe:"packs/cri-singe.webp",adjuge:"packs/cri-adjuge.webp",dos:"packs/cri-dos.webp",
- boost2:"packs/cri-boost2.webp",boost1:"packs/cri-boost1.webp",sablier:"packs/cri-sablier.webp",bananes:"packs/cri-bananes.webp",perte:"packs/cri-perte.webp"};
+ boost2:"packs/cri-boost2.webp",casse:"packs/cri-casse.webp",boost1:"packs/cri-boost1.webp",sablier:"packs/cri-sablier.webp",bananes:"packs/cri-bananes.webp",perte:"packs/cri-perte.webp"};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ERR={cri_closed:"La Criée n'est pas ouverte en ce moment.",cri_over:"La Criée du jour est terminée.",cri_already:"Tu es déjà inscrit.",
  cri_not_in:"Tu ne fais pas partie de cette Criée.",cri_not_open:"Pas de lot en vente pour l'instant.",cri_bad:"Cette carte n'est plus dans ta main.",not_member:"Ton accès est en pause."};
@@ -18,9 +18,10 @@ const rpc=(n,a)=>window.MF_RPC(n,a||{});
 const dur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);return h?`${h} h ${String(m).padStart(2,"0")}`:`${Math.max(1,m)} min`;};
 const hh=ms=>{const d=new Date(ms);return d.getMinutes()?`${d.getHours()} h ${String(d.getMinutes()).padStart(2,"0")}`:`${d.getHours()} h`;};
 const sgn=v=>(v>0?"+":"")+v;
-// « +25 🍌 », « -6 🍌 », « 2 boosters et +10 🍌 », « -2 h d'attente »
-const htxt=h=>`-${h%60?h+" min":h/60+" h"} d'attente`;
-const ltxt=(v,b,h)=>{const a=[];if(b>0)a.push(`${b} booster${b>1?"s":""}`);if(h>0)a.push(htxt(h));if(v)a.push(`${sgn(v)} 🍌`);return a.join(" et ")||"rien";};
+// « +25 🍌 », « -12 🍌 », « 2 boosters et +10 🍌 », « -2 h d'attente » (temps gagné), « +1 h d'attente » (temps perdu)
+const hs=h=>(h>0?"-":"+")+(Math.abs(h)%60?Math.abs(h)+" min":Math.abs(h)/60+" h");
+const htxt=h=>`${hs(h)} d'attente`;
+const ltxt=(v,b,h)=>{const a=[];if(b>0)a.push(`${b} booster${b>1?"s":""}`);if(h)a.push(htxt(h));if(v)a.push(`${sgn(v)} 🍌`);return a.join(" et ")||"rien";};
 const lt=o=>ltxt(+o.v||0,+o.b||0,+o.h||0);
 const rk=r=>r===1?"1er":`${r}e`;
 
@@ -58,6 +59,7 @@ const CSS=`
 .cr-lot.g{background:linear-gradient(160deg,#4fb24a,#1f6b2a)}
 .cr-lot.x{background:linear-gradient(160deg,#d0503a,#7a1a12)}
 .cr-lot.t{background:linear-gradient(160deg,#5ab0ff,#1f4f9a)}
+.cr-lot.tx{background:linear-gradient(160deg,#c05a8a,#5a1838)}
 .cr-lot.b{background:linear-gradient(160deg,#ffd86a,#c48a12);color:#4a2a00;text-shadow:0 1px 0 rgba(255,255,255,.5)}
 .cr-lot.q{background:url(${IMG.dos}) center/100% 100% no-repeat,repeating-linear-gradient(45deg,#6b3f1d 0 10px,#5a3216 10px 20px);font-size:40px;color:#ffd23f;border:0;box-shadow:0 6px 14px rgba(0,0,0,.45)}
 .cr-lot.q.img{font-size:0}
@@ -76,7 +78,7 @@ const CSS=`
 .cr-pot{display:inline-block;align-self:flex-start;background:#ffd23f;color:#3b2410;border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px}
 .cr-left{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
 .cr-left span{font:700 12px/1 Quicksand,sans-serif;padding:4px 6px;border-radius:6px;background:rgba(0,0,0,.35)}
-.cr-left .t{color:#9fd0ff}.cr-left .g{color:#9ff0a0}.cr-left .x{color:#ffab98}.cr-left .b{color:#ffd23f}
+.cr-left .t{color:#9fd0ff}.cr-left .tx{color:#ffa0c8}.cr-left .g{color:#9ff0a0}.cr-left .x{color:#ffab98}.cr-left .b{color:#ffd23f}
 /* ta main */
 .cr-hand{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
 .cr-c{aspect-ratio:3/4;border-radius:10px;border:2px solid #fff3c4;background:linear-gradient(160deg,#fff8e0,#f0d79a);color:#5a2a12;font:400 clamp(20px,6vw,28px)/1 "Titan One",sans-serif;cursor:pointer;
@@ -153,13 +155,13 @@ const run=()=>S&&S.status==="run"&&S.step<+S.cards;
 const live=()=>run()&&!!S.lot;
 
 /* ---------- morceaux d'écran ---------- */
-function lotCard(v,b,h,isNew){const cls=b>0?"b":h>0?"t":v<0?"x":"g",x=[];
- const src=b>1?IMG.boost2:b>0?IMG.boost1:h>0?IMG.sablier:v<0?IMG.perte:IMG.bananes;
- const emo=b>0?(b>1?"🎁🎁":"🎁"):h>0?"⏳":v<0?"🪰":"🍌";
- const lb=b>0?`${b} booster${b>1?"s":""}`:h>0?`-${h%60?h+" min":h/60+" h"}`:`${sgn(v)}`;
- if(h>0&&b>0)x.push(`<small>et ${esc(htxt(h))}</small>`);
- if(v&&(b>0||h>0))x.push(`<small>et ${esc(sgn(v))} 🍌</small>`);
- if(!b&&h>0)x.push(`<small>d'attente</small>`);
+function lotCard(v,b,h,isNew){const cls=b>0?"b":h>0?"t":h<0?"tx":v<0?"x":"g",x=[];
+ const src=b>1?IMG.boost2:b>0?IMG.boost1:h>0?IMG.sablier:h<0?IMG.casse:v<0?IMG.perte:IMG.bananes;
+ const emo=b>0?(b>1?"🎁🎁":"🎁"):h>0?"⏳":h<0?"⌛":v<0?"🪰":"🍌";
+ const lb=b>0?`${b} booster${b>1?"s":""}`:h?hs(h):`${sgn(v)}`;
+ if(h&&b>0)x.push(`<small>et ${esc(htxt(h))}</small>`);
+ if(!b&&h)x.push(`<small>d'attente</small>`);
+ if(v&&(b>0||h))x.push(`<small>et ${esc(sgn(v))} 🍌</small>`);
  return `<div class="cr-lot ${cls}${isNew?" new":""}" aria-hidden="true"><img class="im" src="${src}" alt="" data-emo="${emo}"><span class="lb">${esc(lb)}</span>${x.join("")}</div>`;}
 // lots encore à venir (le paquet du jour est public, l'ordre non)
 function leftLots(){const all=(S.items||[]).map(x=>({v:+x.v||0,b:+x.b||0,h:+x.h||0}));
@@ -174,7 +176,7 @@ function bannerHTML(){const n=+S.inN||0,need=+S.minPlayers||2;
  const bd=+S.bidN||0,left=+S.dueAt-nowS();
  return `<div class="cr-ban"><span class="big">Lot ${S.step+1}/${S.cards} : misez !</span>${bd}/${n} ${n>1?"ont":"a"} misé · adjugé dès que tout le monde a misé, au plus tard à ${esc(hh(+S.dueAt))} (dans ${esc(dur(left))})</div>`;}
 function lotHTML(){const L=S.lot,isNew=S.step+1>shownStep();
- const left=leftLots().map(x=>`<span class="${x.b?"b":x.h?"t":x.v<0?"x":"g"}">${x.b?"🎁".repeat(Math.min(x.b,3)):x.h?"⏳ -"+(x.h%60?x.h+" min":x.h/60+" h"):esc(sgn(x.v))}</span>`).join("");
+ const left=leftLots().map(x=>`<span class="${x.b?"b":x.h>0?"t":x.h<0?"tx":x.v<0?"x":"g"}">${x.b?"🎁".repeat(Math.min(x.b,3)):x.h?(x.h>0?"⏳ ":"⌛ ")+hs(x.h):esc(sgn(x.v))}</span>`).join("");
  const head=`<h3>Le lot en vente<small>${esc(S.step)}/${esc(S.cards)} adjugés</small></h3>`;
  if(!L)return `${head}<div class="cr-lotw"><div class="cr-lot q${dosOK?" img":""}" aria-hidden="true">?</div><div class="cr-lotd"><span class="cr-sub">${run()?"Le commissaire-priseur singe prépare le premier lot…":"Plus rien à vendre aujourd'hui."}</span></div></div>${left&&run()?`<div class="cr-left" aria-label="Lots à venir">${left}</div>`:""}`;
  const pos=!!L.pos;
@@ -196,7 +198,7 @@ function meHTML(){const me=S.me;
   :bid?`<b>✅ Tu mises ton ${esc(bid)}.</b> ${(+S.inN-(+S.bidN))>0?`En attente de ${+S.inN-(+S.bidN)} joueur${+S.inN-(+S.bidN)>1?"s":""}…`:"Adjugé dans un instant !"} Tu peux encore changer de carte.`
   :`<b>Choisis ta carte pour le lot ${S.step+1} !</b> Sans mise à ${esc(hh(+S.dueAt))}, une de tes cartes sera jouée au hasard.`;
  return `<h3>Ta main<small>${hand.length} carte${hand.length>1?"s":""}</small></h3>
-  <div class="cr-me"><div><span class="cr-sub">Score du jour</span><b class="${sc<0?"neg":""}">${esc(sgn(sc))} 🍌</b></div><div><span class="cr-sub">Bonus</span><b>${esc(me.boost)} 🎁${+me.mins?` <small class="cr-sub">⏳ -${+me.mins%60?+me.mins+" min":+me.mins/60+" h"}</small>`:""}</b></div><div><span class="cr-sub">Lots gagnés</span><b>${esc(me.wins)}</b></div></div>
+  <div class="cr-me"><div><span class="cr-sub">Score du jour</span><b class="${sc<0?"neg":""}">${esc(sgn(sc))} 🍌</b></div><div><span class="cr-sub">Bonus</span><b>${esc(me.boost)} 🎁${+me.mins?` <small class="cr-sub">${+me.mins>0?"⏳":"⌛"} ${esc(hs(+me.mins))}</small>`:""}</b></div><div><span class="cr-sub">Lots gagnés</span><b>${esc(me.wins)}</b></div></div>
   ${me.done?"":`<div class="cr-hand" role="group" aria-label="Tes cartes">${all.map(c=>{const has=hand.includes(c);
    return has?`<button type="button" class="cr-c${bid===c?" on":""}" data-c="${c}" aria-pressed="${bid===c}"${busy||!lv?" disabled":""} aria-label="Miser ${c}">${c}</button>`
     :`<span class="cr-c gone" aria-hidden="true">${c}</span>`;}).join("")}</div>`}
@@ -211,7 +213,7 @@ function roundHTML(r,isNew){const pos=!!r.pos,bids=r.bids||[],cnt={};bids.forEac
 function playersHTML(){const L=S.players||[],me=S.me_uid,lv=live();if(!L.length)return `<p class="cr-empty">Personne n'est encore inscrit. Sois le premier !</p>`;
  return `<ul class="cr-pl">${L.map((p,i)=>{const sc=+p.score,ic=S.status!=="run"&&p.rank?(["🥇","🥈","🥉"][+p.rank-1]||"🐒"):lv&&!p.admin?(p.bid?"✅":"⏳"):"🐒";
   return `<li class="${p.uid===me?"me":""}"><span aria-hidden="true">${ic}</span><span class="nm">${esc(p.name)}${p.uid===me?(p.admin?" (toi · ne compte pas)":" (toi)"):""}</span>
-   <span class="v${sc<0?" neg":""}">${esc(sgn(sc))} 🍌${+p.boost?` · ${esc(p.boost)} 🎁`:""}${+p.mins?` · ⏳`:""}</span>
+   <span class="v${sc<0?" neg":""}">${esc(sgn(sc))} 🍌${+p.boost?` · ${esc(p.boost)} 🎁`:""}${+p.mins?` · ${+p.mins>0?"⏳":"⌛"} ${esc(hs(+p.mins))}`:""}</span>
    ${S.status==="run"&&(p.hand||[]).length?`<span class="hd" aria-label="Cartes restantes de ${esc(p.name)}">Reste : ${(p.hand||[]).join(" ")}</span>`:""}</li>`;}).join("")}</ul>`;}
 function logHTML(){const R=(S.rounds||[]).slice(0,-1).reverse();if(!R.length)return "";
  return `<div class="cr-box"><h3>Les lots précédents<small>${R.length}</small></h3><ul class="cr-log">${R.map(r=>`<li>Lot ${esc(r.s)} · ${esc(lt(r))} : ${r.w?`${esc(nameOf(r.w))} (${esc(r.wc)})`:"tout s'est annulé"}<br><small class="cr-sub">${(r.bids||[]).map(b=>`${esc(nameOf(b.uid))} ${esc(b.c)}`).join(" · ")}</small></li>`).join("")}</ul></div>`;}
@@ -233,7 +235,7 @@ function render(){if(!root||!S)return;const st=S.state,old=shownStep();
  root.querySelectorAll("#crMain img").forEach(i=>{i.onerror=()=>{const e=i.dataset.emo;if(e){const s=document.createElement("span");s.className="e";s.textContent=e;i.replaceWith(s);}else i.remove();};});
  const j=$("#crJoin");if(j)j.addEventListener("click",join);
  root.querySelectorAll("button.cr-c").forEach(b=>b.addEventListener("click",()=>bid(+b.dataset.c)));
- $("#crHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(fmtDay(h.day))} : ${h.rank?`${esc(rk(+h.rank))}, `:""}${esc(sgn(+h.score))} 🍌 → +${esc(h.gain)} 🍌${+h.boost?` et ${esc(h.boost)} 🎁`:""}${+h.mins?` et ⏳ ${esc(htxt(+h.mins))}`:""}</li>`).join("");
+ $("#crHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(fmtDay(h.day))} : ${h.rank?`${esc(rk(+h.rank))}, `:""}${esc(sgn(+h.score))} 🍌 → +${esc(h.gain)} 🍌${+h.boost?` et ${esc(h.boost)} 🎁`:""}${+h.mins?` et ${esc(htxt(+h.mins))}`:""}</li>`).join("");
  if(ADMIN){const o=$("#crOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
   $("#crState").textContent=S.open?"La Criée est ouverte à tous les joueurs (jeu de l'Arène, toujours là).":"La Criée est visible par toi seulement.";}
  if(old>=0&&S.step>old)vib(30);
@@ -245,7 +247,7 @@ function showLast(){const L=S.last;if(!L)return;
  const em=L.rank===1?"🥇":L.rank===2?"🥈":L.rank===3?"🥉":"🍌";
  o.innerHTML=`<div class="cr-card"><h3>Criée du ${esc(fmtDay(L.day))}</h3><div class="em" aria-hidden="true">${em}</div>
   <p>${L.rank?`Tu termines <b>${esc(rk(+L.rank))}</b> sur ${esc(L.n)} avec ${esc(sgn(+L.score))} 🍌 (${esc(L.wins)} lot${+L.wins>1?"s":""} gagné${+L.wins>1?"s":""}).`:`Tu as fini avec ${esc(sgn(+L.score))} 🍌.`}<br>
-  ${+L.gain||+L.boost||+L.mins?`Gain : <b>+${esc(L.gain)} 🍌</b>${+L.boost?` et <b>${esc(L.boost)} booster${+L.boost>1?"s":""}</b> 🎁`:""}${+L.mins?` et <b>${esc(htxt(+L.mins))}</b> ⏳`:""} !`:"Score négatif : pas de gain, mais tu ne perds rien de ta réserve."}</p>
+  ${+L.gain||+L.boost||+L.mins>0?`Gain : <b>+${esc(L.gain)} 🍌</b>${+L.boost?` et <b>${esc(L.boost)} booster${+L.boost>1?"s":""}</b> 🎁`:""}${+L.mins>0?` et <b>${esc(htxt(+L.mins))}</b> ⏳`:""} !`:"Score négatif : pas de bananes, mais tu ne perds rien de ta réserve."}${+L.mins<0?`<br>Aïe : <b>${esc(htxt(+L.mins))}</b> ⌛ sur ton prochain booster.`:""}</p>
   <button type="button" class="cr-big" id="crOk">Continuer</button></div>`;
  root.appendChild(o);const b=o.querySelector("#crOk");b.focus({preventScroll:true});
  b.addEventListener("click",()=>{o.remove();const d=L.day;S.last=null;rpc("mf_cri_seen",{p_day:d}).then(x=>{take(x);render();},()=>{});});}
@@ -279,12 +281,12 @@ function build(){
  <aside class="cr-panel" id="crPanel" aria-label="Règles et réglages">
   <div class="cr-ph"><h3>Règles</h3><button type="button" class="cr-btn" style="position:static" id="crPanelX" aria-label="Fermer les règles">✕</button></div>
   <ul class="r">
-   <li>Chaque jour, une <b>Criée commune</b> de <b>15 lots</b> : <b>2 boosters</b> 🎁🎁, <b>1 booster</b> 🎁, <b>2 h d'attente en moins</b> ⏳, 7 lots de bananes (+10 à +25 🍌) et <b>5 pertes</b> (-2 à -10 🍌). C'est <b>gratuit</b>.</li>
+   <li>Chaque jour, une <b>Criée commune</b> de <b>15 lots</b> : <b>2 boosters</b> 🎁🎁, <b>1 booster</b> 🎁, <b>2 h d'attente en moins</b> ⏳, 7 lots de bananes (+10 à +25 🍌) et <b>5 pertes</b> : -10, -12, -15, -20 🍌 et <b>+1 h d'attente</b> ⌛. C'est <b>gratuit</b>.</li>
    <li>Tu as <b>15 cartes, de 1 à 15</b>. Pour chaque lot, tu en mises <b>une en secret</b>. Une carte jouée est perdue pour la journée.</li>
    <li>Lot de bananes ou booster : la <b>plus haute</b> mise l'emporte. Perte : la <b>plus basse</b> mise se la prend.</li>
    <li><b>Les mises identiques s'annulent</b> : seules les cartes jouées par un seul joueur comptent. Si tout s'annule, le lot reste et <b>s'ajoute au suivant</b>.</li>
    <li>1er lot à <b>10 h</b> (il faut au moins 2 joueurs). Le lot suivant arrive <b>dès que tout le monde a misé</b>, au plus tard 1 h après. Sans mise, une de tes cartes est jouée <b>au hasard</b>.</li>
-   <li>À la fin, tu gagnes ton score s'il est positif, tes boosters et ton temps d'attente en moins (sur ton prochain booster, ou mis de côté si ton stock est plein). Tu ne perds jamais de bananes de ta réserve.</li>
+   <li>À la fin, tu gagnes ton score s'il est positif, tes boosters et ton temps d'attente en moins (sur ton prochain booster, ou mis de côté si ton stock est plein). Tu ne perds jamais de bananes de ta réserve, mais le <b>+1 h d'attente</b> s'ajoute bien au compte à rebours de ton prochain booster (ou se retire de ton temps mis de côté).</li>
    <li>Tu peux entrer en cours de route : tu reçois une carte au hasard par lot restant. Les cartes qui restent à chacun sont visibles.</li>
    <li>Une notification à chaque lot, et une quand tout le monde n'attend plus que toi (réglage « enchères » des notifications). À minuit, une Criée pas finie s'arrête.</li>
   </ul>

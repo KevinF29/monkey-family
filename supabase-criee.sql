@@ -589,3 +589,73 @@ revoke execute on function public._cri_w(int, int, int), public._cri_ltxt(int, i
 -- la Criée du jour pas encore commencée (sans joueur) est refaite avec les nouveaux lots
 delete from public.mf_cri_days d where d.status = 'run' and d.step = 0 and d.open_at is null
   and not exists(select 1 from public.mf_cri_players p where p.day = d.day);
+
+-- 29/11/2026 vers 10 h 20 (choix de Kévin) : pertes plus fortes. Pertes = -10, -12, -15, -20 🍌 et un lot « +1 h d'attente » (h = -60).
+-- +1 h d'attente : ajoutée au compte à rebours du prochain booster ; si le stock est plein (pas de compte à rebours),
+-- retirée du temps mis de côté (slot_bank, jamais sous 0) ; sinon sans effet. Le temps gagné et perdu dans la journée se compense.
+-- Sens d'un lot groupé inchangé (_cri_w) : -60 min compte pour -10.
+update public.mf_cri_cfg set items = '[{"b":2},{"b":1},{"h":120},{"v":25},{"v":20},{"v":18},{"v":16},{"v":14},{"v":12},{"v":10},{"v":-10},{"v":-12},{"v":-15},{"v":-20},{"h":-60}]'::jsonb
+  where id = 1;
+alter table public.mf_cri_cfg alter column items set default
+  '[{"b":2},{"b":1},{"h":120},{"v":25},{"v":20},{"v":18},{"v":16},{"v":14},{"v":12},{"v":10},{"v":-10},{"v":-12},{"v":-15},{"v":-20},{"h":-60}]'::jsonb;
+
+-- « -2 h d'attente », « +1 h d'attente »
+create or replace function public._cri_ltxt(p_v int, p_b int, p_h int) returns text language sql immutable as $$
+  select coalesce(nullif(concat_ws(' et ',
+    case when p_b > 0 then p_b || ' booster' || case when p_b > 1 then 's' else '' end end,
+    case when p_h <> 0 then case when p_h > 0 then '-' else '+' end
+      || case when abs(p_h) % 60 = 0 then (abs(p_h) / 60) || ' h' else abs(p_h) || ' min' end || ' d''attente' end,
+    case when p_v <> 0 then case when p_v > 0 then '+' else '' end || p_v || ' 🍌' end), ''), 'rien') $$;
+
+create or replace function public._cri_time(p_uid uuid, p_mins int)
+returns void language plpgsql security definer set search_path = public as $$
+declare s public.pstate;
+begin
+  if p_mins = 0 then return; end if;
+  select * into s from public.pstate where uid = p_uid for update;
+  if s.next_at is not null and s.stock < 3 then
+    update public.pstate set next_at = next_at - make_interval(mins => p_mins) where uid = p_uid;   -- p_mins < 0 : le compte à rebours s'allonge
+  elsif p_mins > 0 then
+    update public.pstate set slot_bank = least(1440, slot_bank + p_mins) where uid = p_uid;
+  else
+    update public.pstate set slot_bank = greatest(0, slot_bank + p_mins) where uid = p_uid;
+  end if;
+  perform public._tick(p_uid);
+end $$;
+
+create or replace function public._cri_finish(p_day date)
+returns void language plpgsql security definer set search_path = public as $$
+declare c public.mf_cri_cfg; d public.mf_cri_days; p record; n int; pod jsonb; extra text;
+begin
+  select * into c from public.mf_cri_cfg where id = 1;
+  select * into d from public.mf_cri_days where day = p_day for update;
+  if d.day is null or d.status <> 'run' then return; end if;
+  update public.mf_cri_players x set rank = r.rk
+    from (select uid, rank() over (order by score desc, boost desc, mins desc) rk from public.mf_cri_players where day = p_day and not public._cri_adm(uid)) r
+    where x.day = p_day and x.uid = r.uid;
+  select count(*) into n from public.mf_cri_players where day = p_day and not public._cri_adm(uid);
+  for p in update public.mf_cri_players x set done = true, gain = greatest(0, x.score),
+        boost = case when public._cri_adm(x.uid) then 0 else x.boost end, mins = case when public._cri_adm(x.uid) then 0 else x.mins end
+      where day = p_day returning * loop
+    update public.pstate set bananas = bananas + p.gain, stock = least(99, stock + p.boost), updated_at = now()
+      where uid = p.uid and (p.gain > 0 or p.boost > 0);
+    perform public._cri_time(p.uid, p.mins);
+    extra := concat_ws(' et ', case when p.gain > 0 then '+' || p.gain || ' 🍌' end,
+      case when p.boost > 0 then p.boost || ' booster' || case when p.boost > 1 then 's' else '' end end,
+      case when p.mins <> 0 then public._cri_ltxt(0, 0, p.mins) end);
+    perform public._cri_push(p.uid, p_day, 'La Criée est terminée' || case when p.rank is not null then ' : tu finis ' || case when p.rank = 1 then '1er' else p.rank || 'e' end || ' sur ' || n else '' end
+      || ' avec ' || p.score || ' 🍌' || case when extra <> '' then ' → ' || extra || ' !' else '.' end);
+  end loop;
+  update public.mf_cri_days set status = 'done', ended_at = now(), open_at = null where day = p_day;
+  if c.open and n > 0 then
+    select jsonb_agg(jsonb_build_object('uid', uid, 'v', score, 'b', boost, 'h', mins) order by rank, at) into pod
+      from (select * from public.mf_cri_players where day = p_day and not public._cri_adm(uid) order by rank, at limit 3) z;
+    perform public._feed(jsonb_build_object('kind', 'cri', 'pod', pod, 'n', n));
+  end if;
+end $$;
+
+revoke execute on function public._cri_ltxt(int, int, int), public._cri_time(uuid, int), public._cri_finish(date) from public, anon, authenticated;
+
+-- Criée du jour pas encore commencée : nouveau paquet mélangé (les inscrits restent inscrits)
+update public.mf_cri_days d set deck = (select jsonb_agg(x order by random()) from jsonb_array_elements((select items from public.mf_cri_cfg where id = 1)) x)
+  where d.status = 'run' and d.step = 0 and d.open_at is null;
