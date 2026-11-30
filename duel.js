@@ -8,6 +8,7 @@
 (function(){
 "use strict";
 
+const LOGO="packs/duel-logo.webp";   // logo de Kévin (01/12/2026) ; sans lui, titre en texte
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MV={1:{e:"✊",n:"Pierre"},2:{e:"✋",n:"Feuille"},3:{e:"✌️",n:"Ciseaux"}};
 const ERR={duel_closed:"Le Duel n'est pas ouvert en ce moment.",duel_bad:"Choix impossible.",duel_who:"Ce pote ne peut pas être défié.",
@@ -23,13 +24,14 @@ const hand=m=>MV[m]?MV[m].e:"❔";
 /* ---------- style (classes préfixées du- : l'appli a ses propres classes globales) ---------- */
 const CSS=`
 #mfDUEL{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;align-items:center;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;color:#fbefe6;font:16px/1.45 Quicksand,system-ui,sans-serif;
- background:radial-gradient(ellipse 90% 40% at 50% 0,rgba(255,120,60,.28),transparent 70%),linear-gradient(180deg,#4a1414,#1c0808)}
+ background:radial-gradient(ellipse 90% 40% at 50% 0,rgba(255,150,50,.30),transparent 70%),linear-gradient(180deg,#5a2410,#1f0a06)}
 #mfDUEL[hidden]{display:none}
 #mfDUEL *{box-sizing:border-box;min-width:0}
 #mfDUEL [hidden]{display:none!important}
 #mfDUEL,#mfDUEL *{-webkit-tap-highlight-color:transparent}
 #mfDUEL button:focus-visible{outline:3px solid #8fd3ff;outline-offset:2px}
 .du-top{flex:none;position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:max(10px,env(safe-area-inset-top)) 58px 8px}
+.du-logo{display:block;height:clamp(64px,12svh,120px);width:auto;max-width:100%;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
 .du-title{margin:0;font:400 clamp(28px,8vw,40px)/1.05 "Titan One",sans-serif;color:#ffd23f;text-shadow:0 3px 0 #7a1e10,0 6px 16px rgba(0,0,0,.5);text-align:center}
 .du-btn{position:absolute;top:max(10px,env(safe-area-inset-top));width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(40,8,8,.85);color:#ffd23f;font:700 19px Quicksand,sans-serif;cursor:pointer;display:grid;place-items:center}
 .du-btn.l{left:10px}.du-btn.r{right:10px}
@@ -124,6 +126,7 @@ const CSS=`
 @keyframes duShakeR{0%,100%{transform:scaleX(-1) translateY(0) rotate(0)}50%{transform:scaleX(-1) translateY(-22px) rotate(-14deg)}}
 @keyframes duWin{0%{transform:scale(.7)}60%{transform:scale(1.25)}100%{transform:scale(1.1)}}
 @keyframes duWinR{0%{transform:scaleX(-1) scale(.7)}60%{transform:scaleX(-1) scale(1.25)}100%{transform:scaleX(-1) scale(1.1)}}
+@media(max-height:640px){.du-logo{height:52px}}
 @media(prefers-reduced-motion:reduce){.du-toast,.du-panel,.du-ban{transition:none}.du-card,.du-h.shake,.du-h.win{animation:none}.du-mv button.on,.du-big:active{transform:none}}
 `;
 
@@ -161,6 +164,7 @@ function launchHTML(){const F=S.friends||[],left=(+S.perDay||3)-(+S.today||0),ba
  if(pick.stake&&pick.stake>ban)pick.stake=null;
  const sel=F.find(f=>f.uid===pick.to),ok=sel&&pick.stake&&pick.move&&left>0&&!busy,nOn=F.filter(online).length;
  const head=`<h3>Lancer un duel<small>${left>0?`${left} restant${left>1?"s":""} aujourd'hui`:"plus de duel aujourd'hui"}</small></h3>`;
+ if(!S.open&&!ADMIN)return `<div class="du-box"><h3>Lancer un duel</h3><p class="du-empty">Le Duel est encore en test : tu peux répondre aux défis qu'on t'envoie, mais pas encore en lancer.</p></div>`;
  if(left<=0)return `<div class="du-box">${head}<p class="du-empty">Tu as lancé tes ${esc(S.perDay)} duels du jour. Tu peux toujours relever ceux qu'on te lance ! Nouveaux duels demain.</p></div>`;
  if(!F.length)return `<div class="du-box">${head}<p class="du-empty">Personne à défier pour l'instant.</p></div>`;
  return `<div class="du-box">${head}
@@ -253,7 +257,7 @@ function build(){
  css();
  root=document.createElement("div");root.id="mfDUEL";root.hidden=true;root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");root.setAttribute("aria-label","Duel");
  root.innerHTML=`<div class="du-top"><button type="button" class="du-btn l" id="duTog" aria-controls="duPanel" aria-expanded="false" aria-label="Règles">?</button>
-  <h2 class="du-title">Duel ⚔️</h2>
+  <h2 style="margin:0;display:flex;justify-content:center;max-width:100%"><img class="du-logo" src="${LOGO}" alt="Duel"><span class="du-title" hidden>Duel ⚔️</span></h2>
   <div class="du-chips"><span class="du-chip">🍌 <b id="duBan">…</b></span><span class="du-chip">Duels lancés <b id="duDay">…</b></span></div>
   <button type="button" class="du-btn r" id="duClose" aria-label="Fermer">✕</button></div>
  <div class="du-main" id="duMain" aria-live="polite"><div class="du-box">Chargement…</div></div>
@@ -276,6 +280,7 @@ function build(){
  <div class="du-toast" role="status"></div>`;
  document.body.appendChild(root);
  $("#duAdm").hidden=!ADMIN;
+ {const lg=$(".du-logo"),noLogo=()=>{lg.hidden=true;$(".du-title").hidden=false;};lg.onerror=noLogo;if(lg.complete&&!lg.naturalWidth)noLogo();}
  root.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($(".du-ov"))return;if($("#duPanel").classList.contains("open"))panel(false);else close();});
  $("#duClose").addEventListener("click",close);
  $("#duTog").addEventListener("click",()=>panel(!$("#duPanel").classList.contains("open")));
@@ -320,16 +325,18 @@ function banner(inv){
  banEl.querySelector(".x").onclick=hideBanner;
  requestAnimationFrame(()=>banEl.classList.add("on"));
  clearTimeout(banT);banT=setTimeout(hideBanner,15000);vib([30,40,30]);}
-let pingT=0,pinging=false,again=false;
+let pingT=0,pinging=false,again=false,lastSig="",REG=false;
 async function ping(){clearTimeout(pingT);
  if(pinging){again=true;return;}   // un ping est déjà en route : on en refait un juste après
  if(document.visibilityState==="visible"){pinging=true;
   try{PING=await rpc("mf_duel_ping");
-   if(CAN&&PING&&PING.open!==false){
+   if(PING&&PING.open!==false&&!REG)reg();   // jeu ouvert entre-temps, ou un duel reçu pendant le test admin
+   if(REG&&PING&&PING.open!==false){
     const seen=shownInv(),fresh=(PING.invites||[]).filter(x=>!seen.includes(x.id));
     if(fresh.length&&(!root||root.hidden)){banner(fresh[fresh.length-1]);}
     if(fresh.length){try{localStorage.setItem(INV_KEY,JSON.stringify(seen.concat(fresh.map(x=>x.id)).slice(-50)));}catch(e){}}
-    try{window.MF_CASINO&&window.MF_CASINO.refresh();}catch(e){}}}
+    const sig=JSON.stringify([(PING.invites||[]).map(x=>x.id),PING.turn,PING.results]);
+    if(sig!==lastSig){lastSig=sig;try{window.MF_CASINO&&window.MF_CASINO.refresh();}catch(e){}}}}
   catch(e){}
   pinging=false;if(again){again=false;return ping();}}
  pingT=setTimeout(ping,60000);}
@@ -343,7 +350,10 @@ async function boot(){
  try{ADMIN=!!(await USER.isOwner());}catch(e){}
  CAN=ADMIN;if(!CAN){try{CAN=!!(await rpc("mf_duel_open"));}catch(e){}}
  ping();   // présence : même quand le jeu est caché (les potes apparaîtront « en ligne » dès l'ouverture)
- if(!CAN||!window.MF_CASINO)return;
+ if(CAN)reg();
+}
+function reg(){
+ if(REG||!window.MF_CASINO)return;REG=true;CAN=true;
  window.MF_CASINO.add({id:"duel",name:"Duel",order:17,root:"mfDUEL",open,
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M9.5 17.5L21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/><path d="M5 21l-2-2"/></svg>`,
   status:async()=>{const P=PING||await rpc("mf_duel_ping").then(x=>(PING=x),()=>null);if(!P||P.open===false)return null;

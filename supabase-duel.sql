@@ -353,3 +353,209 @@ grant execute on function public.mf_duel_open(), public.mf_duel_ping(), public.m
   public.mf_duel_admin(text) to authenticated;
 
 select cron.schedule('mf-duel', '* * * * *', 'select public._duel_tick()');
+
+-- 01/12/2026 vers 0 h 30 : correctifs après la campagne de tests
+--  - coup / mise / adversaire vides refusés (un coup vide faisait perdre sa mise au défié à l'expiration) ;
+--  - un duel dont le délai est passé ne peut plus être joué, refusé ou retiré : il expire tout de suite (avant : jusqu'à 1 min de grâce) ;
+--  - jeu caché : un pote qui a un duel en cours ou un résultat à voir avec l'admin peut ouvrir le jeu (pour tester à deux sans tout ouvrir) ;
+--    lancer un duel reste réservé à l'admin tant que le jeu est caché ;
+--  - fil d'actu seulement quand le jeu est ouvert à tous ;
+--  - un seul passage des délais à la fois (verrou), et ceux lancés pendant un appel de joueur ne peuvent jamais le faire échouer.
+
+-- le joueur peut-il ouvrir le jeu ?
+create or replace function public._duel_can(p_uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select open from public.mf_duel_cfg where id = 1), false) and public._casino_on('duel')
+    or exists(select 1 from public.admins where uid = p_uid)
+    or exists(select 1 from public.mf_duels d where (d.a = p_uid or d.b = p_uid)
+      and (d.status in ('invite', 'play') or (d.a = p_uid and not d.seen_a) or (d.b = p_uid and not d.seen_b))) $$;
+
+create or replace function public.mf_duel_open()
+returns boolean language sql security definer set search_path = public as $$
+  select auth.uid() is not null and public._duel_can(auth.uid()) $$;
+
+-- délai dépassé pour un duel (verrouille le duel)
+create or replace function public._duel_expire(p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare d public.mf_duels;
+begin
+  select * into d from public.mf_duels where id = p_id for update;
+  if d.id is null or d.status not in ('invite', 'play') or d.due_at > now() then return; end if;
+  if d.status = 'invite' then
+    perform public._duel_end(d.id, null, false, 'expired');
+    perform public._duel_push(d.a, d.id, public._duel_name(d.b) || ' n''a pas répondu à ton duel à temps : tes ' || d.stake || ' 🍌 te sont rendues.');
+    perform public._duel_push(d.b, d.id, 'Le duel de ' || public._duel_name(d.a) || ' a expiré.');
+  elsif d.a_move is not null and d.b_move is null then
+    perform public._duel_end(d.id, d.a, true);
+  elsif d.b_move is not null and d.a_move is null then
+    perform public._duel_end(d.id, d.b, true);
+  else
+    perform public._duel_end(d.id, null, false, 'expired');
+    perform public._duel_push(d.a, d.id, 'Personne n''a rejoué le duel contre ' || public._duel_name(d.b) || ' : duel annulé, mises rendues.');
+    perform public._duel_push(d.b, d.id, 'Personne n''a rejoué le duel contre ' || public._duel_name(d.a) || ' : duel annulé, mises rendues.');
+  end if;
+end $$;
+
+create or replace function public._duel_tick()
+returns void language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if not pg_try_advisory_xact_lock(hashtext('mf_duel_tick')) then return; end if;
+  for r in select id from public.mf_duels where status in ('invite', 'play') and due_at <= now() order by id loop
+    perform public._duel_expire(r.id);
+  end loop;
+end $$;
+
+-- pendant un appel de joueur : un souci dans le passage des délais ne fait jamais échouer l'appel (la tâche de chaque minute rattrape)
+create or replace function public._duel_tick_safe()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  begin perform public._duel_tick(); exception when others then null; end;
+end $$;
+
+-- résultat d'un duel dans le fil : seulement si le jeu est ouvert à tous
+create or replace function public._duel_end(p_id bigint, p_win uuid, p_forfeit boolean, p_status text default 'done')
+returns void language plpgsql security definer set search_path = public as $$
+declare d public.mf_duels; lose uuid;
+begin
+  select * into d from public.mf_duels where id = p_id for update;
+  if d.id is null or d.status not in ('invite', 'play') then return; end if;
+  if p_win is not null then
+    lose := case when p_win = d.a then d.b else d.a end;
+    update public.pstate set bananas = bananas + 2 * d.stake, updated_at = now() where uid = p_win;
+    update public.mf_duels set status = 'done', winner = p_win, forfeit = p_forfeit, ended_at = now() where id = p_id;
+    perform public._duel_push(p_win, p_id, case when p_forfeit then public._duel_name(lose) || ' n''a pas rejoué à temps : tu gagnes le duel par forfait, +' || (2 * d.stake) || ' 🍌 !'
+      else 'Tu as battu ' || public._duel_name(lose) || ' en duel : +' || (2 * d.stake) || ' 🍌 !' end);
+    perform public._duel_push(lose, p_id, case when p_forfeit then 'Tu n''as pas rejoué à temps contre ' || public._duel_name(p_win) || ' : duel perdu par forfait (-' || d.stake || ' 🍌).'
+      else public._duel_name(p_win) || ' t''a battu en duel (-' || d.stake || ' 🍌). Prends ta revanche !' end);
+    if (select open from public.mf_duel_cfg where id = 1) then
+      perform public._feed(jsonb_build_object('kind', 'duel', 'uid', p_win, 'with', lose, 'v', 2 * d.stake, 'f', p_forfeit,
+        'wm', case when p_win = d.a then d.a_move else d.b_move end, 'lm', case when p_win = d.a then d.b_move else d.a_move end));
+    end if;
+  else
+    update public.pstate set bananas = bananas + d.stake, updated_at = now() where uid = d.a;
+    if d.status = 'play' then update public.pstate set bananas = bananas + d.stake, updated_at = now() where uid = d.b; end if;
+    update public.mf_duels set status = p_status, ended_at = now(), seen_b = (p_status = 'declined' or seen_b) where id = p_id;
+  end if;
+end $$;
+
+create or replace function public.mf_duel_ping()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check();
+begin
+  insert into public.mf_seen(uid, at) values (u, now()) on conflict (uid) do update set at = now();
+  if not public._duel_can(u) then return jsonb_build_object('open', false); end if;
+  perform public._duel_tick_safe();
+  return jsonb_build_object('open', true,
+    'invites', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', public._duel_name(d.a), 'stake', d.stake,
+        'dueAt', (extract(epoch from d.due_at) * 1000)::bigint) order by d.id), '[]'::jsonb)
+      from public.mf_duels d where d.b = u and d.status = 'invite'),
+    'turn', (select count(*) from public.mf_duels d where d.status in ('invite', 'play')
+      and ((d.b = u and d.b_move is null) or (d.a = u and d.status = 'play' and d.a_move is null))),
+    'results', (select count(*) from public.mf_duels d where d.status not in ('invite', 'play')
+      and ((d.a = u and not d.seen_a) or (d.b = u and not d.seen_b))));
+end $$;
+
+create or replace function public.mf_duel_status()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check();
+begin
+  if not public._duel_can(u) then raise exception 'duel_closed'; end if;
+  insert into public.mf_seen(uid, at) values (u, now()) on conflict (uid) do update set at = now();
+  perform public._duel_tick_safe();
+  return public._duel_info(u);
+end $$;
+
+create or replace function public.mf_duel_challenge(p_to uuid, p_stake int, p_move int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check(); c public.mf_duel_cfg; n int; id bigint; x bigint;
+begin
+  select * into c from public.mf_duel_cfg where mf_duel_cfg.id = 1;
+  if not (c.open and public._casino_on('duel')) and not public.is_admin() then raise exception 'duel_closed'; end if;
+  if p_move is null or p_move not in (1, 2, 3) then raise exception 'duel_bad'; end if;
+  if p_stake is null or not (p_stake = any(c.tiers)) then raise exception 'duel_bad'; end if;
+  if p_to is null or p_to = u or not exists(select 1 from public._duel_people() p where p.uid = p_to) then raise exception 'duel_who'; end if;
+  perform pg_advisory_xact_lock(hashtext('mf_duel_' || least(u, p_to)::text || greatest(u, p_to)::text));
+  perform pg_advisory_xact_lock(hashtext('mf_duel_day_' || u::text));
+  -- un duel expiré entre ces deux potes ne doit pas bloquer
+  for x in select y.id from public.mf_duels y where y.status in ('invite', 'play') and y.due_at <= now()
+      and ((y.a = u and y.b = p_to) or (y.a = p_to and y.b = u)) loop
+    perform public._duel_expire(x);
+  end loop;
+  if exists(select 1 from public.mf_duels where status in ('invite', 'play') and ((a = u and b = p_to) or (a = p_to and b = u))) then
+    raise exception 'duel_busy'; end if;
+  select count(*) into n from public.mf_duels where a = u and day = public._duel_today() and status not in ('declined', 'expired', 'cancelled');
+  if n >= c.per_day then raise exception 'duel_limit'; end if;
+  perform public._ensure(p_to);
+  update public.pstate set bananas = bananas - p_stake, updated_at = now() where uid = u and bananas >= p_stake;
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'duel_poor'; end if;
+  insert into public.mf_duels(a, b, stake, a_move, day, due_at)
+    values (u, p_to, p_stake, p_move, public._duel_today(), now() + make_interval(mins => c.wait_min)) returning mf_duels.id into id;
+  perform public._duel_push(p_to, id, public._duel_name(u) || ' te défie en duel pour ' || p_stake || ' 🍌 ! Tu as '
+    || case when c.wait_min % 60 = 0 then (c.wait_min / 60) || ' h' else c.wait_min || ' min' end || ' pour relever le défi.');
+  return public._duel_info(u);
+end $$;
+
+create or replace function public.mf_duel_play(p_id bigint, p_move int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check(); d public.mf_duels; n int;
+begin
+  if p_move is null or p_move not in (1, 2, 3) then raise exception 'duel_bad'; end if;
+  select * into d from public.mf_duels where id = p_id for update;
+  if d.id is null or (d.a <> u and d.b <> u) then raise exception 'duel_none'; end if;
+  if d.status in ('invite', 'play') and d.due_at <= now() then
+    perform public._duel_expire(p_id);            -- trop tard : le duel expire (le résultat s'affiche chez le joueur)
+    return public._duel_info(u);
+  end if;
+  if d.status not in ('invite', 'play') then raise exception 'duel_over'; end if;
+  if d.status = 'invite' then
+    if d.b <> u then raise exception 'duel_wait'; end if;
+    update public.pstate set bananas = bananas - d.stake, updated_at = now() where uid = u and bananas >= d.stake;
+    get diagnostics n = row_count;
+    if n = 0 then raise exception 'duel_poor'; end if;
+    update public.mf_duels set b_move = p_move where id = p_id;
+  elsif d.a = u then
+    if d.a_move is not null then raise exception 'duel_wait'; end if;
+    update public.mf_duels set a_move = p_move where id = p_id;
+  else
+    if d.b_move is not null then raise exception 'duel_wait'; end if;
+    update public.mf_duels set b_move = p_move where id = p_id;
+  end if;
+  select * into d from public.mf_duels where id = p_id;
+  if d.a_move is not null and d.b_move is not null then
+    perform public._duel_resolve(p_id);
+  else
+    perform public._duel_push(case when d.a = u then d.b else d.a end, p_id, public._duel_name(u) || ' a rejoué son coup dans votre duel : à toi !');
+  end if;
+  return public._duel_info(u);
+end $$;
+
+create or replace function public.mf_duel_decline(p_id bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check(); d public.mf_duels;
+begin
+  select * into d from public.mf_duels where id = p_id for update;
+  if d.id is null or d.b <> u then raise exception 'duel_none'; end if;
+  if d.status = 'invite' and d.due_at <= now() then perform public._duel_expire(p_id); return public._duel_info(u); end if;
+  if d.status <> 'invite' then raise exception 'duel_over'; end if;
+  perform public._duel_end(p_id, null, false, 'declined');
+  perform public._duel_push(d.a, p_id, public._duel_name(u) || ' a refusé ton duel : tes ' || d.stake || ' 🍌 te sont rendues.');
+  return public._duel_info(u);
+end $$;
+
+create or replace function public.mf_duel_cancel(p_id bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check(); d public.mf_duels;
+begin
+  select * into d from public.mf_duels where id = p_id for update;
+  if d.id is null or d.a <> u then raise exception 'duel_none'; end if;
+  if d.status = 'invite' and d.due_at <= now() then perform public._duel_expire(p_id); return public._duel_info(u); end if;
+  if d.status <> 'invite' then raise exception 'duel_over'; end if;
+  perform public._duel_end(p_id, null, false, 'cancelled');
+  update public.mf_duels set seen_a = true, seen_b = true where id = p_id;
+  return public._duel_info(u);
+end $$;
+
+revoke execute on function public._duel_can(uuid), public._duel_expire(bigint), public._duel_tick(), public._duel_tick_safe(),
+  public._duel_end(bigint, uuid, boolean, text) from public, anon, authenticated;
