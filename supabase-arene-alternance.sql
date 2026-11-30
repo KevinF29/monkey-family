@@ -72,3 +72,10 @@ do $$ declare d text; begin
     execute d;
   end if;
 end $$;
+
+-- 30/11 vers 10 h 50 (demande de Kévin) : l'alternance commence tout de suite, avec L'Expédition cette semaine.
+-- Calendrier : 30/11 L'Expédition, 07/12 La Criée, 14/12 L'Expédition, 21/12 La Criée…
+-- La Criée du jour (2 inscrits, aucun lot joué, scores à 0) a été retirée. Migration arene_alternance_des_maintenant.
+update public.mf_casino_cfg set arena_alt = array['exp','cri'], alt_from = date '2026-11-30' where id = 1;
+delete from public.mf_cri_players where day = date '2026-11-30';
+delete from public.mf_cri_days where day = date '2026-11-30' and status = 'run';
