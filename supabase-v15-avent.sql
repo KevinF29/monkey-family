@@ -45,7 +45,7 @@ end $$;
 --    ['xmas', n] n boosters + le Booster de Noël exclusif
 create or replace function public._advent_plan()
 returns jsonb language sql immutable as $$
-  select '{"1":["ban",20],"2":["pack",2],"3":["ban",25],"4":["pack",2],"5":["ban",30],"6":["pack",2],
+  select '{"1":["ban",30],"2":["pack",2],"3":["ban",30],"4":["pack",2],"5":["ban",30],"6":["pack",2],
            "7":["pack",2],"8":["ban",30],"9":["pack",2],"10":["pack",2],"11":["pack",2],"12":["ban",40],
            "13":["pack",2],"14":["pack",2],"15":["ban",40],"16":["pack",3],"17":["ban",50],"18":["pack",2],
            "19":["pack",2],"20":["pack",2],"21":["pack",3],"22":["ban",60],"23":["pack",3],"24":["xmas",5]}'::jsonb
