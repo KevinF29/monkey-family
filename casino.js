@@ -1,16 +1,17 @@
-/* Monkey Family — Salle de jeux (Monkey Run, Casino et Arène)
-   Un seul bouton rond sous le Classement ouvre la salle de jeux :
-     - le jeu fixe (la Monkey Run), toujours là ;
-     - le sous-menu « Casino » : les jeux contre la banque, 3 tirés au hasard chaque lundi (liste pool du serveur) ;
-     - le sous-menu « L'Arène » : L'Expédition (toujours là) et 1 jeu compétitif qui tourne chaque lundi (liste arena_pool).
+/* Monkey Family — Salle de jeux (Casino et Arène)
+   Un seul bouton rond sous le Classement ouvre la salle de jeux, avec deux sous-menus :
+     - « Casino » : les jeux contre la banque, 3 tirés au hasard chaque lundi (liste pool du serveur) ;
+     - « L'Arène » : la Monkey Run (toujours là), L'Expédition et La Criée aux bananes une semaine sur deux (liste arena_alt)
+       et 1 jeu compétitif qui tourne chaque lundi (liste arena_pool) ; bouton 🏆 en haut à droite = classement du jeu compétitif.
    Chaque jeu s'inscrit lui-même avec MF_CASINO.add({...}) une fois ses droits vérifiés : la liste HUB_OF l'envoie dans la bonne salle.
    La rotation est décidée par le serveur (mf_casino_status) ; l'admin la règle avec le ⚙ de la salle de jeux.
    La pastille rouge du bouton compte les jeux qui ont quelque chose pour le joueur (ticket gratuit, résultat de course non vu…). */
 (function(){
 "use strict";
 const TOP=112;                    // position sous le bouton Classement
-const MAIN_IDS=["race"];                       // jeu fixe, directement dans la salle de jeux
-const ARENA=["exp","cri","rush","fly","jump"];       // jeux communautaires et compétitifs : dans l'Arène
+const MAIN_IDS=[];                             // jeux fixes directement dans la salle de jeux (aucun depuis le 30/11 : la Monkey Run est dans l'Arène)
+const ARENA=["race","exp","cri","rush","fly","jump"];       // jeux communautaires et compétitifs : dans l'Arène
+const COMPET=["fly","rush","jump"];             // jeux à classement du jour (mf_<id>_status → board) : bouton 🏆 de l'Arène
 // noms de secours (réglages admin) pour les jeux qu'un joueur n'a pas chargés
 const NAMES={race:"Monkey Run",slot:"Banana Machine",scratch:"Monkey Cash",wheel:"The Monkey Wheel",mine:"Le Champ de Cocos",tour:"The Monkey Tower",
   coco:"Crash Cocotier",bj:"MonkeyJack 21",bon:"Bananateau",vp:"Poker Monkey",pk:"Plinko Banana",fly:"Flying Monkey",rush:"Monkey Rush",jump:"Monkey Jump",exp:"L'Expédition",cri:"La Criée aux bananes"};
@@ -20,6 +21,9 @@ const CLOCK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 // durée lisible qui ne se coupe jamais (espaces insécables) : « 22 h 18 », « 45 min »
 const dur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);return h?`${h} h ${String(m).padStart(2,"0")}`:`${Math.max(1,m)} min`;};
 const durLong=ms=>{ms=Math.max(0,ms);const d=Math.floor(ms/86400000);return d?`${d} j ${Math.floor(ms%86400000/3600000)} h`:dur(ms);};
+const CUP=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>`;
+const MED=["🥇","🥈","🥉"];
+const rew=x=>{const b=+(x&&x.boost)||0,n=+(x&&x.ban)||0;return [b?`${b} booster${b>1?"s":""}`:"",n?`${n} 🍌`:""].filter(Boolean).join(" + ");};
 const andList=a=>a.length>1?a.slice(0,-1).join(", ")+" et "+a[a.length-1]:a[0]||"";
 
 function isAdmin(){
@@ -48,6 +52,22 @@ const CSS=`
 .cs-top h2{margin:0;display:flex;justify-content:center}
 .cs-top img{display:block;width:100%;max-width:calc(min(20dvh,170px)*1100/367);height:auto;aspect-ratio:1100/367;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
 .cs-x{position:absolute;top:0;right:0;z-index:1;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:22px;cursor:pointer}
+.cs-x.back{right:auto;left:0;font-size:30px;line-height:1;padding-bottom:4px}
+.cs-rank{position:absolute;top:0;right:0;z-index:1;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#ffd23f;
+ border:1px solid rgba(255,210,63,.55);background:rgba(255,210,63,.14);box-shadow:0 0 14px rgba(255,210,63,.25)}
+.cs-rank svg{width:22px;height:22px}
+.cs-tabs{display:flex;gap:6px;margin:0 0 10px}
+.cs-tabs button{flex:1;min-height:36px;border-radius:10px;cursor:pointer;font:700 13.5px Quicksand,system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2)}
+.cs-tabs button[aria-pressed="true"]{background:#ffd23f;color:#2a1450;border-color:#ffd23f}
+.cs-b{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.cs-b li{display:grid;grid-template-columns:2em minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:7px 10px;border-radius:10px;background:rgba(0,0,0,.3);font-size:14.5px}
+.cs-b li.me{background:rgba(255,210,63,.16);box-shadow:inset 0 0 0 2px #ffd23f}
+.cs-b .rk{font:400 16px "Titan One",sans-serif;text-align:center}
+.cs-b .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.cs-b .sc{font:400 17px "Titan One",sans-serif;color:#fff;text-align:right}
+.cs-b .rw{grid-column:2/4;margin-top:-3px;font-size:12px;font-weight:700;color:#ffe7a8}
+.cs-b .gap{padding:0;background:none;text-align:center;color:#a99cc4;display:block}
+.cs-empty{margin:6px 0;color:#cbbfe0;font-size:14px}
 .cs-list{flex:1 1 auto;min-height:0;width:min(520px,100%);display:flex;flex-direction:column;gap:clamp(6px,1.4dvh,12px)}
 .cs-card{position:relative;display:flex;align-items:center;gap:14px;width:100%;flex:0 1 auto;min-height:0;text-align:left;padding:clamp(7px,1.5dvh,14px) 16px;border-radius:18px;cursor:pointer;color:inherit;font:inherit;
  background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid rgba(255,217,138,.28);box-shadow:0 8px 22px rgba(0,0,0,.35);transition:transform .12s ease,border-color .12s}
@@ -111,7 +131,7 @@ const CSS=`
 function makeHub(K){
 const GAMES=[];                   // {id,name,icon,order,open,status,root,line,hot,room}
 let btn=null,hub=null,watch=null;
-const inPool=g=>!!(K.pool&&CFG&&CFG[K.pool]&&CFG[K.pool].includes(g.id));
+const inPool=g=>!!(K.pool&&CFG&&[].concat(K.pool).some(k=>CFG[k]&&CFG[k].includes(g.id)));
 const featured=g=>!rotOn()||!inPool(g)||(CFG.featured||[]).includes(g.id);
 const shown=()=>GAMES.filter(featured);
 const hotCount=()=>shown().reduce((n,g)=>n+(g.room?(g.n||0):g.hot?1:0),0);
@@ -134,12 +154,14 @@ function badge(){
 function build(){
   ensureCss();
   hub=document.createElement("div");hub.id=K.rootId;hub.className="cs-hub"+(K.cls?" "+K.cls:"");hub.hidden=true;hub.setAttribute("role","dialog");hub.setAttribute("aria-modal","true");hub.setAttribute("aria-label",K.name);
-  hub.innerHTML=`<div class="cs-top"><h2>${K.logo?`<img src="${K.logo}" alt="${esc(K.alt)}">`:`<span class="cs-title">${esc(K.name)}<span class="cs-sub">${esc(K.sub||"")}</span></span>`}</h2>${K.admin?`<button type="button" class="cs-adm" id="csAdm" aria-label="Réglages de la rotation" hidden>⚙</button>`:""}<button type="button" class="cs-x" aria-label="${K.parent?"Retour à la salle de jeux":"Fermer"}">${K.parent?"‹":"✕"}</button></div>
-    <div class="cs-list"></div>${K.admin?`<div class="cs-panel" id="csPanel" hidden role="dialog" aria-label="Rotation des jeux"><div class="cs-pbox" id="csPbox"></div></div>`:""}<p class="cs-note">${esc(K.note)}</p>`;
+  hub.innerHTML=`<div class="cs-top"><h2>${K.logo?`<img src="${K.logo}" alt="${esc(K.alt)}">`:`<span class="cs-title">${esc(K.name)}<span class="cs-sub">${esc(K.sub||"")}</span></span>`}</h2>${K.admin?`<button type="button" class="cs-adm" id="csAdm" aria-label="Réglages de la rotation" hidden>⚙</button>`:""}<button type="button" class="cs-x${K.parent?" back":""}" aria-label="${K.parent?"Retour à la salle de jeux":"Fermer"}">${K.parent?"‹":"✕"}</button>${K.rank?`<button type="button" class="cs-rank" aria-label="Classement du jeu de la semaine" title="Classement">${CUP}</button>`:""}</div>
+    <div class="cs-list"></div>${K.rank?`<div class="cs-panel cs-rpanel" hidden role="dialog" aria-label="Classement"><div class="cs-pbox"></div></div>`:""}${K.admin?`<div class="cs-panel" id="csPanel" hidden role="dialog" aria-label="Rotation des jeux"><div class="cs-pbox" id="csPbox"></div></div>`:""}<p class="cs-note">${esc(K.note)}</p>`;
   document.body.appendChild(hub);
   hub.querySelector(".cs-x").addEventListener("click",closeHub);
   if(K.admin)hub.querySelector("#csAdm").addEventListener("click",()=>panel(true));
-  hub.addEventListener("keydown",e=>{if(e.key!=="Escape"||gameOpen())return;const p=K.admin&&hub.querySelector("#csPanel");if(p&&!p.hidden)panel(false);else closeHub();});
+  if(K.rank){hub.querySelector(".cs-rank").addEventListener("click",()=>ranks(true));hub.querySelector(".cs-rpanel").addEventListener("click",e=>{if(e.target.classList.contains("cs-rpanel"))ranks(false);});}
+  hub.addEventListener("keydown",e=>{if(e.key!=="Escape"||gameOpen())return;const p=K.admin&&hub.querySelector("#csPanel"),r=K.rank&&hub.querySelector(".cs-rpanel");
+    if(p&&!p.hidden)panel(false);else if(r&&!r.hidden)ranks(false);else closeHub();});
 }
 const when=g=>g.pre+dur(g.until-Date.now());
 const card=(g,off)=>`<button type="button" class="cs-card${g.hot&&!off?" hot":""}${off?" off":""}" data-id="${g.id}"><span class="cs-ic">${g.icon}</span>
@@ -179,11 +201,12 @@ function panel(o){
   const opts=(n,v)=>Array.from({length:Math.max(1,n)},(_,i)=>`<option${i+1===v?" selected":""}>${i+1}</option>`).join("");
   const pick=ids=>`<div class="cs-pick">${ids.map(id=>`<label><input type="checkbox" value="${esc(id)}"${man.includes(id)?" checked":""}> ${esc(nm(id))}</label>`).join("")}</div>`;
   hub.querySelector("#csPbox").innerHTML=`<h3>Jeux de la semaine</h3>
-    <p>La Monkey Run et L'Expédition restent toujours là. Chaque lundi à 0 h : des jeux du Casino tirés au hasard (jamais les mêmes que la semaine d'avant) et un jeu de l'Arène, chacun son tour.</p>
+    <p>La Monkey Run reste toujours dans l'Arène. Chaque lundi à 0 h : des jeux du Casino tirés au hasard (jamais les mêmes que la semaine d'avant), un jeu compétitif de l'Arène chacun son tour, et L'Expédition / La Criée aux bananes une semaine sur deux.</p>
     <label class="cs-row"><input type="checkbox" id="csOn"${c.enabled?" checked":""}> Rotation activée</label>${!c.enabled&&c.from?`<div class="cs-row" style="color:#8fe3a8">Tous les jeux sont ouverts ; la rotation démarre toute seule le ${esc(new Date(c.from).toLocaleString("fr-FR",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}))}.</div>`:""}
     <label class="cs-row">Jeux du Casino par semaine<select id="csSlots">${opts(pool.length,c.slots)}</select></label>
     <label class="cs-row">Jeux de l'Arène par semaine<select id="csASlots">${opts(apool.length,c.arena_slots)}</select></label>
     <div class="cs-row">Cette semaine : ${c.enabled?esc(fe.map(nm).join(", ")||"aucun"):"tous (rotation coupée)"}</div>
+    ${c.enabled&&c.alt_next?`<div class="cs-row" style="color:#8fd3ff">Semaine prochaine dans l'Arène : ${esc(nm(c.alt_next))}${c.alt?"":" (L'Expédition et La Criée restent ouvertes toutes les deux jusque-là)"}</div>`:""}
     <div class="cs-row">Choisir les jeux de la semaine prochaine (sinon tirage automatique)</div>
     <div class="cs-row" style="margin:4px 0 0;color:#ffd23f">Casino</div>${pick(pool)}
     <div class="cs-row" style="margin:4px 0 0;color:#8fd3ff">Arène</div>${pick(apool)}
@@ -202,6 +225,34 @@ function panel(o){
   $p("#csPx").addEventListener("click",()=>panel(false));
   $p("#csOn").focus({preventScroll:true});
 }
+/* ---------- classement du jeu compétitif de la semaine (Arène) ---------- */
+let rk=null,rkT=0;
+async function ranks(o){
+  const p=hub.querySelector(".cs-rpanel");clearInterval(rkT);p.hidden=!o;
+  if(!o){hub.querySelector(".cs-rank").focus({preventScroll:true});return;}
+  const box=p.querySelector(".cs-pbox"),ids=GAMES.filter(g=>COMPET.includes(g.id)&&featured(g)).map(g=>g.id);
+  if(!ids.includes(rk))rk=ids[0]||null;
+  const tabs=()=>ids.length>1?`<div class="cs-tabs">${ids.map(id=>`<button type="button" data-t="${id}" aria-pressed="${id===rk}">${esc(K.nameOf(id))}</button>`).join("")}</div>`:"";
+  const foot=`<div class="cs-btns">${rk?`<button type="button" class="cs-main" id="csPlay">Jouer à ${esc(K.nameOf(rk))}</button>`:""}<button type="button" id="csRx">Fermer</button></div>`;
+  const wire=()=>{box.querySelectorAll("[data-t]").forEach(b=>b.addEventListener("click",()=>{rk=b.dataset.t;ranks(true);}));
+    box.querySelector("#csRx").addEventListener("click",()=>ranks(false));
+    const pl=box.querySelector("#csPlay");if(pl)pl.addEventListener("click",()=>{const id=rk;ranks(false);launch(id);});
+    box.querySelector("#csRx").focus({preventScroll:true});};
+  if(!rk){box.innerHTML=`<h3>Classement</h3><p class="cs-empty">Pas de jeu compétitif dans l'Arène pour l'instant.</p>${foot}`;wire();return;}
+  box.innerHTML=`<h3>Classement · ${esc(K.nameOf(rk))}</h3>${tabs()}<p class="cs-empty">Chargement…</p>${foot}`;wire();
+  const id=rk;let s=null,err="";
+  try{s=await window.MF_RPC(`mf_${id}_status`,{});}catch(e){err=String(e&&e.message||e);}
+  if(p.hidden||rk!==id)return;
+  if(!s){box.innerHTML=`<h3>Classement · ${esc(K.nameOf(id))}</h3>${tabs()}<p class="cs-empty">Classement indisponible pour l'instant${/closed/.test(err)?" : le jeu n'est pas ouvert cette semaine":""}.</p>${foot}`;wire();return;}
+  const me=s.me,list=s.board||[],top=list.slice(0,10),mine=list.find(x=>x.uid===me);
+  const row=x=>`<li class="${x.uid===me?"me":""}"><span class="rk">${MED[x.rank-1]||esc(x.rank)}</span><span class="nm">${esc(x.name||"?")}${x.uid===me?" (toi)":""}</span><span class="sc">${esc(x.best)}</span>${rew(x)?`<span class="rw">${esc(rew(x))}</span>`:""}</li>`;
+  const sk=s.now?+s.now-Date.now():0,left=()=>`Manche du jour · résultats à 18 h (dans ${dur(+s.endsAt-(Date.now()+sk))})`;
+  box.innerHTML=`<h3>Classement · ${esc(K.nameOf(id))}</h3>${tabs()}<p class="cs-left">${esc(left())}</p>
+    ${top.length?`<ol class="cs-b">${top.map(row).join("")}${mine&&!top.includes(mine)?`<li class="gap">…</li>`+row(mine):""}</ol>`:`<p class="cs-empty">Personne n'a encore joué dans cette manche. À toi d'ouvrir le bal !</p>`}
+    ${!mine&&top.length?`<p class="cs-empty" style="margin-top:10px">Tu n'as pas encore de score aujourd'hui.</p>`:""}${foot}`;
+  wire();
+  rkT=setInterval(()=>{const e=box.querySelector(".cs-left");if(!e||p.hidden){clearInterval(rkT);return;}e.textContent=left();},15000);
+}
 // le compte à rebours avance tout seul tant que la salle est ouverte
 function tick(){if(!hub||hub.hidden)return;const nx=hub.querySelector(".cs-next");if(nx)nx.textContent="Changement dans "+durLong(nextIn());GAMES.forEach(g=>{const el=g.until&&hub.querySelector(`.cs-card[data-id="${g.id}"] .cs-when i`);if(el)el.textContent=when(g);});}
 setInterval(tick,15000);
@@ -215,6 +266,7 @@ function openHub(){
 }
 function closeHub(){
   if(!hub||hub.hidden)return;hub.hidden=true;document.body.style.overflow=prevOverflow;clearInterval(watch);watch=null;
+  const rp=K.rank&&hub.querySelector(".cs-rpanel");if(rp&&!rp.hidden){rp.hidden=true;clearInterval(rkT);}
   if(opener&&opener.focus)opener.focus({preventScroll:true});
 }
 // le jeu (ou le sous-menu) s'ouvre par-dessus la salle ; quand on le ferme, on retombe dans la salle avec les états à jour
@@ -268,7 +320,7 @@ const MAIN=makeHub({name:"Salle de jeux",btnId:"gamesBtn",rootId:"mfGames",cls:"
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.3a2.4 2.4 0 0 1-4.2 1l-1.9-2.3h-3.8l-1.9 2.3a2.4 2.4 0 0 1-4.2-1l-.9-4.3A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="15.5" cy="10.6" r=".6" fill="currentColor"/><circle cx="17.2" cy="12.4" r=".6" fill="currentColor"/></svg>`});
 const CASINO=makeHub({name:"Casino",rootId:"mfCasino",parent:true,pool:"pool",logo:"packs/casino-titre.webp",alt:"Monkey Family Casino",
   note:"N'oubliez jamais qu'à la fin, c'est toujours le Casino qui gagne 🎰",onAdd:()=>addRoom("casino"),onRefresh:()=>MAIN.refresh()});
-const ARENA_HUB=makeHub({name:"L'Arène",rootId:"mfArena",parent:true,cls:"arena",pool:"arena_pool",logo:"packs/arene-titre.webp",alt:"L'Arène",
+const ARENA_HUB=makeHub({name:"L'Arène",rootId:"mfArena",parent:true,rank:true,nameOf,cls:"arena",pool:["arena_pool","arena_alt"],logo:"packs/arene-titre.webp",alt:"L'Arène",
   note:"Le classement ne ment jamais 🏆",onAdd:()=>addRoom("arena"),onRefresh:()=>MAIN.refresh()});
 
 // les deux sous-menus sont des cartes de la salle de jeux, ajoutées dès qu'un de leurs jeux est inscrit
