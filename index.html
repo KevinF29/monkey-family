@@ -428,7 +428,7 @@ td.n{text-align:right}
 .afilt button[aria-pressed="true"]{background:#ffd98a;color:#241a05;border-color:#ffd98a;border-left-color:var(--rc,#ffd98a)}
 .seg.adur{justify-self:start;grid-template-columns:repeat(3,1fr);width:210px;background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.2)}.seg.adur button{color:#e9e4f2}.seg.adur button[aria-pressed="true"]{background:#ffd98a;color:#241a05}
 .abid{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.abid input{width:96px;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font:700 15px var(--ui)}
-.aclock{font-weight:700;font-variant-numeric:tabular-nums;color:#e9e4f2}.aclock.soon{color:#ffb35c}
+.aclock{font-weight:700;font-variant-numeric:tabular-nums;color:#e9e4f2}.aclock.soon{color:#ffb35c}.aext{color:#c9c2d6}
 .amine{margin:0;color:#8fe3a8;font-weight:700;font-size:14px}
 .buyrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:12px;border-radius:12px;background:rgba(255,255,255,.05)}
 .buyrow img{width:84px;height:auto;display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
@@ -4328,9 +4328,13 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     let seenT=+lsGet("mf-auc-seen",0)||0;
     function badge(){const others=data.open.filter(x=>!mine(x)&&cardOfKey(x.card));
       const n=others.filter(outbid).length+others.filter(x=>x.t>seenT&&!outbid(x)&&!lead(x)).length,b=$("mkBadge");b.hidden=!n;b.textContent=n;}
-    async function load(){if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
+    let lastLoad=0;
+    async function load(){lastLoad=Date.now();if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
       try{const d=await window.MF_RPC("mf_auctions");off=(+d.now||Date.now())-Date.now();
+        const before=new Map(data.open.map(x=>[x.id,x.ends]));
         data={open:(d&&d.open)||[],done:(d&&d.done)||[],mybids:(d&&d.mybids)||[]};err="";
+        const ext=data.open.find(x=>before.has(x.id)&&x.ends>before.get(x.id)+1000&&before.get(x.id)-now()<60e3);
+        if(ext&&open){const c=cardOfKey(ext.card);if(c)mkSay(`Nouvelle enchère sur ${c.name.trim()} : la vente est prolongée de 45 s.`);}
         if(d&&d.state)applyServer(d.state);wins();}
       catch(e){err=String(e&&e.message||e);}
       loaded=true;badge();const typing=document.activeElement&&document.activeElement.matches&&document.activeElement.matches("[data-amt],#mkOffer");if(open&&!busyMk&&!typing)render();}
@@ -4377,7 +4381,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
           return `<div class="mkitem${ob?" can":""}">${thumb(c)}<div class="mkmain">
             <p><b>${who(x.uid,x.pseudo)}</b> vend ${label(c)} ${rpill(c.rarity)}${missing?`<span class="mktag mknew">Tu ne l'as pas</span>`:`<span class="mktag">Tu l'as ×${nOf(c)}</span>`}</p>
             <p><small>${priceLine(x)}</small></p>
-            <p><small>Fin dans ${clock(x)}</small>${ob?` <span class="mktag mkout">Tu as été dépassé</span>`:""}</p>
+            <p><small>Fin dans ${clock(x)}</small>${x.ends-now()<180e3?` <small class="aext">· une enchère prolonge de 45 s</small>`:""}${ob?` <span class="mktag mkout">Tu as été dépassé</span>`:""}</p>
             ${me?`<p class="amine">Tu mènes l'enchère avec ${ban(x.top)}.</p>`
               :`<div class="abid"><input type="number" inputmode="numeric" min="${n}" step="1" value="${n}" aria-label="Ton offre en bananes" data-amt="${x.id}"><span>🍌</span><button class="sbtn" data-bid="${x.id}">Enchérir</button></div>`}
             </div></div>`;}).join("")
@@ -4448,7 +4452,9 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     $("mkClose").addEventListener("click",()=>{hide();$("marketBtn").focus();});
     document.addEventListener("keydown",e=>{if(open&&e.key==="Escape"){const pop=root.querySelector(".spop");if(pop)pop.click();else hide();}});
     setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV)load();},120000);
-    setInterval(()=>{if(open&&!document.hidden&&CLOUD&&SRV&&!busyMk)load();},45000);
+    // écran ouvert : toutes les 45 s, mais toutes les 4 s quand une vente finit dans moins de 3 min (prolongations de 45 s)
+    setInterval(()=>{if(!open||document.hidden||!CLOUD||!SRV||busyMk)return;const soon=data.open.some(x=>x.ends-now()<180e3);
+      if(Date.now()-lastLoad>(soon?4000:45000))load();},2000);
     return {show,hide,refresh,badge};
   })();
   $("marketBtn").addEventListener("click",()=>MARKET.show());
