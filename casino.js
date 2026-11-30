@@ -43,7 +43,7 @@ const rotOn=()=>!!(CFG&&CFG.enabled);
 const nextIn=()=>CFG?CFG.next-(Date.now()+(CFG.skew||0)):0;
 
 const CSS=`
-#gamesBtn{top:calc(max(12px,env(safe-area-inset-top,0px)) + ${TOP}px)}
+.socialbtn#gamesBtn{top:calc(max(12px,env(safe-area-inset-top,0px)) + ${TOP}px)}
 .cs-hub{position:fixed;inset:0;z-index:8900;display:flex;flex-direction:column;align-items:center;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;height:100dvh;
  padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;color:#f6f0d8;font:16px/1.45 Quicksand,system-ui,sans-serif;
  background:radial-gradient(ellipse 90% 45% at 50% 0,rgba(255,200,60,.18),transparent 70%),linear-gradient(180deg,#2a1450,#140a26)}
@@ -140,13 +140,15 @@ const hotCount=()=>shown().reduce((n,g)=>n+(g.room?(g.n||0):g.hot?1:0),0);
 function ensureCss(){if(!cssDone){cssDone=true;const st=document.createElement("style");st.textContent=CSS;document.head.appendChild(st);}}
 function ensureBtn(){
   ensureCss();if(btn||!K.btnId)return;
+  // l'onglet « Jeux » de la barre du bas, s'il existe ; sinon l'ancien bouton rond
+  const tab=document.getElementById(K.btnId);if(tab){btn=tab;btn.hidden=false;btn.addEventListener("click",openHub);return;}
   btn=document.createElement("button");btn.className="socialbtn";btn.id=K.btnId;btn.type="button";btn.title=K.name;btn.setAttribute("aria-label",K.name);
   btn.innerHTML=K.icon+`<span class="sbadge" hidden></span>`;
   btn.addEventListener("click",openHub);
   const rank=document.getElementById("rankBtn");if(rank)rank.after(btn);else document.body.appendChild(btn);
 }
 function badge(){
-  if(!btn)return;const n=hotCount(),b=btn.querySelector(".sbadge");
+  if(!btn)return;const n=hotCount(),b=btn.querySelector(".sbadge,.tbadge");
   b.hidden=!n;b.textContent=String(n);btn.setAttribute("aria-label",n?`${K.name} : ${n} jeu${n>1?"x":""} t'attend${n>1?"ent":""}`:K.name);
 }
 
