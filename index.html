@@ -57,6 +57,7 @@ body:not(.admin) .mfadminrow{display:none!important}
 .advent[hidden]{display:none}
 .advwrap{position:relative;max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px calc(env(safe-area-inset-bottom,0px) + 28px)}
 .advx{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:2;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,18,48,.7);color:#fff;font-size:18px;cursor:pointer}
+.advx.advsnd{top:calc(max(12px,env(safe-area-inset-top,0px)) + 52px);font-size:17px}
 .advhead{text-align:center;margin:4px 0 12px}
 .advhead img{width:min(100%,360px);height:auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
 .advh{margin:0;font-size:0}
@@ -894,6 +895,7 @@ td.n{text-align:right}
 <button type="button" class="socialbtn gearbtn advbtn" id="advBtn" aria-label="Calendrier de l'Avent" hidden><img src="packs/avent/cadeau3.webp" alt=""><span class="advdot" id="advDot" hidden></span></button>
 <div id="advent" class="advent" role="dialog" aria-modal="true" aria-label="Calendrier de l'Avent" hidden>
   <button type="button" class="advx" id="advClose" aria-label="Fermer le calendrier">✕</button>
+  <button type="button" class="advx advsnd" id="advSound" aria-pressed="true" aria-label="Couper la musique">🔊</button>
   <div class="advwrap">
     <div class="advhead"><h2 class="advh"><img src="packs/avent/titre.webp" alt="Calendrier de l'Avent"></h2><p>Une case à ouvrir chaque jour jusqu'à Noël</p></div>
     <section class="advboard"><div class="advgrid" id="advGrid"></div></section>
@@ -4205,12 +4207,12 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function render(){if(!ST)return;
       grid.innerHTML=ORDER.map((d,i)=>{const s=state(d),g=giftOf(d,i),r=ST.plan&&ST.plan[d];
         const tag=s==="today"?`<span class="atag">Aujourd'hui</span>`:s==="missed"?`<span class="atag blue">À rattraper</span>`:"";
-        const al=s==="open"?`Case ${d}, ouverte : ${label(r)}`:s==="locked"?`Case ${d}, s'ouvre le ${d} décembre`:`Ouvrir la case ${d}`;
+        const al=s==="open"?`Case ${d}, ouverte : ${label(r)}`:s==="locked"?`Case ${d}, s'ouvre le ${d} décembre à 7 h`:`Ouvrir la case ${d}`;
         return `<button type="button" class="acell ${s}${d===24?" g24":""}" data-d="${d}" aria-label="${al}" ${s==="today"||s==="missed"?"":'aria-disabled="true"'} style="--gift:url(${A+g[0]});--mx:${g[1]};--my:${g[2]}">
           <span class="inside">${s==="open"?openArt(d,i):""}</span><span class="door"><b${d===24?' class="g24"':""}>${d}</b>${s==="locked"?lockSvg:""}</span>${tag}</button>`;}).join("");
       const n=pending(),D=+ST.day||0;
-      $("advNote").textContent=!ST.active?"":D>24?(n?`Noël est passé, mais tu peux encore ouvrir ${n>1?`tes ${n} cases oubliées`:"ta case oubliée"} jusqu'au 31 décembre.`:"Joyeuses fêtes ! Toutes les cases sont ouvertes."):
-        n>1?`${n} cases t'attendent, dont celles que tu as oubliées : elles restent ouvrables jusqu'au 31 décembre.`:n?"Une case t'attend aujourd'hui.":"Reviens demain pour la case suivante !";}
+      $("advNote").textContent=!ST.active?"":ST.preview?"Aperçu admin : visible par toi seul. Les cases s'ouvrent le 1er décembre à 7 h.":D>24?(n?`Noël est passé, mais tu peux encore ouvrir ${n>1?`tes ${n} cases oubliées`:"ta case oubliée"} jusqu'au 31 décembre.`:"Joyeuses fêtes ! Toutes les cases sont ouvertes."):
+        n>1?`${n} cases t'attendent, dont celles que tu as oubliées : elles restent ouvrables jusqu'au 31 décembre.`:n?"Une case t'attend aujourd'hui.":"Reviens demain à 7 h pour la case suivante !";}
     function badge(){const on=!!(ST&&ST.active);btn.hidden=!on;dot.hidden=!on||!pending();if(on)place();}
     /* the gift sits under the lowest round button of the right column (Classement, then Casino or the game buttons) */
     function place(){if(btn.hidden)return;let low=0;
@@ -4242,8 +4244,21 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         $("advRew").hidden=false;$("advROk").focus();busyA=false;},reduce?0:650);}
     function toastA(t){$("advNote").textContent=t;}
     function closeRew(){$("advRew").hidden=true;render();const c=lastCell&&grid.querySelector(`.acell[data-d="${lastCell}"]`);if(c)c.focus();}
-    function show(){if(!ST||!ST.active)return;render();root.hidden=false;root.scrollTop=0;$("advClose").focus();refresh();}
-    function hide(){root.hidden=true;$("advRew").hidden=true;btn.focus();}
+    /* musique de fond du calendrier (« Boum Boum dans la jungle ») : en boucle tant que le calendrier est ouvert,
+       lancée au toucher qui l'ouvre (obligatoire sur iPhone), coupée si l'appli passe en arrière-plan ; 🔊/🔇 gardé sur l'appareil */
+    const MUS_K="mf-advent-sound",MUS_V=.55;let mus=null,musT=0,musOn=true;try{musOn=localStorage.getItem(MUS_K)!=="0";}catch(e){}
+    function musEl(){if(!mus){mus=new Audio(A+"musique.mp3");mus.loop=true;mus.preload="auto";}return mus;}
+    function musFade(to,ms,end){const m=mus;if(!m)return;clearInterval(musT);const v0=m.volume,t0=performance.now();
+      musT=setInterval(()=>{const k=Math.min(1,(performance.now()-t0)/ms);try{m.volume=v0+(to-v0)*k;}catch(e){}if(k>=1){clearInterval(musT);if(end)end(m);}},40);}
+    function musPlay(){if(!musOn||root.hidden||document.hidden)return;const m=musEl();clearInterval(musT);
+      if(m.paused){try{m.volume=0;}catch(e){}const p=m.play();if(p&&p.catch)p.catch(()=>{});}musFade(MUS_V,900);}
+    function musStop(ms){if(!mus||mus.paused)return;if(!ms){clearInterval(musT);mus.pause();return;}musFade(0,ms,m=>m.pause());}
+    function musBtn(){const b=$("advSound");b.textContent=musOn?"🔊":"🔇";b.setAttribute("aria-pressed",String(musOn));b.setAttribute("aria-label",musOn?"Couper la musique":"Remettre la musique");}
+    $("advSound").addEventListener("click",()=>{musOn=!musOn;try{localStorage.setItem(MUS_K,musOn?"1":"0");}catch(e){}musBtn();if(musOn)musPlay();else musStop(300);});
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)musStop(0);else musPlay();});
+    musBtn();
+    function show(){if(!ST||!ST.active)return;render();root.hidden=false;root.scrollTop=0;$("advClose").focus();musPlay();refresh();}
+    function hide(){root.hidden=true;$("advRew").hidden=true;musStop(600);btn.focus();}
     grid.addEventListener("click",e=>{const c=e.target.closest(".acell");if(c&&!c.classList.contains("open"))openDay(+c.dataset.d,c);});
     $("advROk").addEventListener("click",closeRew);
     $("advClose").addEventListener("click",hide);
