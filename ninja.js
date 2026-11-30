@@ -128,7 +128,7 @@ function makeGen(seed){const R=mulberry(seed);let T=1;
    let k=q<ph?"hive":q<ph+.035?"gold":(at>=12&&q<ph+.155)?"ana":q<ph+.45?"coco":"ban";
    if(n===1&&k==="hive"&&at<20)k="coco";
    const x=50+R()*320,peak=70+R()*200,vy=-Math.sqrt(2*G*(H+40-peak)),ft=-2*vy/G,tx=80+R()*260;
-   let vx=(tx-x)/ft;if(k==="gold")vx*=1.4;vx=Math.max(-170,Math.min(170,vx));
+   const vx=Math.max(-170,Math.min(170,(tx-x)/ft));   // arrive sur tx à la retombée : reste dans l'écran
    objs.push({k,x,vx,vy:k==="gold"?vy*1.04:vy,vr:(R()-.5)*6,dt:rafale?i*.16:0});}
   T+=Math.max(.6,1.7-at*.012);
   return {at,objs};};}
@@ -161,11 +161,11 @@ function cut(o,ang){o.cut=true;
  // combo : fruits coupés d'un même geste à moins de 0,25 s d'écart
  if(comboN>0&&stroke===comboS&&t-comboT<.25)comboN++;else{flushCombo();comboN=1;}
  comboS=stroke;comboT=t;comboX=o.x;comboY=o.y;}
-let comboS=-1;
+let comboS=-1,pid=null;   // pid : le doigt qui tient la lame (un seul à la fois)
 // distance d'un point au segment [a,b]
 function segD(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let k=l?((px-ax)*dx+(py-ay)*dy)/l:0;k=Math.max(0,Math.min(1,k));const x=ax+dx*k-px,y=ay+dy*k-py;return Math.sqrt(x*x+y*y);}
 function blade(ax,ay,bx,by){if(mode!=="play")return;const len=Math.hypot(bx-ax,by-ay);if(len<3)return;const ang=Math.atan2(by-ay,bx-ax);
- for(const o of objs){if(o.cut||o.deco)continue;if(segD(o.x,o.y,ax,ay,bx,by)<=o.r*.92){cut(o,ang);if(mode!=="play")return;}}}
+ for(const o of objs){if(o.cut||o.deco)continue;if(segD(o.x,o.y,ax,ay,bx,by)<=o.r*(o.k==="hive"?.85:1.1)){cut(o,ang);if(mode!=="play")return;}}}
 function update(dt){t+=dt;
  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=600*dt;p.l-=dt;}parts=parts.filter(p=>p.l>0);
  for(const h of halves){h.vy+=G*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;h.rot+=h.vr*dt;h.l-=dt;}halves=halves.filter(h=>h.l>0&&h.y<H+80);
@@ -274,7 +274,7 @@ function run(){if(!raf){last=performance.now();raf=requestAnimationFrame(loop);}
 async function go(){
  if(busy||mode==="play"||!S)return;ac();busy=true;render();
  try{const r=await rpc("mf_ninja_start");token=r.token;take(r.info);
-  reset();gen=makeGen(seedOf("ninja-"+(S.round||"")));nextV=gen();mode="play";busy=false;show(null);render();swish(.06);
+  reset();pid=null;down=false;gen=makeGen(seedOf("ninja-"+(S.round||"")));nextV=gen();mode="play";busy=false;show(null);render();swish(.06);
   if(+r.cost>0)toast(`Partie payée : ${r.cost} 🍌`);
  }catch(e){busy=false;toast(errText(e));render();rpc("mf_ninja_status").then(x=>{take(x);render();},()=>{});}
 }
@@ -375,7 +375,7 @@ function build(){
  // la lame : coordonnées du doigt ramenées à l'écran logique 420 × 640
  const scr=$("#njScr");
  const pos=e=>{const r=scr.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};};
- let lastP=null,pid=null;
+ let lastP=null;
  scr.addEventListener("pointerdown",e=>{if(mode!=="play")return;e.preventDefault();if(pid!=null&&pid!==e.pointerId)return;pid=e.pointerId;down=true;stroke++;flushCombo();
   lastP=pos(e);trail=[{x:lastP.x,y:lastP.y,t:performance.now()}];try{scr.setPointerCapture(e.pointerId);}catch(x){}});
  scr.addEventListener("pointermove",e=>{if(!down||e.pointerId!==pid||mode!=="play")return;
