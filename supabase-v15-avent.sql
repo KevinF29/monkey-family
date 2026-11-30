@@ -52,11 +52,11 @@ returns jsonb language sql immutable as $$
 $$;
 
 -- 4) Statut du calendrier pour le joueur connecté (date de Paris décidée par le serveur)
---    active : vrai du 1er au 31 décembre (les cases 1 à 24, rattrapage jusqu'au 31)
+--    active : vrai du 1er décembre 7 h au 1er janvier 7 h (heure de Paris) ; une nouvelle case chaque jour à 7 h (1 à 24), rattrapage jusqu'au 31
 --    season : 'hiver' en décembre -> le booster normal prend le skin hiver
 create or replace function public._advent_status(p_uid uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare d date := (now() at time zone 'Europe/Paris')::date;
+declare d date := ((now() at time zone 'Europe/Paris') - interval '7 hours')::date;  -- la journée du calendrier commence à 7 h (heure de Paris)
         on_ boolean := extract(month from d) = 12;
 begin
   return jsonb_build_object(
@@ -80,7 +80,7 @@ end $$;
 create or replace function public.mf_advent_claim(p_day int)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare u uuid := public._check();
-        d date := (now() at time zone 'Europe/Paris')::date;
+        d date := ((now() at time zone 'Europe/Paris') - interval '7 hours')::date;  -- la journée du calendrier commence à 7 h (heure de Paris)
         y int := extract(year from d)::int;
         r jsonb; k text; n int; eid bigint;
 begin

@@ -4176,12 +4176,12 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function render(){if(!ST)return;
       grid.innerHTML=ORDER.map((d,i)=>{const s=state(d),g=giftOf(d,i),r=ST.plan&&ST.plan[d];
         const tag=s==="today"?`<span class="atag">Aujourd'hui</span>`:s==="missed"?`<span class="atag blue">À rattraper</span>`:"";
-        const al=s==="open"?`Case ${d}, ouverte : ${label(r)}`:s==="locked"?`Case ${d}, s'ouvre le ${d} décembre`:`Ouvrir la case ${d}`;
+        const al=s==="open"?`Case ${d}, ouverte : ${label(r)}`:s==="locked"?`Case ${d}, s'ouvre le ${d} décembre à 7 h`:`Ouvrir la case ${d}`;
         return `<button type="button" class="acell ${s}${d===24?" g24":""}" data-d="${d}" aria-label="${al}" ${s==="today"||s==="missed"?"":'aria-disabled="true"'} style="--gift:url(${A+g[0]});--mx:${g[1]};--my:${g[2]}">
           <span class="inside">${s==="open"?openArt(d,i):""}</span><span class="door"><b${d===24?' class="g24"':""}>${d}</b>${s==="locked"?lockSvg:""}</span>${tag}</button>`;}).join("");
       const n=pending(),D=+ST.day||0;
       $("advNote").textContent=!ST.active?"":D>24?(n?`Noël est passé, mais tu peux encore ouvrir ${n>1?`tes ${n} cases oubliées`:"ta case oubliée"} jusqu'au 31 décembre.`:"Joyeuses fêtes ! Toutes les cases sont ouvertes."):
-        n>1?`${n} cases t'attendent, dont celles que tu as oubliées : elles restent ouvrables jusqu'au 31 décembre.`:n?"Une case t'attend aujourd'hui.":"Reviens demain pour la case suivante !";}
+        n>1?`${n} cases t'attendent, dont celles que tu as oubliées : elles restent ouvrables jusqu'au 31 décembre.`:n?"Une case t'attend aujourd'hui.":"Reviens demain à 7 h pour la case suivante !";}
     function badge(){const on=!!(ST&&ST.active);btn.hidden=!on;dot.hidden=!on||!pending();if(on)place();}
     /* the gift sits under the lowest round button of the right column (Classement, then Casino or the game buttons) */
     function place(){if(btn.hidden)return;let low=0;
