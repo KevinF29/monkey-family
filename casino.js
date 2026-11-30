@@ -10,11 +10,11 @@
 "use strict";
 const TOP=112;                    // position sous le bouton Classement
 const MAIN_IDS=[];                             // jeux fixes directement dans la salle de jeux (aucun depuis le 30/11 : la Monkey Run est dans l'Arène)
-const ARENA=["race","exp","cri","rush","fly","jump"];       // jeux communautaires et compétitifs : dans l'Arène
-const COMPET=["fly","rush","jump"];             // jeux à classement du jour (mf_<id>_status → board) : bouton 🏆 de l'Arène
+const ARENA=["race","exp","cri","rush","fly","jump","ninja"];       // jeux communautaires et compétitifs : dans l'Arène
+const COMPET=["fly","rush","jump","ninja"];             // jeux à classement du jour (mf_<id>_status → board) : bouton 🏆 de l'Arène
 // noms de secours (réglages admin) pour les jeux qu'un joueur n'a pas chargés
 const NAMES={race:"Monkey Run",slot:"Banana Machine",scratch:"Monkey Cash",wheel:"The Monkey Wheel",mine:"Le Champ de Cocos",tour:"The Monkey Tower",
-  coco:"Crash Cocotier",bj:"MonkeyJack 21",bon:"Bananateau",vp:"Poker Monkey",pk:"Plinko Banana",fly:"Flying Monkey",rush:"Monkey Rush",jump:"Monkey Jump",exp:"L'Expédition",cri:"La Criée aux bananes"};
+  coco:"Crash Cocotier",bj:"MonkeyJack 21",bon:"Bananateau",vp:"Poker Monkey",pk:"Plinko Banana",fly:"Flying Monkey",rush:"Monkey Rush",jump:"Monkey Jump",ninja:"Coco Ninja",exp:"L'Expédition",cri:"La Criée aux bananes"};
 let ADMIN=null,adminP=null,want=null,wantT=0,cssDone=false;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const CLOCK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
