@@ -404,6 +404,15 @@ td.n{text-align:right}
 .rshort{display:none}
 @media (max-width:480px){.stable th,.stable td{padding:8px 3px;font-size:14px}.stable .sbtn{padding:6px 10px}.stable .rlong{display:none}.stable .rshort{display:inline}}
 .shophead{display:flex;align-items:center;gap:14px;font:400 22px var(--display);color:#ffd98a}
+.mkrf{flex:none;font-size:20px}
+.mkrf span{display:inline-block}
+.mkrf.mkspin span,.mkptr.mkspin i{animation:mkSpin .8s linear infinite}
+@keyframes mkSpin{to{transform:rotate(360deg)}}
+.mkptr{height:0;margin-bottom:-14px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;gap:6px;padding-bottom:4px;font:700 14px var(--ui);color:#c9c2d6}
+.mkptr.mkanim{transition:height .2s}
+.mkptr i{display:inline-block;font-style:normal;font-size:18px;color:#ffd98a;transition:transform .15s}
+.mkptr.mkgo i{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.mkrf.mkspin span,.mkptr.mkspin i{animation:none}}
 .shophead .shopbal{margin-left:auto;font:700 18px var(--ui);color:#fff;background:rgba(255,215,94,.15);border:1px solid rgba(255,215,94,.4);border-radius:999px;padding:6px 14px;font-variant-numeric:tabular-nums}
 .stabs{display:flex;gap:6px;flex-wrap:wrap}
 .stabs button{appearance:none;border:1px solid #3d2a63;background:#28184a;color:#f3eee4;border-radius:999px;padding:9px 16px;font:600 15px var(--ui);cursor:pointer}
@@ -944,7 +953,8 @@ td.n{text-align:right}
 
 <div id="market" class="shop" role="dialog" aria-modal="true" aria-label="Enchères" hidden>
   <div class="shopbox">
-    <div class="shophead"><b>Enchères</b><span class="shopbal" id="mkSub"></span><button class="bbtn" id="mkClose" type="button" aria-label="Fermer les enchères">✕</button></div>
+    <div class="mkptr" id="mkPtr" aria-hidden="true"><i>↓</i><span id="mkPtrT">Tire pour actualiser</span></div>
+    <div class="shophead"><b>Enchères</b><span class="shopbal" id="mkSub"></span><button class="bbtn mkrf" id="mkRf" type="button" aria-label="Actualiser les enchères"><span aria-hidden="true">↻</span></button><button class="bbtn" id="mkClose" type="button" aria-label="Fermer les enchères">✕</button></div>
     <div class="stabs" role="tablist"><button type="button" role="tab" data-mk="all">En cours</button><button type="button" role="tab" data-mk="mine">Mes ventes</button><button type="button" role="tab" data-mk="new">Vendre</button></div>
     <p class="mkmsg" id="mkMsg" role="status" aria-live="polite" hidden></p>
     <div class="shopbody" id="mkBody"></div>
@@ -4613,6 +4623,23 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       window.dispatchEvent(new Event("resize"));P3.pause&&P3.pause(false);if(shown.some(s=>s.el.dataset.open))foilLoop();renderStats();}
     root.querySelectorAll("[data-mk]").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.mk;render();}));
     $("mkClose").addEventListener("click",()=>{hide();$("marketBtn").focus();});
+    /* actualiser à la main : bouton ↻, ou tirer l'écran vers le bas quand on est tout en haut */
+    let manual=false;
+    async function reload(){if(manual||!open)return;manual=true;const b=$("mkRf");b.disabled=true;b.classList.add("mkspin");
+      const t0=Date.now();await load();const w=500-(Date.now()-t0);if(w>0)await new Promise(r=>setTimeout(r,w));
+      b.disabled=false;b.classList.remove("mkspin");manual=false;if(open&&!err)mkSay("Enchères à jour ✓");}
+    $("mkRf").addEventListener("click",reload);
+    {const ind=$("mkPtr"),txt=$("mkPtrT"),ic=ind.querySelector("i"),MAX=80,GO=60;let y0=null,h=0;
+      const set=v=>{h=v;ind.style.height=v+"px";ind.classList.toggle("mkgo",v>=GO);txt.textContent=v>=GO?"Relâche pour actualiser":"Tire pour actualiser";};
+      const reset=()=>{ind.classList.add("mkanim");set(0);setTimeout(()=>{ind.classList.remove("mkanim","mkspin");ic.textContent="↓";},220);};
+      root.addEventListener("touchstart",e=>{y0=(open&&root.scrollTop<=0&&!manual&&!busyMk&&e.touches.length===1&&!root.querySelector(".spop"))?e.touches[0].clientY:null;},{passive:true});
+      root.addEventListener("touchmove",e=>{if(y0===null)return;const dy=e.touches[0].clientY-y0;
+        if(dy<=0||root.scrollTop>0){if(h)set(0);if(dy<0)y0=null;return;}
+        if(e.cancelable)e.preventDefault();set(Math.min(MAX,dy*.5));},{passive:false});
+      root.addEventListener("touchend",async()=>{if(y0===null)return;y0=null;
+        if(h>=GO){ind.classList.add("mkanim","mkspin");set(44);ind.classList.remove("mkgo");ic.textContent="↻";txt.textContent="Actualisation…";await reload();}
+        reset();});
+      root.addEventListener("touchcancel",()=>{y0=null;reset();});}
     document.addEventListener("keydown",e=>{if(open&&e.key==="Escape"){const pop=root.querySelector(".spop");if(pop)pop.click();else hide();}});
     setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV)load();},120000);
     // écran ouvert : toutes les 45 s, mais toutes les 4 s quand une vente finit dans moins de 3 min (prolongations de 45 s)
