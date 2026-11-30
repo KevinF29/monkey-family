@@ -1,7 +1,7 @@
 /* Monkey Family — Salle de jeux (Casino et Arène)
    Un seul bouton rond sous le Classement ouvre la salle de jeux, avec deux sous-menus :
      - « Casino » : les jeux contre la banque, 3 tirés au hasard chaque lundi (liste pool du serveur) ;
-     - « L'Arène » : la Monkey Run (toujours là), L'Expédition et La Criée aux bananes une semaine sur deux (liste arena_alt)
+     - « L'Arène » : la Monkey Run (toujours là) et un jeu compétitif par semaine (arena_pool : Flying, Coco Ninja, Rush, Jump) ; L'Expédition et La Criée retirées le 01/12 (arena_alt vide)
        et 1 jeu compétitif qui tourne chaque lundi (liste arena_pool) ; bouton 🏆 en haut à droite = classement du jeu compétitif.
    Chaque jeu s'inscrit lui-même avec MF_CASINO.add({...}) une fois ses droits vérifiés : la liste HUB_OF l'envoie dans la bonne salle.
    La rotation est décidée par le serveur (mf_casino_status) ; l'admin la règle avec le ⚙ de la salle de jeux.
