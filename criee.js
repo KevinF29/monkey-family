@@ -43,6 +43,15 @@ const CSS=`
 .cr-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 8px}
 .cr-chip{background:#2a1408;border:1px solid #7a4a20;border-radius:999px;padding:3px 10px;font-weight:700;font-size:13.5px;white-space:nowrap}
 .cr-chip b{color:#ffd23f}
+button.cr-chip.cr-rf{color:#fbf3dc;font-family:Quicksand,sans-serif;cursor:pointer}
+button.cr-chip.cr-rf:disabled{opacity:.6;cursor:default}
+.cr-rf i{display:inline-block;font-style:normal}
+.cr-rf.cr-spin i,.cr-ptr.cr-spin i{animation:crSpin .8s linear infinite}
+@keyframes crSpin{to{transform:rotate(360deg)}}
+.cr-ptr{flex:none;width:100%;max-width:560px;height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;gap:6px;padding-bottom:6px;font-weight:700;font-size:13.5px;color:#f0dcb8}
+.cr-ptr.cr-anim{transition:height .2s}
+.cr-ptr i{display:inline-block;font-style:normal;font-size:18px;color:#ffd23f;transition:transform .15s}
+.cr-ptr.cr-go i{transform:rotate(180deg)}
 .cr-main{flex:1;min-height:0;width:100%;max-width:560px;overflow-y:auto;overscroll-behavior:contain;padding:4px 12px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .cr-box{background:rgba(36,16,4,.74);border:1px solid rgba(255,210,63,.22);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border-radius:16px;padding:12px}
 .cr-box h3{margin:0 0 8px;font:400 16px "Titan One",sans-serif;color:#ffd23f;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -143,7 +152,7 @@ const CSS=`
 `;
 
 /* ---------- état ---------- */
-let root=null,USER=null,ADMIN=false,S=null,skew=0,busy=false,poll=0;
+let root=null,USER=null,ADMIN=false,S=null,skew=0,busy=false,poll=0,loading=false;
 const $=s=>root.querySelector(s);
 const nowS=()=>Date.now()+skew;
 function take(info){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();try{if(info.state&&window.MF_APPLY)window.MF_APPLY(info.state);}catch(e){}}
@@ -259,7 +268,21 @@ function showLast(){const L=S.last;if(!L)return;
  b.addEventListener("click",()=>{o.remove();const d=L.day;S.last=null;rpc("mf_cri_seen",{p_day:d}).then(x=>{take(x);render();},()=>{});});}
 
 /* ---------- actions ---------- */
-async function refresh(){try{take(await rpc("mf_cri_status"));render();}catch(e){toast(errText(e));}schedule();}
+async function refresh(manual){if(loading)return;loading=true;const b=root&&$("#crRf");if(b){b.disabled=true;b.classList.add("cr-spin");}
+ let ok=false;try{take(await rpc("mf_cri_status"));ok=true;if(!busy)render();}catch(e){toast(errText(e));}
+ loading=false;if(b){b.disabled=false;b.classList.remove("cr-spin");}if(manual&&ok)toast("À jour ✓");schedule();}
+/* tirer l'écran vers le bas (en haut de la liste) pour actualiser */
+function pullToRefresh(){const m=$("#crMain"),ind=$("#crPtr"),txt=$("#crPtrT"),MAX=80,GO=60;let y0=null,h=0;
+ const set=v=>{h=v;ind.style.height=v+"px";ind.classList.toggle("cr-go",v>=GO);txt.textContent=v>=GO?"Relâche pour actualiser":"Tire pour actualiser";};
+ const ic=ind.querySelector("i"),reset=()=>{ind.classList.add("cr-anim");set(0);setTimeout(()=>{ind.classList.remove("cr-anim","cr-spin");ic.textContent="↓";},220);};
+ m.addEventListener("touchstart",e=>{y0=(m.scrollTop<=0&&!loading&&!busy&&e.touches.length===1&&!$(".cr-ov"))?e.touches[0].clientY:null;},{passive:true});
+ m.addEventListener("touchmove",e=>{if(y0===null)return;const dy=e.touches[0].clientY-y0;
+  if(dy<=0||m.scrollTop>0){if(h)set(0);if(dy<0)y0=null;return;}
+  e.preventDefault();set(Math.min(MAX,dy*.5));},{passive:false});
+ const end=async()=>{if(y0===null)return;y0=null;
+  if(h>=GO){ind.classList.add("cr-anim","cr-spin");set(44);ind.classList.remove("cr-go");ic.textContent="↻";txt.textContent="Actualisation…";vib(15);await refresh(true);}
+  reset();};
+ m.addEventListener("touchend",end);m.addEventListener("touchcancel",()=>{y0=null;reset();});}
 function schedule(){clearTimeout(poll);if(!root||root.hidden)return;
  let w=S&&S.me&&live()?10000:30000;if(S&&S.dueAt){const t=+S.dueAt-nowS()+65000;if(t>0&&t<w)w=t;}poll=setTimeout(refresh,w);}
 async function join(){if(busy)return;busy=true;render();
@@ -281,8 +304,9 @@ function build(){
  root=document.createElement("div");root.id="mfCRI";root.hidden=true;root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");root.setAttribute("aria-label","La Criée aux bananes");
  root.innerHTML=`<div class="cr-top"><button type="button" class="cr-btn l" id="crTog" aria-controls="crPanel" aria-expanded="false" aria-label="Règles">?</button>
   <h2 style="margin:0"><img class="cr-logo" src="${LOGO}" alt="La Criée aux bananes" hidden><span class="cr-logoT">La Criée aux bananes</span></h2>
-  <div class="cr-chips"><span class="cr-chip">🍌 <b id="crBan">…</b></span><span class="cr-chip">Lot <b id="crStep">…</b></span></div>
+  <div class="cr-chips"><span class="cr-chip">🍌 <b id="crBan">…</b></span><span class="cr-chip">Lot <b id="crStep">…</b></span><button type="button" class="cr-chip cr-rf" id="crRf" aria-label="Actualiser"><i aria-hidden="true">↻</i> Actualiser</button></div>
   <button type="button" class="cr-btn r" id="crClose" aria-label="Fermer">✕</button></div>
+ <div class="cr-ptr" id="crPtr" aria-hidden="true"><i>↓</i><span id="crPtrT">Tire pour actualiser</span></div>
  <div class="cr-main" id="crMain" aria-live="polite"><div class="cr-box cr-ban">Chargement…</div></div>
  <aside class="cr-panel" id="crPanel" aria-label="Règles et réglages">
   <div class="cr-ph"><h3>Règles</h3><button type="button" class="cr-btn" style="position:static" id="crPanelX" aria-label="Fermer les règles">✕</button></div>
@@ -309,6 +333,8 @@ function build(){
  const lg=$(".cr-logo");lg.onload=()=>{if(lg.naturalWidth){lg.hidden=false;$(".cr-logoT").hidden=true;}};
  root.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($(".cr-ov"))return;if($("#crPanel").classList.contains("open"))panel(false);else close();});
  $("#crClose").addEventListener("click",close);
+ $("#crRf").addEventListener("click",()=>refresh(true));
+ pullToRefresh();
  $("#crTog").addEventListener("click",()=>panel(!$("#crPanel").classList.contains("open")));
  $("#crPanelX").addEventListener("click",()=>{panel(false);$("#crTog").focus({preventScroll:true});});
  $("#crOpen").addEventListener("click",()=>adm(S&&S.open?"close":"open",S&&S.open?"La Criée est de nouveau cachée.":"La Criée est ouverte à tous."));
