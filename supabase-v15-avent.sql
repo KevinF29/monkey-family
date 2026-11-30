@@ -71,9 +71,16 @@ end $$;
 
 create or replace function public.mf_advent_status()
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare u uuid := public._check();
+declare u uuid := public._check(); s jsonb;
 begin
-  return public._advent_status(u);
+  s := public._advent_status(u);
+  -- Aperçu admin : en novembre (avant le 1er décembre 7 h), le calendrier s'affiche pour l'admin seul,
+  -- avec toutes les cases fermées (day = 0) ; mf_advent_claim refuse toujours d'ouvrir une case avant décembre.
+  if not (s ->> 'active')::boolean and public.is_admin()
+     and extract(month from ((now() at time zone 'Europe/Paris') - interval '7 hours')) = 11 then
+    s := s || jsonb_build_object('active', true, 'preview', true, 'day', 0, 'season', 'hiver');
+  end if;
+  return s;
 end $$;
 
 -- 5) Ouvrir une case : aujourd'hui, ou une case passée oubliée (jusqu'au 31 décembre)
