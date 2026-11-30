@@ -3933,7 +3933,7 @@ td.n{text-align:right}
       gsap.fromTo(d,{y:20,opacity:0},{y:0,opacity:1,duration:.25}).then(()=>gsap.to(d,{opacity:0,delay:1.4,duration:.4,onComplete:()=>d.remove()}));}
     function show(t){if(t)tab=t;open=true;BUY.bought=null;BUY.err="";root.hidden=false;document.querySelector(".wrap").style.display="none";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);cancelAnimationFrame(foilRaf);
       render();gsap.fromTo(root.querySelector(".shopbox"),{y:30,opacity:0},{y:0,opacity:1,duration:.35,ease:"power2.out"});$("shopClose").focus();}
-    function hide(){if(!open)return;open=false;root.hidden=true;document.querySelector(".wrap").style.display="";document.body.style.overflow="";
+    function hide(){if(!open)return;open=false;say("");root.hidden=true;document.querySelector(".wrap").style.display="";document.body.style.overflow="";
       window.dispatchEvent(new Event("resize"));P3.pause&&P3.pause(false);if(shown.some(s=>s.el.dataset.open))foilLoop();renderStats();$("shopBtn").focus();}
     root.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.tab;render();}));
     $("shopClose").addEventListener("click",hide);
