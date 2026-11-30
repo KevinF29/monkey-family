@@ -649,7 +649,7 @@ const PB3=(function(){
   const W=2,H=W*1210/692,SEAL=.05,PUFF=.17;
   const shape=(u,v)=>{const ax=Math.abs(u),ay=Math.abs(v),st=1-SEAL*2;
     const ex=Math.pow(Math.max(0,1-Math.pow(ax,2.4)),.55),ey=ay>=st?0:Math.pow(Math.max(0,1-Math.pow(ay/st,6)),.5);
-    let z=PUFF*ex*ey+.012*ex*ey*Math.sin(v*23+Math.cos(u*3)*2)*Math.cos(u*5)+.008*ex*ey*Math.sin(u*31+v*7);
+    let z=PUFF*ex*ey+.004*ex*ey*Math.sin(v*5+u*1.5);
     if(ay>=st-.01)z+=.006*Math.min(1,(ay-(st-.01))/.02)*(.5+.5*Math.cos(u*Math.PI*36));
     return z;};
   const geo=new T.PlaneGeometry(W,H,120,200),pos=geo.attributes.position;
@@ -659,7 +659,7 @@ const PB3=(function(){
   const loader=new T.TextureLoader(),aniso=renderer.capabilities.getMaxAnisotropy();
   const mat=(src,iw,ih,x0,x1,y0,y1)=>{const t=loader.load(src,()=>draw());t.encoding=T.sRGBEncoding;t.anisotropy=aniso;
     t.repeat.set((x1-x0)/iw,(y1-y0)/ih);t.offset.set(x0/iw,(ih-y1)/ih);
-    return new T.MeshPhysicalMaterial({map:t,transparent:true,alphaTest:.45,metalness:.45,roughness:.28,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.15});};
+    return new T.MeshPhysicalMaterial({map:t,transparent:true,alphaTest:.45,metalness:.4,roughness:.36,clearcoat:1,clearcoatRoughness:.22,envMapIntensity:1.15});};
   const front=new T.Mesh(geo,mat("packs/pop-front.webp",720,1271,15,707,6,1216));
   const back=new T.Mesh(geo,mat("packs/pop-back.webp",720,1266,15,707,6,1217));back.rotation.y=Math.PI;
   const pack=new T.Group();pack.add(front,back);scene.add(pack);
