@@ -10,9 +10,13 @@
 (function(){
 "use strict";
 
-// Visuels : la banane de Flying Monkey ; le reste est dessiné en code (en attendant les images de Kévin).
-const IMG={banana:"packs/fly-banana.webp"};
-const LOGO="";
+// Visuels de Kévin (packs/ninja-*, faits avec ChatGPT le 30/11) + la banane de Flying Monkey.
+// Si une image manque, le dessin en code prend le relais.
+const P="packs/ninja-";
+const IMG={banana:"packs/fly-banana.webp",bg:P+"fond.webp",coco:P+"coco.webp",ana:P+"ananas.webp",hive:P+"ruche.webp",gold:P+"doree.webp"};
+const LOGO=P+"titre.webp",HERO=P+"singe.webp";
+// taille dessinée de chaque image (× le rayon de coupe du fruit)
+const SZ={coco:2.45,ana:3,hive:3.3,gold:2.9};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ERR={no_bananas:"Pas assez de bananes.",ninja_limit:"Plus de parties dans cette manche : reviens après 18 h !",ninja_closed:"Coco Ninja n'est pas ouvert en ce moment.",
  ninja_token:"Cette partie n'est plus valable.",not_member:"Ton accès est en pause."};
@@ -79,6 +83,8 @@ const CSS=`#mfNINJA{position:fixed;inset:0;z-index:9000;display:flex;flex-direct
 .nj-hist{list-style:none;margin:0;padding:0;font-size:14px}
 .nj-hist li{padding:5px 0;border-bottom:1px solid #2a4a32}
 .nj-hist:empty::after{content:"Aucune partie pour l'instant.";color:#9fb59a}
+.nj-hero{display:block;height:clamp(70px,15svh,150px);width:auto;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+@media(max-height:700px){.nj-hero{display:none}}
 .nj-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .nj-btns button{min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid #3f6a4a;background:#1f4a30;color:#f6f0d8;font:700 14px Quicksand,sans-serif;cursor:pointer}
 .nj-btns button.on{background:#ffd23f;color:#3b2410;border-color:#ffd23f}
@@ -200,6 +206,10 @@ function makeBg(){bgc=document.createElement("canvas");bgc.width=W*2;bgc.height=
  [[-10,-10,.5,1.1,"#2e8a4a"],[-6,30,.15,.9,"#1f6b3a"],[30,-14,.95,.85,"#3fae5f"],[W+10,-10,2.6,1.1,"#2e8a4a"],[W+6,34,3.0,.9,"#1f6b3a"],[W-30,-14,2.2,.85,"#3fae5f"],
   [-10,H+8,-.45,1,"#1f6b3a"],[W+10,H+8,-2.7,1,"#2e8a4a"]].forEach(a=>leaf(...a));}
 function fruit(k,r){const c=cx;
+ if(SZ[k]&&ok(k)){const s=r*SZ[k];
+  if(k==="hive"){const p=.5+.5*Math.sin(t*9);c.fillStyle=`rgba(229,57,53,${.12+.14*p})`;c.beginPath();c.arc(0,0,r*1.45,0,7);c.fill();}
+  if(k==="gold"){c.fillStyle=`rgba(255,220,80,${.3+.15*Math.sin(t*8)})`;c.beginPath();c.arc(0,0,r*1.2,0,7);c.fill();}
+  c.drawImage(IM[k],-s/2,-s/2,s,s);return;}
  if((k==="ban"||k==="gold")&&ok("banana")){const im=k==="gold"&&goldImg?goldImg:IM.banana,s=r*2.3;
   if(k==="gold"){c.fillStyle=`rgba(255,220,80,${.35+.15*Math.sin(t*8)})`;c.beginPath();c.arc(0,0,r*1.25,0,7);c.fill();}
   c.drawImage(im,-s/2,-s/2,s,s*37/38);return;}
@@ -228,7 +238,9 @@ function heart(x,y,on){const c=cx;c.save();c.translate(x,y);c.globalAlpha=on?1:.
  if(!on){c.globalAlpha=1;c.strokeStyle="#e53935";c.lineWidth=4;c.lineCap="round";c.beginPath();c.moveTo(-10,-10);c.lineTo(10,10);c.moveTo(10,-10);c.lineTo(-10,10);c.stroke();}c.restore();}
 function draw(){const k=cv.width/W;cx.setTransform(k,0,0,k,0,0);
  cx.save();if(shake>0&&!reduce)cx.translate((Math.random()-.5)*shake*34,(Math.random()-.5)*shake*34);
- if(!bgc)makeBg();cx.drawImage(bgc,0,0,W,H);
+ if(ok("bg")){const b=IM.bg,s=Math.max(W/b.naturalWidth,H/b.naturalHeight),dw=b.naturalWidth*s,dh=b.naturalHeight*s;cx.drawImage(b,(W-dw)/2,(H-dh)/2,dw,dh);
+  cx.fillStyle="rgba(20,10,2,.38)";cx.fillRect(0,0,W,H);}  // voile : les fruits ressortent mieux sur le bois clair
+ else{if(!bgc)makeBg();cx.drawImage(bgc,0,0,W,H);}
  for(const s of splats){cx.globalAlpha=Math.min(.55,s.l*.3);cx.fillStyle=s.c;cx.beginPath();for(let i=0;i<9;i++){const a=i/9*6.28,rr2=s.r*(.7+.35*Math.sin(s.seed+i*2.3));cx.lineTo(s.x+Math.cos(a)*rr2,s.y+Math.sin(a)*rr2);}cx.closePath();cx.fill();}cx.globalAlpha=1;
  for(const h of halves)half(h);
  for(const o of objs){cx.save();cx.translate(o.x,o.y);cx.rotate(o.k==="hive"?Math.sin(o.rot)*.25:o.rot);fruit(o.k,o.r);cx.restore();}
@@ -297,9 +309,10 @@ function menuHTML(){const [lab,dis]=goLabel(),end=S?+S.endsAt-nowS():0;
  return `<button type="button" class="nj-big" id="njGo"${dis||busy?" disabled":""}>${esc(busy?"…":lab)}</button><div class="nj-sub">${esc(sub)}</div>
   ${S&&S.myBest!=null?`<div class="nj-res">Ta meilleure partie de la manche : <b>${esc(S.myBest)}</b></div>`:""}
   ${boardHTML(S&&S.board,"Classement de la manche",S?"jusqu'à 18 h":"")}`;}
-let view="menu",vdata=null;
+let view="menu",vdata=null,heroOk=true;
+const hero=()=>heroOk?`<img class="nj-hero" src="${HERO}" alt="" onerror="this.remove()">`:"";
 function show(v,d){view=v;vdata=d||null;const o=$(".nj-ov");if(!v){o.hidden=true;return;}o.hidden=false;
- if(v==="menu")o.innerHTML=`<h3>Prêt à trancher ?</h3>${menuHTML()}`;
+ if(v==="menu")o.innerHTML=`${hero()}<h3>Prêt à trancher ?</h3>${menuHTML()}`;
  else if(v==="end")o.innerHTML=`<h3>${esc(WHY[why]||WHY.lives)}</h3><div class="nj-score">${esc(d.score)}</div><div class="nj-sub">${esc(d.n)} fruit${d.n>1?"s":""} coupé${d.n>1?"s":""}${d.bc>=3?` · meilleur combo ×${esc(d.bc)}`:""}</div><div class="nj-res${d.res.w?" win":""}">${esc(d.res.t)}</div>${menuHTML()}`;
  else if(v==="last"){const L=S.last,m=L.me||{},rk=+m.rank||0,got=rew(m);
   o.innerHTML=`<h3>Résultat de la manche</h3><div class="nj-score">${rk?(MED[rk-1]||rk+"e"):"—"}</div>
