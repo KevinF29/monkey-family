@@ -423,7 +423,7 @@ async function boot(){
  if(!can||!window.MF_CASINO)return;
  Object.values(IMG).forEach(u=>{const i=new Image();i.src=u;});
  window.MF_CASINO.add({id:"ninja",name:"Coco Ninja",order:16,root:"mfNINJA",open,
-  icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="14" r="6"/><path d="M4 21L21 4"/><path d="M17 4h4v4"/></svg>`,
+  icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>`,
   status:async()=>{if(!(root&&!root.hidden)){const r=await rpc("mf_ninja_status");take(r);}const I=S;if(!I)return null;
    const end=+I.endsAt-nowS(),unseen=!!(I.last&&!I.last.seen),me=(I.board||[]).find(x=>x.uid===I.me);
    const pos=me?` · tu es ${me.rank===1?"1er":me.rank+"e"}`:"";
