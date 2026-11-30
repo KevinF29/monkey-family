@@ -379,6 +379,37 @@ td.n{text-align:right}
 .spcard{height:min(70vh,560px);aspect-ratio:750/1050;max-width:86vw}
 .spcard canvas{width:100%;height:100%;display:block;border-radius:4%/3%;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .spop p{margin:0;font:600 15px var(--label);letter-spacing:.1em;text-transform:uppercase;text-align:center;padding:0 16px}
+/* ---- enchère remportée : le singe commissaire-priseur adjuge, puis brandit la carte ---- */
+.adj{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,1.6dvh,16px);overflow:hidden;cursor:pointer;
+ padding:max(12px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));box-sizing:border-box;color:#fff7df;font:16px/1.4 Quicksand,system-ui,sans-serif;text-align:center;
+ background:radial-gradient(ellipse 70% 55% at 50% 42%,rgba(255,196,70,.32),transparent 70%),repeating-linear-gradient(90deg,#5b0d16 0 26px,#6d1420 26px 40px,#4a0912 40px 52px),#4a0912}
+.adj::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.35),transparent 25%,transparent 60%,rgba(0,0,0,.6))}
+.adj-rays{position:absolute;left:50%;top:44%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;pointer-events:none;opacity:0;
+ background:repeating-conic-gradient(from 0deg,rgba(255,226,140,.20) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 58%);mask:radial-gradient(circle,#000 8%,transparent 58%)}
+.adj-pod{position:absolute;left:50%;top:50%;width:min(62vw,40dvh,330px);aspect-ratio:419/560;translate:-50% -50%;z-index:2}
+.adj-pod img{width:100%;height:100%;display:block;filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))}
+.adj-stamp{position:absolute;left:50%;top:18%;z-index:3;translate:-50% 0;white-space:nowrap;font:400 clamp(44px,9dvh,84px)/1 "Titan One",sans-serif;color:#ffd23f;letter-spacing:.03em;
+ text-shadow:0 5px 0 #8a4b00,0 0 30px rgba(255,180,0,.55);-webkit-text-stroke:2px #5a2a00;opacity:0}
+.adj-scene{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;opacity:0}
+.adj-hold{--w:min(68vw,calc(min(50dvh,560px)*750/1050),400px);position:relative;width:var(--w);margin-top:calc(var(--w)*.66)}
+.adj-head{position:absolute;left:50%;bottom:calc(100% - var(--w)*.29);width:calc(var(--w)*.95);translate:-50% 0;z-index:0;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5));pointer-events:none}
+.adj-card{position:relative;z-index:1;width:100%;aspect-ratio:750/1050}
+.adj-card canvas{width:100%;height:100%;display:block;border-radius:4%/3%;box-shadow:0 0 0 3px rgba(255,215,94,.85),0 0 46px rgba(255,200,60,.55),0 26px 60px rgba(0,0,0,.65)}
+.adj-paw{position:absolute;top:44%;z-index:2;width:calc(var(--w)*.3);pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+.adj-paw.l{left:calc(var(--w)*-.16)}
+.adj-paw.r{right:calc(var(--w)*-.16);transform:scaleX(-1)}
+.adj-rib{position:absolute;left:-9%;right:-9%;bottom:7%;z-index:3;padding:clamp(7px,1.3dvh,12px) 14px;border-radius:12px;
+ font:400 clamp(12px,calc(var(--w)*.068),23px)/1.15 "Titan One",sans-serif;color:#fff;text-shadow:0 2px 0 #5a0a12;
+ background:linear-gradient(180deg,#d6303d,#9b1222);border:3px solid #ffd23f;box-shadow:0 10px 22px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.3)}
+.adj-rib::before,.adj-rib::after{content:"";position:absolute;top:22%;width:7%;height:80%;background:#7a0d19;z-index:-1;border:3px solid #ffd23f}
+.adj-rib::before{left:-5%;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,35% 50%)}
+.adj-rib::after{right:-5%;clip-path:polygon(0 0,100% 0,65% 50%,100% 100%,0 100%)}
+.adj-info{position:relative;z-index:2;margin:0;max-width:440px;font-weight:700;font-size:15px;color:#ffe7a8;opacity:0}
+.adj-info b{color:#fff}
+.adj-ok{position:relative;z-index:2;min-width:160px;min-height:46px;padding:10px 22px;border:0;border-radius:999px;cursor:pointer;font:400 18px "Titan One",sans-serif;color:#3a1d00;
+ background:linear-gradient(180deg,#ffe27a,#ffbf1f);box-shadow:0 5px 0 #a26400,0 10px 22px rgba(0,0,0,.45);opacity:0}
+.adj-conf{position:absolute;top:-4vh;z-index:1;width:10px;height:14px;border-radius:2px;pointer-events:none}
+@media (max-height:600px){.adj-hold{--w:min(60vw,calc(44dvh*750/1050),330px)}}
 .stoast{position:fixed;left:50%;bottom:28px;translate:-50% 0;z-index:130;background:#ffd98a;color:#241a05;font:700 16px var(--ui);padding:10px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 /* ---- marché ---- */
 .mkitem{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:10px;border-radius:12px;background:rgba(255,255,255,.05);align-items:start}
@@ -4215,6 +4246,70 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     return {show(list){const was=q.length||!root.hidden||inCeleb;q.push(...list);if(!was)next();}};})();
 
   /* ---------- marché : échanges de doubles entre joueurs, carte contre carte, même rareté ---------- */
+  /* ---------- Enchère remportée : le singe commissaire-priseur frappe le marteau (« Adjugé ! »),
+     puis brandit une énorme carte « Félicitations, tu as remporté l'enchère ». Une vente à la fois ;
+     attend qu'aucun jeu ne soit ouvert par-dessus l'appli (on ne coupe pas une partie). ---------- */
+  const ADJ=(function(){const Q=[];let on=false,waitT=0;
+    const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // patte de singe (gauche ; la droite est la même retournée) : avant-bras + doigts repliés sur le bord de la carte
+    const PAW=`<svg viewBox="0 0 100 120" aria-hidden="true">
+      <path d="M58 26 Q30 18 16 38 Q4 60 14 84 Q26 108 58 102 Z" fill="#8a4d25" stroke="#3b1d0c" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M22 46 q-4 10 0 22 M28 82 q6 8 16 8" fill="none" stroke="#5e3015" stroke-width="2.5" stroke-linecap="round"/>
+      ${[30,48,66,84].map((y,i)=>{const w=i===3?30:i===0?34:38;return `<rect x="48" y="${y-9}" width="${w}" height="18" rx="9" fill="#f2c48d" stroke="#3b1d0c" stroke-width="3.5"/><path d="M${48+w-10} ${y-4} q4 4 0 8" fill="none" stroke="#c98b55" stroke-width="2.2" stroke-linecap="round"/>`;}).join("")}</svg>`;
+    // un jeu ou une salle en plein écran est ouvert ? (ids mf…, ex. mfFLY, mfGames, mfCRI)
+    const busy=()=>[...document.querySelectorAll('body > [id^="mf"]')].some(e=>!e.hidden&&getComputedStyle(e).display!=="none"&&getComputedStyle(e).position==="fixed");
+    function win(c,price,seller){Q.push({c,price,seller});next();}
+    function next(){if(on||!Q.length)return;clearTimeout(waitT);
+      if(document.hidden||busy()){waitT=setTimeout(next,3000);return;}
+      on=true;show(Q.shift());}
+    function show({c,price,seller}){
+      const z=document.createElement("div");z.className="adj";z.setAttribute("role","dialog");z.setAttribute("aria-modal","true");z.setAttribute("aria-label","Enchère remportée");
+      z.innerHTML=`<div class="adj-rays"></div>
+        <div class="adj-pod"><img src="packs/cri-adjuge.webp" alt=""></div><div class="adj-stamp">Adjugé !</div>
+        <div class="adj-scene"><div class="adj-hold"><img class="adj-head" src="packs/cri-tete.webp" alt="">
+          <div class="adj-card"><canvas width="${750*ZOOM_K}" height="${1050*ZOOM_K}" role="img" aria-label="${esc(c.name.trim())}"></canvas></div>
+          <span class="adj-paw l">${PAW}</span><span class="adj-paw r">${PAW}</span>
+          <div class="adj-rib">Félicitations, tu as remporté l'enchère !</div></div></div>
+        <p class="adj-info"><b>${esc(c.name.trim())}</b> pour <b>${fmt(+price||0)} 🍌</b>${seller?` aux enchères de <b>${seller}</b>`:""}<br>Elle t'attend dans ton classeur.</p>
+        <button type="button" class="adj-ok">Super !</button>`;
+      document.body.appendChild(z);const cv=z.querySelector("canvas");paint(cv,c,0);setTimeout(()=>{if(z.isConnected)paint(cv,c,0);},800);
+      const $z=q=>z.querySelector(q),pod=$z(".adj-pod"),stamp=$z(".adj-stamp"),scene=$z(".adj-scene"),hold=$z(".adj-hold"),head=$z(".adj-head"),paws=z.querySelectorAll(".adj-paw"),rib=$z(".adj-rib"),ok=$z(".adj-ok");
+      let shut=false,tl=null,sway=null,spin=null;
+      const close=()=>{if(shut)return;shut=true;if(tl)tl.kill();if(sway)sway.kill();if(spin)spin.kill();document.removeEventListener("keydown",key,true);
+        gsap.to(z,{opacity:0,duration:.25,onComplete:()=>{z.remove();on=false;setTimeout(next,400);}});};
+      // un clic pendant l'animation la termine d'un coup ; un clic à la fin ferme
+      const skip=()=>{if(tl&&tl.progress()<1)tl.progress(1);else close();};
+      const key=e=>{if(e.key==="Escape"||e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();skip();}};
+      z.addEventListener("click",e=>{e.stopPropagation();if(e.target===ok)close();else skip();});document.addEventListener("keydown",key,true);
+      const confetti=()=>{if(reduce)return;const C=["#ffd23f","#fff1a8","#ff5fa2","#5fd4ff","#7dff9b","#ffffff"];
+        for(let i=0;i<46;i++){const p=document.createElement("i");p.className="adj-conf";p.style.left=(Math.random()*100)+"vw";p.style.background=C[i%C.length];z.appendChild(p);
+          gsap.to(p,{y:innerHeight*(1.05+Math.random()*.2),x:(Math.random()-.5)*160,rotation:(Math.random()-.5)*900,duration:2.4+Math.random()*1.8,delay:Math.random()*.5,ease:"power1.in",onComplete:()=>p.remove()});}};
+      const vib=p=>{try{if(PREFS.vib&&navigator.vibrate&&!(navigator.userActivation&&!navigator.userActivation.hasBeenActive))navigator.vibrate(p);}catch(e){}};
+      if(reduce){gsap.set(pod,{display:"none"});gsap.set(stamp,{opacity:0});gsap.set([scene,$z(".adj-info"),ok],{opacity:1});gsap.set($z(".adj-rays"),{opacity:.6});
+        try{SFX.play("coin");}catch(e){}ok.focus({preventScroll:true});return;}
+      tl=gsap.timeline({onComplete:()=>{ok.focus({preventScroll:true});sway=gsap.to(hold,{y:-6,rotation:.8,duration:1.4,yoyo:true,repeat:-1,ease:"sine.inOut"});}});
+      // 1) le commissaire-priseur arrive à son pupitre et frappe : « Adjugé ! »
+      tl.fromTo(pod,{y:innerHeight*.6,opacity:0},{y:0,opacity:1,duration:.55,ease:"back.out(1.3)"})
+        .fromTo(stamp,{scale:3,opacity:0,rotation:-14},{scale:1,opacity:1,rotation:-6,duration:.32,ease:"power3.in"},"+=.15")
+        .call(()=>{try{SFX.play("coin");}catch(e){}vib([60,40,90]);})
+        .fromTo(pod,{x:-7},{x:7,duration:.05,repeat:5,yoyo:true,clearProps:"x"},"<")
+        .to({},{duration:.7})
+      // 2) il disparaît derrière… et revient en brandissant une énorme carte
+        .to([pod,stamp],{y:innerHeight*.45,opacity:0,duration:.35,ease:"power2.in"})
+        .to($z(".adj-rays"),{opacity:1,duration:.6},"<.1")
+        .set(scene,{opacity:1})
+        .fromTo(hold,{y:innerHeight*.75,scale:.85},{y:0,scale:1,duration:.75,ease:"back.out(1.15)"},"<")
+        .fromTo(head,{y:"40%"},{y:"0%",duration:.45,ease:"back.out(2)"},"-=.25")
+        .fromTo(paws,{scale:.4,opacity:0},{scale:1,opacity:1,duration:.3,ease:"back.out(2)",stagger:.06},"<")
+        .call(()=>{try{SFX.play(c.rarity);}catch(e){}vib([40,40,120]);confetti();})
+        .fromTo(rib,{scaleX:0,opacity:0},{scaleX:1,opacity:1,duration:.4,ease:"back.out(1.8)"},"+=.05")
+        .fromTo([$z(".adj-info"),ok],{y:12,opacity:0},{y:0,opacity:1,duration:.35,stagger:.1});
+      spin=gsap.to($z(".adj-rays"),{rotation:360,duration:40,repeat:-1,ease:"none"});}
+    return {win};})();
+  // aperçu sans rien gagner : ouvrir l'appli avec #adjuge à la fin de l'adresse
+  if(location.hash==="#adjuge"){try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+    setTimeout(()=>{const L=CARDS.filter(c=>c.rarity==="Légendaire");ADJ.win(L[Math.floor(Math.random()*L.length)]||CARDS[0],42,"");},1200);}
+
   /* ---------- Enchères : un double mis en vente 24 h, mise de départ = prix de recyclage, +1 banane minimum ---------- */
   const MARKET=(function(){let mkT=0;const mkSay=t=>{const e=$("mkMsg");if(!e)return;e.textContent=t||"";e.hidden=!t;clearTimeout(mkT);if(t)mkT=setTimeout(()=>{e.hidden=true;},6000);};
     const root=$("market"),body=$("mkBody");let open=false,tab="all",data={open:[],done:[],mybids:[]},loaded=false,err="",busyMk=false,offerKey="",hours=24,rarF="",off=0,tickI=0,reloadT=0;
@@ -4243,7 +4338,9 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function wins(){const got=lsGet("mf-auc-won",[]);const fresh=data.done.filter(x=>x.status==="sold"&&x.topUid===UID&&!got.includes(x.id));if(!fresh.length)return;
       lsSet("mf-auc-won",[...got,...fresh.map(x=>x.id)].slice(-80));
       fresh.forEach(x=>{const c=cardOfKey(x.card);if(!c)return;S.fresh=[...new Set([...(S.fresh||[]),c.id])];
-        if(open)zoom(c,`Enchère remportée : ${c.name.trim()} pour ${ban(x.top)}`);else say(`Enchère remportée : ${c.name.trim()} pour ${ban(x.top)} ! Elle est dans ton classeur.`);});}
+        // vieilles ventes (nouvel appareil…) : un simple message, pas toute la cérémonie
+        const old=x.ends&&now()-x.ends>3*86400e3;
+        if(old)say(`Enchère remportée : ${c.name.trim()} pour ${ban(x.top)} ! Elle est dans ton classeur.`);else ADJ.win(c,x.top,x.uid?who(x.uid,x.pseudo):"");});}
     let lt=0;function refresh(){clearTimeout(lt);lt=setTimeout(load,400);}
     function thumbs(){body.querySelectorAll("canvas[data-key]").forEach(cv=>{const c=cardOfKey(cv.dataset.key);if(c)paint(cv,c,0);});}
     function zoom(c,txt){const z=document.createElement("div");z.className="spop";
