@@ -2649,7 +2649,7 @@ body.popsel{--psh:54px}
         busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
       const got=(res.cards||[]).map(popDeckCard).filter(Boolean);
       if(!got.length){applyServer(res.state);busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Ce booster était vide.");renderPacks();return;}
-      const order=["rare","super-rare","ultra-rare","epique","legendaire","secret"];got.sort((x,y)=>order.indexOf(x.prk)-order.indexOf(y.prk));
+      const order=["rare","super-rare","ultra-rare","epique","legendaire","secret","ultime-secrete"];got.sort((x,y)=>order.indexOf(x.prk)-order.indexOf(y.prk));
       S.popFresh=(res.fresh||[]).slice();POPDECK=true;
       applyServer(res.state);deckCards=got;
     }else if(SRV){let res;POPDECK=false;
@@ -2911,9 +2911,9 @@ body.popsel{--psh:54px}
       whoosh:(d)=>nz(d||.5,.07,0,1200),boom:()=>{tone(120,.6,"sawtooth",.1,0,40);nz(.4,.09,0,200);},clap:()=>nz(.12,.22,0,1500),
       chord:()=>[523,659,784].forEach(f=>tone(f,.9,"triangle",.045)),power:(d)=>tone(110,d||1.6,"sawtooth",.045,0,900),hum:(d)=>tone(55,d||2,"sine",.08,0,220)};
     return k=>{try{const a=k.split(":");S[a[0]]&&S[a[0]](a[1]?+a[1]:undefined);}catch(e){}};})();
-  function pk(s){const rb=s.c.prk==="secret";return {rb,col:rb?"#ff8af0":(s.c.color||"#ffd447"),pal:rb?[rainbowC]:[s.c.color||"#ffd447","#ffffff",s.c.color||"#ffd447"]};}
+  function pk(s){const rb=s.c.prk==="secret";if(s.c.prk==="ultime-secrete")return {rb:false,col:"#bfe6ff",pal:["#ffffff","#bfe6ff","#dcc8ff","#ffd3ee","#c8fff0"]};return {rb,col:rb?"#ff8af0":(s.c.color||"#ffd447"),pal:rb?[rainbowC]:[s.c.color||"#ffd447","#ffffff",s.c.color||"#ffd447"]};}
   function pend(tl,s,L,keep){endAura(tl,s,keep);tl.to(L,{opacity:0,duration:.6,onComplete:()=>L.forEach(d=>d.remove())},"+=.6");}
-  const POPTIER={"rare":"Rare","super-rare":"Rare","ultra-rare":"Épique","epique":"Légendaire","legendaire":"Mythique","secret":"Originel"};
+  const POPTIER={"rare":"Rare","super-rare":"Rare","ultra-rare":"Épique","epique":"Légendaire","legendaire":"Mythique","secret":"Originel","ultime-secrete":"Originel"};
   function ptx(t,css){const d=layer(ov,"left:0;right:0;text-align:center;color:#fff;font-family:var(--display);"+css);d.textContent=t;return d;}
   const PIX="font-family:'Courier New',monospace;font-weight:900;letter-spacing:.06em;";
   const POPANIMS=[
@@ -3189,13 +3189,13 @@ body.popsel{--psh:54px}
     const cardAt=i=>{i=+i;return i>=10000?POPB[i-10000]:CARDS[i];};
     const own=c=>c?(c.pop?(window.MF_POP?MF_POP.owned(c.key):0):(S.owned[c.id]||0)):0;
     const isFresh=c=>c.pop?(S.popFresh||[]).includes(c.key):(S.fresh||[]).includes(c.id);
-    const RofC=c=>c.pop?{foil:c.foil,glow:c.prk==="secret",rainbow:c.rainbow,name:c.rarity}:RARITIES[c.r];
+    const RofC=c=>c.pop?{foil:c.foil,glow:c.prk==="secret"||c.prk==="ultime-secrete",rainbow:c.rainbow,name:c.rarity}:RARITIES[c.r];
     const colOf=c=>c.pop?(c.rainbow?"conic-gradient(#f55,#fd5,#5f8,#5cf,#a6f,#f55)":c.color):colorOf(c.rarity);
-    function popAdapt(){const l=window.MF_POP?MF_POP.cards():[];const order=["rare","super-rare","ultra-rare","epique","legendaire","secret"];
+    function popAdapt(){const l=window.MF_POP?MF_POP.cards():[];const order=["rare","super-rare","ultra-rare","epique","legendaire","secret","ultime-secrete"];
       return l.map((p,i)=>({pop:true,id:10000+i,key:p.id,num:p.id,name:p.name,cat:p.cat,rarity:p.R.name,prk:p.rarity,color:p.R.b,rainbow:!!p.R.rainbow,
         foil:order.indexOf(p.rarity)>=2,excl:false,r:0}));}
     function chips(){if(SET!=="pop")return RARITIES.map((R,i)=>({name:R.excl?"Exclusives":R.name,rname:R.name,col:colorOf(R.name),all:byR[i],skip:R.excl&&!byR[i].length,rainbow:!!R.rainbow,a:R.a}));
-      return (window.MF_POP?MF_POP.rarities():[]).map(R=>({name:R.name,rname:R.name,col:R.key==="secret"?"conic-gradient(#f55,#fd5,#5f8,#5cf,#a6f,#f55)":R.color,all:POPB.filter(c=>c.prk===R.key),skip:false,rainbow:R.key==="secret",a:R.color}));}
+      return (window.MF_POP?MF_POP.rarities():[]).map(R=>({name:R.name,rname:R.name,col:R.bg||R.color,all:POPB.filter(c=>c.prk===R.key),skip:false,rainbow:R.key==="secret",a:R.color}));}
     const setName=()=>SET==="pop"?"Pop-Culture":"Monkey Family";
     const POP_COVER="packs/pop-cover.webp";let POP_CI=null;
     const bCoverSrc=()=>SET==="pop"?POP_COVER:coverSrc();
@@ -4138,7 +4138,7 @@ body.popsel{--psh:54px}
         const pt=pr.reduce((s,r)=>s+r.n*r.per,0),pc=pr.reduce((s,r)=>s+r.n,0);
         body.insertAdjacentHTML("beforeend",`<p class="mkh" style="margin-top:18px">Extension Pop-Culture</p>
           <table class="stable"><tr><th>Rareté</th><th class="n">Doubles</th><th class="n">🍌 / carte</th><th class="n">Total</th><th></th></tr>
-          ${pr.map(r=>`<tr><td><span style="white-space:nowrap"><span class="dot" style="background:${r.R.key==="secret"?"conic-gradient(#f55,#fd5,#5f8,#5cf,#a6f,#f55)":r.R.color}"></span>${esc(r.R.name)}</span></td><td class="n">${r.n}</td><td class="n">${r.per}</td><td class="n">${fmt(r.n*r.per)}</td>
+          ${pr.map(r=>`<tr><td><span style="white-space:nowrap"><span class="dot" style="background:${r.R.bg||r.R.color}"></span>${esc(r.R.name)}</span></td><td class="n">${r.n}</td><td class="n">${r.per}</td><td class="n">${fmt(r.n*r.per)}</td>
             <td class="n"><button class="sbtn" data-prec="${r.R.key}" aria-label="Recycler les doubles ${esc(r.R.name)} Pop-Culture" ${r.n?"":"disabled"}><span class="rlong">Recycler</span><span class="rshort" aria-hidden="true">♻️</span></button></td></tr>`).join("")}</table>
           <button class="sbtn big" id="precAll" ${pc?"":"disabled"}>Tout recycler (Pop-Culture) · ${pc} carte${pc>1?"s":""} · +${fmt(pt)} 🍌</button>`);
         const go=rk=>serverDo("mf_pop_recycle",{p_rarity:rk||null}).then(r=>{const g=+(r&&r.gain)||0;if(g)say(`Doubles Pop-Culture recyclés : +${fmt(g)} bananes.`);renderStats();render();},()=>render());
