@@ -9,6 +9,13 @@
 "use strict";
 
 const LOGO="packs/duel-logo.webp";   // logo de Kévin (01/12/2026) ; sans lui, titre en texte
+/* visuels de Kévin (ChatGPT, 01/12/2026) ; une image qui ne charge pas est remplacée par l'emoji */
+const ART={fond:"packs/duel-fond.webp",1:"packs/duel-pierre.webp",2:"packs/duel-feuille.webp",3:"packs/duel-ciseaux.webp",
+ gagne:"packs/duel-gagne.webp",perdu:"packs/duel-perdu.webp",defi:"packs/duel-defi.webp",vide:"packs/duel-vide.webp"};
+const ARTOK={};   // image chargée ?
+function preload(){Object.entries(ART).forEach(([k,u])=>{if(k in ARTOK)return;ARTOK[k]=false;const i=new Image();
+ i.onload=()=>{ARTOK[k]=true;if(k==="fond"&&root)root.classList.add("du-bg");else if(root&&!root.hidden&&S&&!busy&&!document.querySelector(".du-ov"))render();};i.src=u;});}
+const artImg=(k,cls,fb)=>ARTOK[k]?`<img class="${cls}" src="${ART[k]}" alt="" draggable="false">`:(fb||"");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MV={1:{e:"✊",n:"Pierre"},2:{e:"✋",n:"Feuille"},3:{e:"✌️",n:"Ciseaux"}};
 const ERR={duel_closed:"Le Duel n'est pas ouvert en ce moment.",duel_bad:"Choix impossible.",duel_who:"Ce pote ne peut pas être défié.",
@@ -20,11 +27,13 @@ const rpc=(n,a)=>window.MF_RPC(n,a||{});
 const dur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);return h?`${h} h ${String(m).padStart(2,"0")}`:`${Math.max(1,m)} min`;};
 const ago=ms=>{ms=Math.max(0,ms);const m=Math.floor(ms/60000);if(m<1)return "à l'instant";if(m<60)return `il y a ${m} min`;const h=Math.floor(m/60);if(h<24)return `il y a ${h} h`;const d=Math.floor(h/24);return `il y a ${d} j`;};
 const hand=m=>MV[m]?MV[m].e:"❔";
+const handArt=m=>artImg(m,"du-hi",MV[m]?MV[m].e:"❔");   // grande main (image ou emoji)
 
 /* ---------- style (classes préfixées du- : l'appli a ses propres classes globales) ---------- */
 const CSS=`
 #mfDUEL{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;align-items:center;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;color:#fbefe6;font:16px/1.45 Quicksand,system-ui,sans-serif;
  background:radial-gradient(ellipse 90% 40% at 50% 0,rgba(255,150,50,.30),transparent 70%),linear-gradient(180deg,#5a2410,#1f0a06)}
+#mfDUEL.du-bg{background:linear-gradient(180deg,rgba(24,8,2,.30) 0,rgba(24,8,2,.20) 28%,rgba(24,8,2,.62) 60%,rgba(18,6,2,.80) 100%),url(packs/duel-fond.webp) center top/cover no-repeat,#2a0f06}
 #mfDUEL[hidden]{display:none}
 #mfDUEL *{box-sizing:border-box;min-width:0}
 #mfDUEL [hidden]{display:none!important}
@@ -39,7 +48,7 @@ const CSS=`
 .du-chip{background:#2a0a0a;border:1px solid #8a3020;border-radius:999px;padding:3px 10px;font-weight:700;font-size:13.5px;white-space:nowrap}
 .du-chip b{color:#ffd23f}
 .du-main{flex:1;min-height:0;width:100%;max-width:560px;overflow-y:auto;overscroll-behavior:contain;padding:4px 12px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
-.du-box{background:rgba(40,10,8,.78);border:1px solid rgba(255,210,63,.22);border-radius:16px;padding:12px}
+.du-box{background:rgba(40,12,6,.80);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border:1px solid rgba(255,210,63,.22);border-radius:16px;padding:12px}
 .du-box h3{margin:0 0 8px;font:400 17px "Titan One",sans-serif;color:#ffd23f;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .du-box h3 small{font:700 12.5px Quicksand,sans-serif;color:#f0d0c0}
 .du-box.hot{border-color:#ffd23f;box-shadow:0 0 0 2px rgba(255,210,63,.35),0 0 24px rgba(255,160,40,.25)}
@@ -64,7 +73,8 @@ const CSS=`
 .du-mv{display:flex;gap:8px;justify-content:center}
 .du-mv button{flex:1;max-width:120px;aspect-ratio:1/1.05;border-radius:16px;border:2px solid rgba(255,255,255,.18);background:linear-gradient(160deg,#5a1a12,#2a0a08);color:#fff;cursor:pointer;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:700 13px Quicksand,sans-serif;padding:4px}
-.du-mv button .e{font-size:clamp(34px,10vw,46px);line-height:1;font-variant-emoji:emoji}
+.du-mv button .e{font-size:clamp(34px,10vw,46px);line-height:1;font-variant-emoji:emoji;display:flex;align-items:center;justify-content:center;height:clamp(42px,12vw,62px)}
+.du-mv button .e img{height:100%;width:auto;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35));pointer-events:none}
 .du-mv button.on{border-color:#ffd23f;background:linear-gradient(160deg,#ffd23f,#e09a10);color:#3b1408;transform:translateY(-3px);box-shadow:0 6px 0 #8a5a08}
 .du-mv button:disabled{opacity:.5;cursor:default}
 .du-big{display:block;width:100%;min-height:56px;margin-top:12px;padding:8px 18px;border-radius:16px;border:0;background:#ffd23f;color:#3b1408;font:400 19px "Titan One",sans-serif;cursor:pointer;box-shadow:0 4px 0 #b8901a}
@@ -90,13 +100,19 @@ const CSS=`
 .du-card{width:min(400px,100%);background:#3a0e0a;border:2px solid #ffd23f;border-radius:20px;padding:18px 16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.5);animation:duPop .4s both}
 .du-card h3{margin:0;font:400 26px "Titan One",sans-serif;color:#ffd23f}
 .du-vs{display:flex;align-items:center;justify-content:center;gap:14px;width:100%}
-.du-p{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:700;font-size:14px;overflow:hidden}
+.du-p{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:700;font-size:14px}
 .du-p span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.du-h{font-size:64px;line-height:1;display:inline-block;font-variant-emoji:emoji}
+.du-h{font-size:64px;line-height:1;display:inline-flex;align-items:center;justify-content:center;height:96px;font-variant-emoji:emoji}
+.du-hi{height:96px;width:auto;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4));pointer-events:none}
+.du-char{display:block;height:clamp(110px,22svh,170px);width:auto;max-width:100%;margin:0 auto 4px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45));animation:duPop .45s both}
+.du-av{flex:none;width:44px;height:44px;object-fit:contain;margin-right:6px;vertical-align:middle}
+.du-dh b{display:flex;align-items:center}
 .du-h.r{transform:scaleX(-1)}
 .du-h.shake{animation:duShake .5s ease-in-out 3}
 .du-h.r.shake{animation-name:duShakeR}
-.du-h.win{animation:duWin .6s cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 0 14px #ffd23f)}
+.du-h.win{animation:duWin .6s cubic-bezier(.2,1.6,.4,1) both}
+.du-h.win:not(:has(img)){filter:drop-shadow(0 0 14px #ffd23f)}
+.du-h.win .du-hi{filter:drop-shadow(0 0 6px #ffd23f) drop-shadow(0 0 14px rgba(255,190,40,.8))}
 .du-h.r.win{animation-name:duWinR}
 .du-h.lose{opacity:.4}
 .du-x{font:400 22px "Titan One",sans-serif;color:#ffab98}
@@ -104,7 +120,8 @@ const CSS=`
 .du-ban{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));z-index:9500;transform:translate(-50%,-140%);width:min(440px,calc(100% - 20px));display:flex;align-items:center;gap:10px;
  padding:10px 12px;border-radius:16px;background:#4a1414;border:2px solid #ffd23f;color:#fbefe6;font:700 14.5px/1.3 Quicksand,system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.45);transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
 .du-ban.on{transform:translate(-50%,0)}
-.du-ban .i{font-size:28px}
+.du-ban .i{font-size:28px;flex:none;display:flex}
+.du-ban .i img{width:52px;height:52px;object-fit:contain}
 .du-ban p{flex:1;margin:0}
 .du-ban button{min-height:40px;padding:6px 12px;border-radius:12px;border:0;background:#ffd23f;color:#3b1408;font:400 15px "Titan One",sans-serif;cursor:pointer}
 .du-ban button.x{background:transparent;color:#fbefe6;font:700 18px Quicksand,sans-serif;padding:6px 8px}
@@ -143,10 +160,10 @@ const myTurn=d=>d.status==="invite"?!d.me_a:d.mine==null;
 
 /* ---------- morceaux d'écran ---------- */
 function mvButtons(sel,attr,dis){return `<div class="du-mv" role="group" aria-label="Ton coup">${[1,2,3].map(m=>
-  `<button type="button" ${attr}="${m}" class="${sel===m?"on":""}" aria-pressed="${sel===m}"${dis?" disabled":""}><span class="e" aria-hidden="true">${MV[m].e}</span>${MV[m].n}</button>`).join("")}</div>`;}
+  `<button type="button" ${attr}="${m}" class="${sel===m?"on":""}" aria-pressed="${sel===m}"${dis?" disabled":""}><span class="e" aria-hidden="true">${artImg(m,"",MV[m].e)}</span>${MV[m].n}</button>`).join("")}</div>`;}
 function turnHTML(){const L=(S.live||[]).filter(myTurn);if(!L.length)return "";
  return `<div class="du-box hot"><h3>À toi de jouer !<small>${L.length} duel${L.length>1?"s":""}</small></h3>${L.map(d=>{const m=ans[d.id]||null,inv=d.status==="invite";
-  return `<div class="du-d"><div class="du-dh"><b>${inv?`⚔️ ${esc(d.name)} te défie !`:`🔁 Égalité contre ${esc(d.name)} : on rejoue`}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
+  return `<div class="du-d"><div class="du-dh"><b>${inv?`${artImg("defi","du-av","⚔️ ")}${esc(d.name)} te défie !`:`🔁 Égalité contre ${esc(d.name)} : on rejoue`}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
    <span class="du-tm">${inv?"Réponds":"Rejoue"} avant ${esc(dur(+d.dueAt-nowS()))}${inv?"":` · manche ${esc(d.round)}`}${!inv&&d.hisDone?` · ${esc(d.name)} a déjà rejoué`:""}</span>
    ${!inv&&(d.rounds||[]).length?`<span class="du-sub">Avant : ${(d.rounds||[]).map(r=>`${hand(d.me_a?r.a:r.b)} contre ${hand(d.me_a?r.b:r.a)}`).join(" · ")}</span>`:""}
    ${mvButtons(m,`data-ans="${d.id}" data-m`,busy)}
@@ -204,8 +221,8 @@ function showResult(d){
  const ties=(d.rounds||[]).length-1;
  let body,anim=false;
  if(d.status==="done"&&!d.forfeit&&mine&&his){anim=true;
-  body=`<div class="du-vs"><div class="du-p"><span class="du-h shake" id="duMe" aria-hidden="true">✊</span><span>Toi</span></div><span class="du-x">VS</span>
-   <div class="du-p"><span class="du-h r shake" id="duHim" aria-hidden="true">✊</span><span>${esc(d.name)}</span></div></div>
+  body=`<div class="du-vs"><div class="du-p"><span class="du-h shake" id="duMe" aria-hidden="true">${handArt(1)}</span><span>Toi</span></div><span class="du-x">VS</span>
+   <div class="du-p"><span class="du-h r shake" id="duHim" aria-hidden="true">${handArt(1)}</span><span>${esc(d.name)}</span></div></div>
    <p class="du-say" id="duSay" aria-live="polite">Pierre…</p><p id="duRes" hidden></p>`;}
  const resTxt=d.status==="done"?(d.forfeit?(win?`${esc(d.name)} n'a pas rejoué à temps : <b>victoire par forfait</b> !<br><b>+${esc(2*d.stake)} 🍌</b>`:`Tu n'as pas rejoué à temps contre ${esc(d.name)} : <b>défaite par forfait</b>.<br>−${esc(d.stake)} 🍌`)
    :(win?`${MV[mine].n} bat ${MV[his].n.toLowerCase()}${ties>0?` (après ${ties} égalité${ties>1?"s":""})`:""} !<br><b>+${esc(2*d.stake)} 🍌</b>`:`${MV[his].n} bat ${MV[mine].n.toLowerCase()}${ties>0?` (après ${ties} égalité${ties>1?"s":""})`:""}…<br>−${esc(d.stake)} 🍌`))
@@ -214,7 +231,7 @@ function showResult(d){
   :d.status==="expired"&&(d.rounds||[]).length?`Personne n'a rejoué à temps contre ${esc(d.name)} : duel annulé, ta mise t'est rendue.`
   :d.me_a?`${esc(d.name)} n'a pas répondu à temps. Tes ${esc(d.stake)} 🍌 te sont rendues.`:`Le duel de ${esc(d.name)} a expiré.`;
  const title=d.status==="done"?(win?"Victoire !":"Défaite…"):"Duel annulé";
- o.innerHTML=`<div class="du-card"><h3 id="duT">${anim?"Duel !":esc(title)}</h3>${anim?body:`<div class="du-h" aria-hidden="true">${d.status==="done"?(win?"🏆":"💥"):"↩️"}</div><p>${resTxt}</p>`}
+ o.innerHTML=`<div class="du-card"><h3 id="duT">${anim?"Duel !":esc(title)}</h3>${anim?body:`${artImg(d.status==="done"?(win?"gagne":"perdu"):"vide","du-char",`<div class="du-h" aria-hidden="true">${d.status==="done"?(win?"🏆":"💥"):"↩️"}</div>`)}<p>${resTxt}</p>`}
   <button type="button" class="du-big" id="duOk"${anim?" hidden":""}>Continuer</button></div>`;
  root.appendChild(o);
  const ok=o.querySelector("#duOk");
@@ -225,10 +242,10 @@ function showResult(d){
  const words=["Pierre…","Feuille…","Ciseaux !"];let i=0;
  const finish=()=>{if(!o.isConnected||o.dataset.fin)return;o.dataset.fin="1";
   const a=o.querySelector("#duMe"),b=o.querySelector("#duHim");
-  a.textContent=MV[mine].e;b.textContent=MV[his].e;a.classList.remove("shake");b.classList.remove("shake");
+  a.innerHTML=handArt(mine);b.innerHTML=handArt(his);a.classList.remove("shake");b.classList.remove("shake");
   a.classList.add(win?"win":"lose");b.classList.add(win?"lose":"win");
   say.hidden=true;
-  o.querySelector("#duT").textContent=title;const r=o.querySelector("#duRes");r.innerHTML=resTxt;r.hidden=false;
+  o.querySelector("#duT").textContent=title;const r=o.querySelector("#duRes");r.innerHTML=artImg(win?"gagne":"perdu","du-char","")+resTxt;r.hidden=false;
   ok.hidden=false;ok.focus({preventScroll:true});vib(win?[40,60,40]:80);};
  const tick=()=>{if(!o.isConnected||o.dataset.fin)return;i++;if(i<words.length){say.textContent=words[i];setTimeout(tick,step);}else setTimeout(finish,step*.6);};
  setTimeout(tick,step);
@@ -255,6 +272,7 @@ async function adm(a,m){try{take(await rpc("mf_duel_admin",{p_action:a}));render
 function css(){if(document.getElementById("duCSS"))return;const st=document.createElement("style");st.id="duCSS";st.textContent=CSS;document.head.appendChild(st);}
 function build(){
  css();
+ preload();
  root=document.createElement("div");root.id="mfDUEL";root.hidden=true;root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");root.setAttribute("aria-label","Duel");
  root.innerHTML=`<div class="du-top"><button type="button" class="du-btn l" id="duTog" aria-controls="duPanel" aria-expanded="false" aria-label="Règles">?</button>
   <h2 style="margin:0;display:flex;justify-content:center;max-width:100%"><img class="du-logo" src="${LOGO}" alt="Duel"><span class="du-title" hidden>Duel ⚔️</span></h2>
@@ -279,6 +297,7 @@ function build(){
  </aside>
  <div class="du-toast" role="status"></div>`;
  document.body.appendChild(root);
+ if(ARTOK.fond)root.classList.add("du-bg");
  $("#duAdm").hidden=!ADMIN;
  {const lg=$(".du-logo"),noLogo=()=>{lg.hidden=true;$(".du-title").hidden=false;};lg.onerror=noLogo;if(lg.complete&&!lg.naturalWidth)noLogo();}
  root.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($(".du-ov"))return;if($("#duPanel").classList.contains("open"))panel(false);else close();});
@@ -319,7 +338,7 @@ function hideBanner(){if(banEl){banEl.classList.remove("on");clearTimeout(banT);
 function banner(inv){
  css();
  if(!banEl){banEl=document.createElement("div");banEl.className="du-ban";banEl.setAttribute("role","alert");document.body.appendChild(banEl);}
- banEl.innerHTML=`<span class="i" aria-hidden="true">⚔️</span><p><b>${esc(inv.name)}</b> te défie en duel pour <b>${esc(inv.stake)} 🍌</b> !<br><small>Réponds avant ${esc(dur(+inv.dueAt-nowS()))}</small></p>
+ banEl.innerHTML=`<span class="i" aria-hidden="true">${artImg("defi","","⚔️")}</span><p><b>${esc(inv.name)}</b> te défie en duel pour <b>${esc(inv.stake)} 🍌</b> !<br><small>Réponds avant ${esc(dur(+inv.dueAt-nowS()))}</small></p>
   <button type="button" class="go">Voir</button><button type="button" class="x" aria-label="Plus tard">✕</button>`;
  banEl.querySelector(".go").onclick=()=>{hideBanner();open();};
  banEl.querySelector(".x").onclick=hideBanner;
@@ -354,6 +373,7 @@ async function boot(){
 }
 function reg(){
  if(REG||!window.MF_CASINO)return;REG=true;CAN=true;
+ setTimeout(preload,3000);   // images prêtes pour le bandeau et l'écran, sans gêner le démarrage de l'appli
  window.MF_CASINO.add({id:"duel",name:"Duel",order:17,root:"mfDUEL",open,
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12L12 12"/><path d="M20 4L8.12 15.88"/><path d="M14.8 14.8L20 20"/></svg>`,
   status:async()=>{const P=PING||await rpc("mf_duel_ping").then(x=>(PING=x),()=>null);if(!P||P.open===false)return null;
