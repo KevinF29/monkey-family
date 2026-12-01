@@ -236,8 +236,12 @@ const RAR=[
 const RI=Object.fromEntries(RAR.map((r,i)=>[r.key,i]));
 const RNAME=Object.fromEntries(RAR.map(r=>[r.name.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase(),r.key]));
 /* taux provisoires (modifiables dans l'onglet « Taux ») : cartes 1 à 4, puis carte 5 */
-const DEF_RATES={main:{"rare":72,"super-rare":20,"ultra-rare":8,"epique":0,"legendaire":0,"secret":0},
-                 last:{"rare":0,"super-rare":45,"ultra-rare":30,"epique":15,"legendaire":8,"secret":2}};
+/* taux validés le 01/12/2026 : 3 groupes de cartes dans chaque booster */
+const DEF_RATES={s12:{"rare":70,"super-rare":22,"ultra-rare":8,"epique":0,"legendaire":0,"secret":0},
+                 s3:{"rare":60,"super-rare":27,"ultra-rare":12.5,"epique":0.5,"legendaire":0,"secret":0},
+                 s45:{"rare":0,"super-rare":35,"ultra-rare":30,"epique":22,"legendaire":9,"secret":4}};
+const RGROUPS=[["s12","Cartes 1 et 2",2],["s3","Carte 3",1],["s45","Cartes 4 et 5",2]];
+const slotGroup=i=>i<2?"s12":i===2?"s3":"s45";
 const PACK_SIZE=5;
 
 const W=1060,H=1484,ART={x:96,y:114,w:868,h:1236,r:64};
@@ -429,7 +433,7 @@ const IO="IntersectionObserver" in window?new IntersectionObserver(es=>es.forEac
 function lazy(im,c){im.dataset.id=c.id;if(IO)IO.observe(im);else thumbURL(c).then(u=>{im.src=u;});}
 
 /* ---------- collection de test (admin) ---------- */
-const LS_COL="mf-pop-col-v1",LS_RATES="mf-pop-rates-v1";
+const LS_COL="mf-pop-col-v1",LS_RATES="mf-pop-rates-v2";
 let COL=lsGet(LS_COL,{owned:{},opened:0,t:0});if(!COL||typeof COL.owned!=="object")COL={owned:{},opened:0,t:0};
 let RATES=lsGet(LS_RATES,null)||JSON.parse(JSON.stringify(DEF_RATES));
 let DB=null,UID=null,ASSETS=null;
@@ -444,7 +448,7 @@ function pickRarity(tab){const tot=RAR.reduce((s,R)=>s+Math.max(0,+tab[R.key]||0
 function rollPack(){
   const out=[],taken=new Set();
   for(let i=0;i<PACK_SIZE;i++){
-    let rk=pickRarity(i<PACK_SIZE-1?RATES.main:RATES.last),ri=RI[rk],pool=[];
+    let rk=pickRarity(RATES[slotGroup(i)]||DEF_RATES.s45),ri=RI[rk],pool=[];
     while(ri>=0){pool=CARDS.filter(c=>c.rarity===RAR[ri].key&&!taken.has(c.id));if(pool.length)break;ri--;}
     if(!pool.length){ri=RI[rk];while(ri<RAR.length&&!pool.length){pool=CARDS.filter(c=>c.rarity===RAR[ri].key&&!taken.has(c.id));ri++;}}
     if(!pool.length)pool=CARDS.filter(c=>!taken.has(c.id));if(!pool.length)break;
@@ -572,9 +576,10 @@ const CSS=`
 .ps-msg{min-height:1.4em;margin:0;font-size:14px}
 .ps-msg.err{color:#d23b3b}.ps-msg.ok{color:#1f9a52}
 /* taux */
-.pt-tab{border-collapse:collapse;width:100%;max-width:640px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.pt-tab{border-collapse:collapse;width:100%;max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .pt-tab th,.pt-tab td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
 .pt-tab input{width:76px;background:var(--field);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 15px var(--ui)}
+.pt-tab td{white-space:nowrap}.pt-tab input{width:64px}
 .pt-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 `;
 
@@ -966,15 +971,20 @@ function renderRates(){
   const pane=$('[data-pane="rates"]',hub);
   const tot=t=>RAR.reduce((s,R)=>s+Math.max(0,+t[R.key]||0),0);
   const cnt=k=>CARDS.filter(c=>c.rarity===k).length;
-  pane.innerHTML=`<p class="ph-note">Taux provisoires pour tester. Chaque booster contient ${PACK_SIZE} cartes : les cartes 1 à 4 utilisent la première colonne, la carte 5 la seconde. Les nombres sont des poids : ils n'ont pas besoin de faire 100. Si une rareté n'a encore aucune carte, le tirage prend la rareté juste en dessous.</p>
-  <table class="pt-tab"><thead><tr><th>Rareté</th><th>Cartes</th><th>Cartes 1 à 4</th><th>Carte 5</th></tr></thead><tbody>
+  pane.innerHTML=`<p class="ph-note">Chaque booster contient ${PACK_SIZE} cartes, tirées en trois groupes : les cartes 1 et 2, la carte 3, puis les cartes 4 et 5. Les nombres sont des poids (le pourcentage réel est affiché à côté). Si une rareté n'a encore aucune carte, le tirage prend la rareté juste en dessous.</p>
+  <div style="overflow-x:auto"><table class="pt-tab"><thead><tr><th>Rareté</th><th>Cartes</th>${RGROUPS.map(g=>`<th>${g[1]}</th>`).join("")}</tr></thead><tbody>
   ${RAR.map(R=>`<tr><td><span class="pt-dot" style="background:${R.rainbow?"conic-gradient(red,orange,yellow,lime,cyan,blue,violet,red)":R.a}"></span>${R.name}</td><td>${cnt(R.key)}</td>
-    <td><input type="number" min="0" step="0.5" data-g="main" data-k="${R.key}" value="${+RATES.main[R.key]||0}"> <small data-p="main-${R.key}"></small></td>
-    <td><input type="number" min="0" step="0.5" data-g="last" data-k="${R.key}" value="${+RATES.last[R.key]||0}"> <small data-p="last-${R.key}"></small></td></tr>`).join("")}
-  </tbody></table>
-  <div class="ph-row"><button class="ph-btn" type="button" id="ptReset">Revenir aux taux de départ</button><button class="ph-btn" type="button" id="ptSim">Simuler 100 boosters</button></div>
+    ${RGROUPS.map(([g])=>`<td><input type="number" min="0" step="0.5" data-g="${g}" data-k="${R.key}" value="${+RATES[g][R.key]||0}"> <small data-p="${g}-${R.key}"></small></td>`).join("")}</tr>`).join("")}
+  </tbody></table></div>
+  <p class="ph-note" id="ptOdds"></p>
+  <div class="ph-row"><button class="ph-btn" type="button" id="ptReset">Revenir aux taux validés</button><button class="ph-btn" type="button" id="ptSim">Simuler 100 boosters</button></div>
   <p class="ph-note" id="ptOut"></p>`;
-  const pct=()=>["main","last"].forEach(g=>{const t=tot(RATES[g]);RAR.forEach(R=>{const el=pane.querySelector(`[data-p="${g}-${R.key}"]`);el.textContent=t?Math.round((+RATES[g][R.key]||0)/t*1000)/10+" %":"";});});pct();
+  const pr=(g,k)=>{const t=tot(RATES[g]);return t?(+RATES[g][k]||0)/t:0;};
+  const odds=()=>{ /* chance d'avoir au moins une carte de la rareté dans un booster */
+    const at=k=>1-RGROUPS.reduce((m,[g,,n])=>m*Math.pow(1-pr(g,k),n),1);
+    const avg=k=>RGROUPS.reduce((s,[g,,n])=>s+pr(g,k)*n,0);
+    $("#ptOdds",pane).textContent="Par booster : "+RAR.map(R=>`${R.name} ${Math.round(avg(R.key)*100)/100} en moyenne (au moins une : ${Math.round(at(R.key)*1000)/10} %)`).join(" · ");};
+  const pct=()=>{RGROUPS.forEach(([g])=>RAR.forEach(R=>{const el=pane.querySelector(`[data-p="${g}-${R.key}"]`);el.textContent=tot(RATES[g])?Math.round(pr(g,R.key)*1000)/10+" %":"";}));odds();};pct();
   $$("input[data-g]",pane).forEach(i=>i.addEventListener("input",()=>{RATES[i.dataset.g][i.dataset.k]=Math.max(0,+i.value||0);pct();saveRates();}));
   $("#ptReset",pane).addEventListener("click",()=>{RATES=JSON.parse(JSON.stringify(DEF_RATES));saveRates();renderRates();});
   $("#ptSim",pane).addEventListener("click",()=>{const by={};for(let i=0;i<100;i++)rollPack().forEach(c=>by[c.rarity]=(by[c.rarity]||0)+1);
@@ -997,7 +1007,7 @@ async function boot(){
   if(!DB)return;
   DB.collection("popcards").onSnapshot(snap=>{const e={};snap.docs.forEach(d=>{const v=d.data();if(v&&typeof v==="object")e[d.id]=v;});EDITS=e;rebuild();THUMBS.clear();
     if(hub&&!hub.hidden){if(tab==="studio")renderList();else if(tab==="binder")renderBinder();}},()=>{});
-  try{const s=await DB.doc("popconfig/rates").get();const v=s.exists&&s.data();if(v&&v.main&&v.last&&!lsGet(LS_RATES,null)){RATES={main:v.main,last:v.last};lsSet(LS_RATES,RATES);}}catch(e){}
+  try{const s=await DB.doc("popconfig/rates").get();const v=s.exists&&s.data();if(v&&v.s12&&v.s3&&v.s45&&!lsGet(LS_RATES,null)){RATES={s12:v.s12,s3:v.s3,s45:v.s45};lsSet(LS_RATES,RATES);}}catch(e){}
   if(UID){try{const s=await DB.doc(`data/users/${UID}/pop`).get();const v=s.exists&&s.data();if(v&&v.owned&&(+v.t||0)>(+COL.t||0)){COL={owned:v.owned,opened:+v.opened||0,t:+v.t||0};lsSet(LS_COL,COL);}}catch(e){}}
 }
 window.MF_POP={open,draw:(cv,id,o)=>{const c=cardById(id);if(c)draw(cv,c,o);},cards:()=>CARDS,seed:SEED};
