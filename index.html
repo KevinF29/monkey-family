@@ -233,6 +233,9 @@ header p{margin:4px 0 0;color:var(--muted);max-width:66ch}
 .stage.lite .card .face.front{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}
 .stage.lite .card .aura{box-shadow:0 0 16px 3px var(--glow,#fff)}
 .card .aura{position:absolute;inset:1.5%;border-radius:7%/5%;opacity:0;pointer-events:none;box-shadow:0 0 40px 12px var(--glow,#fff),0 0 90px 30px var(--glow,#fff)}
+/* cartes Pop-Culture : rien ne dépasse du cadre (reflet holo découpé à la forme du cadre, halo sans bord net) */
+.card.pop .face.front,.card.pop .holo{-webkit-mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;border-radius:0}
+.card.pop .aura{inset:5%;border-radius:4%;box-shadow:0 0 44px 2px var(--glow,#fff),0 0 90px 18px var(--glow,#fff)}
 .tag{position:absolute;left:50%;bottom:-30px;translate:-50% 0;white-space:nowrap;font:700 13px var(--label);letter-spacing:.1em;text-transform:uppercase;opacity:0;color:var(--stage-fg)}
 
 .zoom{position:absolute;inset:0;z-index:8;background:rgba(5,6,12,.8);display:grid;place-items:center;cursor:zoom-out}
@@ -2582,7 +2585,7 @@ body.popsel{--psh:54px}
       const el=document.createElement("div");el.className="card";el.style.zIndex=10-i;
       el.setAttribute("role","img");el.setAttribute("aria-label",`${c.name.trim()}, ${c.label||c.rarity}`);
       el.innerHTML=`<div class="tilt"><div class="aura"></div><div class="flip"><div class="face back"><div class="emb"><canvas class="eb" width="411" height="540"></canvas><canvas class="ea" width="411" height="540"></canvas></div></div><div class="face front"><canvas width="${Math.round(750*K)}" height="${Math.round(1050*K)}"></canvas><div class="holo"></div></div></div></div><div class="tag"></div>`;
-      const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
+      if(c.pop)el.classList.add("pop");const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
       backEmblem(el.querySelector(".back .emb"));
       const cv=el.querySelector(".front canvas");paint(cv,c,0);
       cv.addEventListener("contextrestored",()=>paint(cv,c,0));  // the browser dropped the picture to save memory: draw it again
@@ -2599,7 +2602,7 @@ body.popsel{--psh:54px}
   }
   function setHint(t){hint.textContent=t;gsap.fromTo(hint,{opacity:0},{opacity:t?.8:0,duration:.3});}
   function setBtn(t,dis){openBtn.textContent=t;openBtn.disabled=!!dis;}
-  function zoom(c){const z=document.createElement("div");z.className="zoom";const cv=document.createElement("canvas");cv.width=750*ZOOM_K;cv.height=1050*ZOOM_K;paint(cv,c,0);z.appendChild(cv);formTicker(cv,c,()=>z.isConnected);
+  function zoom(c){const z=document.createElement("div");z.className="zoom";const cv=document.createElement("canvas");cv.width=750*ZOOM_K;cv.height=1050*ZOOM_K;paint(cv,c,0);if(c.pop)cv.style.cssText="box-shadow:none;border-radius:0;filter:drop-shadow(0 18px 30px rgba(0,0,0,.6))";z.appendChild(cv);formTicker(cv,c,()=>z.isConnected);
     if(LENTI.has(c.id)){const cache={};z.addEventListener("pointermove",e=>{const r=cv.getBoundingClientRect();lentRender(cv,c,0,lentT((e.clientX-r.left)/r.width),cache);});}
     z.addEventListener("click",e=>{e.stopPropagation();z.remove();});stage.appendChild(z);}
   const COARSE=matchMedia("(pointer:coarse)").matches;
@@ -2722,7 +2725,7 @@ body.popsel{--psh:54px}
     if(mode==="revealed"){summary();return;}
   }
   function armSpecial(s){
-    const R=RARITIES[s.c.r],glow=R.rainbow?"#ffffff":(R.glowC||R.tx);
+    const R=RARITIES[s.c.r],glow=s.c.pop?(s.c.color||"#ffffff"):R.rainbow?"#ffffff":(R.glowC||R.tx);
     s.el.style.setProperty("--glow",glow);
     auraTw=gsap.fromTo(s.aura,{opacity:.25},{opacity:.6,duration:.9,yoyo:true,repeat:-1,ease:"sine.inOut"});
     const left=shown.length-idx;setHint(left>1&&shown.length>1?"Touche pour révéler la 1re carte spéciale":"Touche pour révéler la carte spéciale");setBtn("Révéler");
@@ -2895,7 +2898,7 @@ body.popsel{--psh:54px}
       chord:()=>[523,659,784].forEach(f=>tone(f,.9,"triangle",.045)),power:(d)=>tone(110,d||1.6,"sawtooth",.045,0,900),hum:(d)=>tone(55,d||2,"sine",.08,0,220)};
     return k=>{try{const a=k.split(":");S[a[0]]&&S[a[0]](a[1]?+a[1]:undefined);}catch(e){}};})();
   function pk(s){const rb=s.c.prk==="secret";return {rb,col:rb?"#ff8af0":(s.c.color||"#ffd447"),pal:rb?[rainbowC]:[s.c.color||"#ffd447","#ffffff",s.c.color||"#ffd447"]};}
-  function pend(tl,s,L,keep){tl.add(()=>{SFX.play(s.c.rarity);});endAura(tl,s,keep);tl.to(L,{opacity:0,duration:.6,onComplete:()=>L.forEach(d=>d.remove())},"+=.6");}
+  function pend(tl,s,L,keep){endAura(tl,s,keep);tl.to(L,{opacity:0,duration:.6,onComplete:()=>L.forEach(d=>d.remove())},"+=.6");}
   const POPTIER={"rare":"Rare","super-rare":"Rare","ultra-rare":"Épique","epique":"Légendaire","legendaire":"Mythique","secret":"Originel"};
   function ptx(t,css){const d=layer(ov,"left:0;right:0;text-align:center;color:#fff;font-family:var(--display);"+css);d.textContent=t;return d;}
   const PIX="font-family:'Courier New',monospace;font-weight:900;letter-spacing:.06em;";
@@ -2989,7 +2992,7 @@ body.popsel{--psh:54px}
       if(more){setHint("Touche pour la dernière carte spéciale");setBtn("Carte suivante");}else{setHint("Touche pour voir le récap");setBtn("Voir le récap");}}});
     tl.timeScale($("fast").checked?2.5:.8);
     A.run(tl,s,tier);
-    if(!$("fast").checked)VOICE.play(s.c.rarity);
+    if(!$("fast").checked&&!s.c.pop)VOICE.play(s.c.rarity);
     if(VOICE.hasMusic(s.c.key))VOICE.prep(s.c.key);
     const R=RARITIES[s.c.r];tl.add(()=>P3.pulse(R.rainbow?"#ffffff":(R.glowC||R.tx),.6+tier*.3),Math.max(0,tl.duration()-1.4));
   }
@@ -3013,7 +3016,7 @@ body.popsel{--psh:54px}
     stage.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});
   }
   window.MF_ANIM_LIST=()=>[{v:"Commune",name:"Aucune animation (simple retournement)"}].concat(POPANIMS.map(a=>({v:"Pop:"+a.id,name:`Pop-Culture · ${a.name}`})),Object.entries(ANIMS).flatMap(([r,l])=>l.map(a=>({v:r+":"+a.id,name:`${r} · ${a.name}`}))));
-  window.MF_TEST_POP_ANIM=prk=>{if(busy||mode!=="pack"&&mode!=="summary")return false;if(mode==="summary")backToPack();
+  window.MF_TEST_POP_ANIM=prk=>{if(busy)return false;if(mode!=="pack")backToPack();
     const l=(window.MF_POP?MF_POP.cards():[]).filter(x=>x.rarity===prk);if(!l.length)return false;
     const c=popDeckCard(l[(Math.random()*l.length)|0].id);if(!c)return false;POPDECK=true;testCardAnim(c);return true;};
   function summary(){
@@ -3034,7 +3037,7 @@ body.popsel{--psh:54px}
   }
 
   function reveal(c,el,tier){
-    SFX.play(c.rarity);
+    if(c.pop)PSFX("ding");else SFX.play(c.rarity);
     const p=center(el),R=RARITIES[c.r];
     const rainbow=()=>`hsl(${(Math.random()*360)|0} 95% 62%)`;
     if(c.rarity==="Rare"){burst(p.x,p.y,34,["#6aa8ff","#ffffff","#9cc2ff"],4);}

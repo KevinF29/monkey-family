@@ -1030,7 +1030,7 @@ function renderAnims(){
   <div class="ph-row"><button class="ph-btn" type="button" id="paReset">Revenir aux animations de départ</button></div>
   <p class="ph-note" id="paMsg" role="status"></p>`;
   $$("[data-an]",pane).forEach(sel=>sel.addEventListener("change",()=>{ANIMCFG[sel.dataset.an]=sel.value;saveAnim();$("#paMsg",pane).textContent="Enregistré.";}));
-  $$("[data-test]",pane).forEach(b=>b.addEventListener("click",()=>{close();setTimeout(()=>{const ok=window.MF_TEST_POP_ANIM&&window.MF_TEST_POP_ANIM(b.dataset.test);if(!ok)open("anims");},300);}));
+  $$("[data-test]",pane).forEach(b=>b.addEventListener("click",()=>{close();let n=0;const go=()=>{const ok=window.MF_TEST_POP_ANIM&&window.MF_TEST_POP_ANIM(b.dataset.test);if(ok)return;if(++n<60)setTimeout(go,300);else open("anims");};setTimeout(go,300);}));
   $("#paReset",pane).addEventListener("click",()=>{ANIMCFG={...DEF_ANIM};saveAnim();renderAnims();});
 }
 
