@@ -2066,7 +2066,8 @@ body.popsel{--psh:54px}
     return o;};
   /* cards with several artworks (forms) alternate between them: each form stays ~3 s, then a glowing cross-fade */
   const FORM_T=1500,FORM_X=500;let formOff=null;
-  function formsOf(c){const a=artFor(c);if(!a||!a.forms)return null;
+  function formsOf(c){if(c&&c.pop){const n=window.MF_POP&&MF_POP.forms?MF_POP.forms(c.key):0;return n>1?new Array(n).fill(null):null;}  // cartes évolutives Pop-Culture (fondu dessiné par pop.js)
+    const a=artFor(c);if(!a||!a.forms)return null;
     const l=[a].concat(a.forms.slice(1).filter(f=>f&&f.img&&f.img.complete&&f.img.naturalWidth));return l.length>1?l:null;}
   function paint(cv,c,ph){if(c&&c.pop){if(window.MF_POP)MF_POP.draw(cv,c.key,{phase:ph||0,fx:true});return;}
     const x=cv.getContext("2d"),k=cv.width/750,fs=formsOf(c);
