@@ -2051,7 +2051,8 @@ body.popsel{--psh:54px}
   const FORM_T=1500,FORM_X=500;let formOff=null;
   function formsOf(c){const a=artFor(c);if(!a||!a.forms)return null;
     const l=[a].concat(a.forms.slice(1).filter(f=>f&&f.img&&f.img.complete&&f.img.naturalWidth));return l.length>1?l:null;}
-  function paint(cv,c,ph){const x=cv.getContext("2d"),k=cv.width/750,fs=formsOf(c);
+  function paint(cv,c,ph){if(c&&c.pop){if(window.MF_POP)MF_POP.draw(cv,c.key,{phase:ph||0,fx:true});return;}
+    const x=cv.getContext("2d"),k=cv.width/750,fs=formsOf(c);
     if(!fs){x.setTransform(k,0,0,k,0,0);draw(x,cardOpts(c,ph));x.setTransform(1,0,0,1,0,0);return;}
     const n=fs.length,t=performance.now()%(n*FORM_T),i=Math.floor(t/FORM_T),loc=t-i*FORM_T,m=loc>FORM_T-FORM_X?(loc-(FORM_T-FORM_X))/FORM_X:0;
     x.setTransform(k,0,0,k,0,0);draw(x,cardOpts(c,ph,fs[i]));x.setTransform(1,0,0,1,0,0);
@@ -2579,13 +2580,13 @@ body.popsel{--psh:54px}
     const K=cards.length>5?Math.min(PILE_K,.9):PILE_K;
     cards.forEach((c,i)=>{
       const el=document.createElement("div");el.className="card";el.style.zIndex=10-i;
-      el.setAttribute("role","img");el.setAttribute("aria-label",`${c.name.trim()}, ${c.rarity}`);
+      el.setAttribute("role","img");el.setAttribute("aria-label",`${c.name.trim()}, ${c.label||c.rarity}`);
       el.innerHTML=`<div class="tilt"><div class="aura"></div><div class="flip"><div class="face back"><div class="emb"><canvas class="eb" width="411" height="540"></canvas><canvas class="ea" width="411" height="540"></canvas></div></div><div class="face front"><canvas width="${Math.round(750*K)}" height="${Math.round(1050*K)}"></canvas><div class="holo"></div></div></div></div><div class="tag"></div>`;
       const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
       backEmblem(el.querySelector(".back .emb"));
       const cv=el.querySelector(".front canvas");paint(cv,c,0);
       cv.addEventListener("contextrestored",()=>paint(cv,c,0));  // the browser dropped the picture to save memory: draw it again
-      const tag=el.querySelector(".tag");tag.textContent=c.rarity;tag.style.color=RARITIES[c.r].rainbow?"#fff":RARITIES[c.r].tx;
+      const tag=el.querySelector(".tag");tag.textContent=c.label||c.rarity;tag.style.color=c.pop?c.color:RARITIES[c.r].rainbow?"#fff":RARITIES[c.r].tx;
       el.addEventListener("click",e=>{if(mode==="summary"){e.stopPropagation();zoom(c);}});
       gsap.set(el,{xPercent:-50,yPercent:-50});// centring lives in GSAP, so every x/y below is an offset from the stage centre
       stack.appendChild(el);shown.push({el,cv,c,flip:el.querySelector(".flip"),aura:el.querySelector(".aura"),tilt:el.querySelector(".tilt"),lent:(LENTI.has(c.id)&&!artFor(c))?{t:1,cache:{}}:null});
@@ -2617,13 +2618,24 @@ body.popsel{--psh:54px}
 
   async function open(o){
     if(busy||mode!=="pack")return;
-    if(PSIDE==="pop"&&popOn())return openPop(o);
-    const xp=XPK();XP=xp;
+    const popM=PSIDE==="pop"&&popOn();
+    const xp=popM?null:XPK();XP=xp;
     // the launch booster has its own music for the whole opening, and no card sound effects over it
     const xm=xp&&(SKINS[xp.skin]||{}).music;if(xm){VOICE.music(xm,{loop:true});SFX.mute=true;}
-    if(!xp&&!takePack()){if(use3d)P3.show(false);setHint("Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()));renderPacks();return;}
+    if(popM&&limitOn()&&(S.stock|0)<=0){if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
+    if(!xp&&!popM&&!takePack()){if(use3d)P3.show(false);setHint("Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()));renderPacks();return;}
     busy=true;mode="opening";say("");setBtn("Ouverture…",true);
-    if(SRV){let res;
+    if(SRV&&popM){let res;
+      try{res=await window.MF_RPC("mf_pop_open",{p_free:!limitOn()});}
+      catch(e){const m=String(e&&e.message||e);
+        say(/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion impossible : le booster n'a pas été ouvert, réessaie.");
+        busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
+      const got=(res.cards||[]).map(popDeckCard).filter(Boolean);
+      if(!got.length){applyServer(res.state);busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Ce booster était vide.");renderPacks();return;}
+      const order=["rare","super-rare","ultra-rare","epique","legendaire","secret"];got.sort((x,y)=>order.indexOf(x.prk)-order.indexOf(y.prk));
+      S.popFresh=(res.fresh||[]).slice();POPDECK=true;
+      applyServer(res.state);deckCards=got;
+    }else if(SRV){let res;POPDECK=false;
       try{res=xp?await window.MF_RPC(xp.rk?"mf_open_rpack":"mf_open_xpack",{}):await window.MF_RPC("mf_open",{p_free:!limitOn(),p_force:$("force").value||null});}
       catch(e){const m=String(e&&e.message||e);const k=Object.keys(SRV_MSG).find(x=>m.includes(x));say(k?SRV_MSG[k]:"Connexion impossible : le booster n'a pas été ouvert, réessaie.");
         busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();if(!/Prochain/.test(openBtn.textContent))setBtn("Ouvrir le booster");return;}
@@ -2668,25 +2680,12 @@ body.popsel{--psh:54px}
       .fromTo(els.slice().reverse(),{y:160,scale:.55,opacity:0,rotation:0},{y:(i)=>(els.length-1-i)*10,rotation:(i)=>[0,-4,4,-3,3][els.length-1-i]||0,scale:(i)=>1-(els.length-1-i)*.04,opacity:1,duration:D(.6),stagger:D(.07),ease:"back.out(1.5)"},"-=.4");
   }
 
-  async function openPop(o){
-    if(limitOn()&&(S.stock|0)<=0){if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
-    busy=true;mode="opening";say("");setBtn("Ouverture…",true);
-    let res;
-    try{res=await window.MF_RPC("mf_pop_open",{p_free:!limitOn()});}
-    catch(e){const m=String(e&&e.message||e);
-      say(/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion impossible : le booster n'a pas été ouvert, réessaie.");
-      busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
-    applyServer(res.state);
-    const done=()=>{busy=false;backToPack();};
-    const go=()=>{let ok=false;try{ok=MF_POP.reveal(res,done);}catch(e){}if(!ok)done();};
-    if(use3d){gsap.killTweensOf(pack);gsap.set(pack,{display:"none"});setHint("");
-      P3.open({onTear:()=>SFX.play("tear"),onTorn:()=>setTimeout(go,D(500))},o&&o.cut?o:null);return;}
-    gsap.killTweensOf(pack);
-    gsap.timeline({onComplete:go}).to(pack,{x:"+=6",rotation:2,duration:D(.05),repeat:9,yoyo:true,ease:"none"})
-      .to(pack,{x:0,rotation:0,duration:D(.05)}).call(()=>SFX.play("tear"))
-      .to(pack.querySelector(".top"),{y:-140,x:60,rotation:28,opacity:0,duration:D(.55),ease:"power2.in"})
-      .to(pack.querySelector(".body"),{y:260,opacity:0,duration:D(.6),ease:"power2.in"},"-=.25").set(pack,{display:"none"});
-  }
+  /* carte Pop-Culture habillée pour le flux d'ouverture classique : l'animation suit la rareté choisie dans le Studio */
+  function popDeckCard(k){const p=window.MF_POP&&MF_POP.card(k);if(!p)return null;
+    const an=String(MF_POP.anim(p.rarity)||"");const [ar,aid]=an.split(":");const rn=ANIMS[ar]?ar:"Commune";
+    return {pop:true,key:p.id,id:p.id,num:p.id,name:p.name,cat:p.cat,rarity:rn,r:RIDX[rn],animId:aid||"",prk:p.rarity,
+      label:p.R.name,color:p.R.rainbow?"#ffffff":p.R.b,excl:false};}
+  window.MF_POP_DECKCARD=popDeckCard;
   function firstUp(){busy=false;mode="stack";setHint("Touche ou glisse pour la carte suivante");setBtn("Carte suivante");
     if(XP){xmasReveal(shown[0],shown.length===1);if(shown.length===1)toRecap(900);}}
   function toRecap(wait){mode="revealed";setTimeout(()=>{setHint("Touche pour voir le récap");setBtn("Voir le récap");},wait||0);}
@@ -2715,7 +2714,7 @@ body.popsel{--psh:54px}
       if(idx>=shown.length-SPECIAL&&n.c.r>=RIDX.Rare){ // a special card: stays face down and glows
         setTimeout(()=>{busy=false;mode="special";armSpecial(n);},D(380));
       }else{const last=idx===shown.length-1;setTimeout(()=>flipUp(n,.45,()=>{busy=false;
-        if(n.c.r>=RIDX.Rare){reveal(n.c,n.el,TIER[n.c.rarity]||1);setHint(`Surprise : ${n.c.rarity} !`);}
+        if(n.c.r>=RIDX.Rare){POPBAN=n.c.pop?n.c.label.toUpperCase()+" !":null;reveal(n.c,n.el,TIER[n.c.rarity]||1);setHint(`Surprise : ${n.c.label||n.c.rarity} !`);}
         if(last){mode="revealed";setTimeout(()=>{setHint("Touche pour voir le récap");setBtn("Voir le récap");},n.c.r>=RIDX.Rare?900:0);}}),D(250));}
       return;
     }
@@ -2886,7 +2885,8 @@ body.popsel{--psh:54px}
   function revealSpecial(){
     busy=true;const s=shown[idx],tier=TIER[s.c.rarity]||1;setHint("");setBtn("…",true);
     auraTw&&auraTw.kill();
-    const list=ANIMS[s.c.rarity]||ANIMS.Rare,choice=(S.anims||{})[s.c.rarity],A=list.find(a=>a.id===choice)||list[0];
+    const list=ANIMS[s.c.rarity]||ANIMS.Rare,choice=s.c.pop?s.c.animId:(S.anims||{})[s.c.rarity],A=list.find(a=>a.id===choice)||list[0];
+    POPBAN=s.c.pop?s.c.label.toUpperCase()+" !":null;
     const more=idx<shown.length-1;
     const tl=gsap.timeline({onComplete:()=>{busy=false;mode="revealed";
       if(more){setHint("Touche pour la dernière carte spéciale");setBtn("Carte suivante");}else{setHint("Touche pour voir le récap");setBtn("Voir le récap");}}});
@@ -2906,6 +2906,19 @@ body.popsel{--psh:54px}
     mode="special";armSpecial(shown[0]);busy=true;setTimeout(()=>{busy=false;revealSpecial();},450);
     stage.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});
   }
+  function testCardAnim(c){
+    if(busy)return;
+    cancelAnimationFrame(foilRaf);hidePack();
+    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";stage.querySelectorAll(".zoom").forEach(z=>z.remove());parts=[];
+    XP=null;deckCards=[c];buildStack([c]);idx=0;gsap.set(shown[0].el,{opacity:1,x:0,y:0,scale:1,rotation:0});
+    if(c.r>=RIDX.Rare){mode="special";armSpecial(shown[0]);busy=true;setTimeout(()=>{busy=false;revealSpecial();},450);}
+    else{mode="stack";busy=true;setTimeout(()=>flipUp(shown[0],.45,()=>{busy=false;mode="revealed";setHint("Touche pour voir le récap");setBtn("Voir le récap");}),300);}
+    stage.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});
+  }
+  window.MF_ANIM_LIST=()=>[{v:"Commune",name:"Aucune animation (simple retournement)"}].concat(Object.entries(ANIMS).flatMap(([r,l])=>l.map(a=>({v:r+":"+a.id,name:`${r} · ${a.name}`}))));
+  window.MF_TEST_POP_ANIM=prk=>{if(busy||mode!=="pack"&&mode!=="summary")return false;if(mode==="summary")backToPack();
+    const l=(window.MF_POP?MF_POP.cards():[]).filter(x=>x.rarity===prk);if(!l.length)return false;
+    const c=popDeckCard(l[(Math.random()*l.length)|0].id);if(!c)return false;POPDECK=true;testCardAnim(c);return true;};
   function summary(){
     busy=true;setHint("");
     const w=shown[0].el.offsetWidth,n=shown.length,SW=stage.clientWidth*.94,SH=stage.clientHeight;
@@ -2920,7 +2933,7 @@ body.popsel{--psh:54px}
       gsap.to(s.aura,{opacity:RARITIES[s.c.r].glow?.4:0,duration:.4});
       gsap.to(s.el.querySelector(".tag"),{opacity:1,duration:.3,delay:D(.4+i*.08)});});
     setTimeout(()=>{busy=false;mode="summary";stage.classList.toggle("lite",shown.length>5);setHint("Touche une carte pour l'agrandir");tickPacks();setBtn(limitOn()&&avail()<=0?"Terminer":"Ouvrir un autre booster");if(SRV&&CLOUD)srvRefresh();
-      say(XP?`${XP.title} : ${deckCards.map(c=>c.name.trim()).join(", ")}.`:`Booster n° ${S.opened} : ${deckCards.map(c=>c.name.trim()).join(", ")}.`);renderStats();},D(800));
+      say(POPDECK?`Booster Pop-Culture : ${deckCards.map(c=>c.name.trim()).join(", ")}.`:XP?`${XP.title} : ${deckCards.map(c=>c.name.trim()).join(", ")}.`:`Booster n° ${S.opened} : ${deckCards.map(c=>c.name.trim()).join(", ")}.`);renderStats();},D(800));
   }
 
   function reveal(c,el,tier){
@@ -2940,13 +2953,14 @@ body.popsel{--psh:54px}
     gsap.killTweensOf(r);gsap.set(r,{rotation:0});
     gsap.timeline().to(r,{opacity:.55,duration:.3}).to(r,{rotation:reduce?0:90,duration:dur,ease:"none"},"<").to(r,{opacity:0,duration:.8},`-=.8`);}
   function shake(d){if(reduce)return;gsap.fromTo(stage,{x:-8},{x:0,duration:d,ease:"elastic.out(1.2,.2)"});}
-  function banner(text,glow,rainbow){const b=$("banner");b.textContent=text;b.style.setProperty("--bannerglow",glow);
+  var POPBAN=null,POPDECK=false;  // ouverture Pop-Culture : la bannière affiche la rareté de l'extension
+  function banner(text,glow,rainbow){if(POPBAN)text=POPBAN;const b=$("banner");b.textContent=text;b.style.setProperty("--bannerglow",glow);
     b.style.background=rainbow?"linear-gradient(90deg,#ff5f5f,#ffd75e,#5fe08a,#5fc8ff,#b98aff)":"";b.style.webkitBackgroundClip=rainbow?"text":"";b.style.backgroundClip=rainbow?"text":"";b.style.color=rainbow?"transparent":"#fff";
     gsap.killTweensOf(b);gsap.timeline().fromTo(b,{opacity:0,scale:.6},{opacity:1,scale:1,duration:.4,ease:"back.out(2)"}).to(b,{opacity:0,y:-20,duration:.6,delay:1.2}).set(b,{y:0});}
 
   function backToPack(){
     if(SFX.mute){SFX.mute=false;VOICE.stopMusic(1500);}
-    XP=null;VOICE.stop();cancelAnimationFrame(foilRaf);stage.classList.remove("lite");stack.innerHTML="";stack.style.clipPath="";shown=[];idx=0;parts=[];
+    XP=null;POPBAN=null;POPDECK=false;VOICE.stop();cancelAnimationFrame(foilRaf);stage.classList.remove("lite");stack.innerHTML="";stack.style.clipPath="";shown=[];idx=0;parts=[];
     gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";stage.querySelectorAll(".zoom").forEach(z=>z.remove());
     if(use3d){P3.show(true);mode="pack";packHint();setBtn("Ouvrir le booster");renderPacks();return;}
     gsap.set(pack,{display:"block",x:0,y:0,rotation:0});gsap.set(pack.querySelectorAll(".top,.body"),{x:0,y:0,rotation:0,opacity:1});
@@ -3056,10 +3070,30 @@ body.popsel{--psh:54px}
     const CAT_ORDER=["Lieux mémorables", "Heures perdues", "Répliques Cultes", "Running gags", "Objets Cultes", "Moments légendaires", "Personnages", EXCL_CAT];
     const bcat=c=>c.excl?EXCL_CAT:c.cat;
     const nat=s=>parseInt(String(s).replace(/\D/g,""),10)||0;
-    const cats=[...CAT_ORDER.filter(c=>c===EXCL_CAT||CARDS.some(x=>bcat(x)===c)),...[...new Set(CARDS.map(bcat))].filter(c=>!CAT_ORDER.includes(c))];
+    /* deux classeurs dans le même livre : le classique et celui de l'extension Pop-Culture (bascule dans l'en-tête) */
+    let SET="classic",BC=CARDS,POPB=[];
+    const cardAt=i=>{i=+i;return i>=10000?POPB[i-10000]:CARDS[i];};
+    const own=c=>c?(c.pop?(window.MF_POP?MF_POP.owned(c.key):0):(S.owned[c.id]||0)):0;
+    const isFresh=c=>c.pop?(S.popFresh||[]).includes(c.key):(S.fresh||[]).includes(c.id);
+    const RofC=c=>c.pop?{foil:c.foil,glow:c.prk==="secret",rainbow:c.rainbow,name:c.rarity}:RARITIES[c.r];
+    const colOf=c=>c.pop?(c.rainbow?"conic-gradient(#f55,#fd5,#5f8,#5cf,#a6f,#f55)":c.color):colorOf(c.rarity);
+    function popAdapt(){const l=window.MF_POP?MF_POP.cards():[];const order=["rare","super-rare","ultra-rare","epique","legendaire","secret"];
+      return l.map((p,i)=>({pop:true,id:10000+i,key:p.id,num:p.id,name:p.name,cat:p.cat,rarity:p.R.name,prk:p.rarity,color:p.R.b,rainbow:!!p.R.rainbow,
+        foil:order.indexOf(p.rarity)>=2,excl:false,r:0}));}
+    function chips(){if(SET!=="pop")return RARITIES.map((R,i)=>({name:R.excl?"Exclusives":R.name,rname:R.name,col:colorOf(R.name),all:byR[i],skip:R.excl&&!byR[i].length,rainbow:!!R.rainbow,a:R.a}));
+      return (window.MF_POP?MF_POP.rarities():[]).map(R=>({name:R.name,rname:R.name,col:R.key==="secret"?"conic-gradient(#f55,#fd5,#5f8,#5cf,#a6f,#f55)":R.color,all:POPB.filter(c=>c.prk===R.key),skip:false,rainbow:R.key==="secret",a:R.color}));}
+    const setName=()=>SET==="pop"?"Pop-Culture":"Monkey Family";
+    const POP_COVER="packs/pop-cover.webp";let POP_CI=null;
+    const bCoverSrc=()=>SET==="pop"?POP_COVER:coverSrc();
+    const bCoverImg=()=>{if(SET!=="pop")return coverImg();if(!POP_CI){POP_CI=new Image();POP_CI.decoding="async";POP_CI.onload=()=>{try{if(use3)G3.invalidate(true);}catch(e){}};POP_CI.src=POP_COVER;}return POP_CI;};
+    let cats=[];const PAGES=[];
+    function setupSet(set){SET=set==="pop"&&window.MF_POP&&MF_POP.enabled()?"pop":"classic";
+      if(SET==="pop"){POPB=popAdapt();BC=POPB;}else BC=CARDS;
+      const order=SET==="pop"?(window.MF_POP?MF_POP.cats():[]):CAT_ORDER;
+      cats=[...order.filter(c=>c===EXCL_CAT?SET!=="pop":BC.some(x=>bcat(x)===c)),...[...new Set(BC.map(bcat))].filter(c=>!order.includes(c))];
+      PAGES.length=0;
     // pages: each category starts on a fresh page, 9 sleeves per page
-    const PAGES=[];
-    cats.forEach(cat=>{const ci=c=>{const i=CAT_ORDER.indexOf(c.cat);return i<0?99:i;};let list=CARDS.filter(c=>bcat(c)===cat).sort((a,b)=>cat===EXCL_CAT?ci(a)-ci(b)||a.name.localeCompare(b.name,"fr"):a.num.localeCompare(b.num,"fr",{numeric:true})||nat(a.num)-nat(b.num));
+    cats.forEach(cat=>{const ci=c=>{const i=CAT_ORDER.indexOf(c.cat);return i<0?99:i;};let list=BC.filter(c=>bcat(c)===cat).sort((a,b)=>cat===EXCL_CAT?ci(a)-ci(b)||a.name.localeCompare(b.name,"fr"):a.num.localeCompare(b.num,"fr",{numeric:true})||nat(a.num)-nat(b.num));
       if(cat===EXCL_CAT){/* first page: the ultimate card ("La famille") in the middle, the category rewards around it; event cards on the next pages */
         // event cards grouped by frame (all the Gaming ones together, then all the candy-cane ones...), by name inside each group
         const FR_ORDER=["gaming","candy","frost","gold"],fi=c=>{const i=FR_ORDER.indexOf(c.frame||"gold");return i<0?99:i;};
@@ -3069,29 +3103,32 @@ body.popsel{--psh:54px}
         const SPOT={"Lieux mémorables":[0],"Heures perdues":[1],"Répliques Cultes":[2],"Running gags":[3],"Objets Cultes":[5],"Moments légendaires":[6],"Personnages":[7,8]};
         if(mid)first[4]=mid;rew.forEach(c=>{const k=(SPOT[c.cat]||[]).find(k=>!first[k]);if(k!==undefined)first[k]=c;else extra.push(c);});
         list=first.concat(extra,ult,evs);while(list.length>9&&list.length%9&&list[list.length-1]===null)list.pop();}
-      const n=cat===EXCL_CAT?Math.max(2,Math.ceil(list.length/9)):Math.ceil(list.length/9);  // 2 pages kept ready for the exclusive cards to come
+      const n=cat===EXCL_CAT&&SET!=="pop"?Math.max(2,Math.ceil(list.length/9)):Math.ceil(list.length/9);  // 2 pages kept ready for the exclusive cards to come
       for(let i=0;i<n;i++)PAGES.push({cat,part:i+1,parts:n,cards:list.slice(i*9,i*9+9)});});
+      const tt=root.querySelector(".btop > b");if(tt)tt.textContent=setName();root.setAttribute("aria-label","Classeur "+setName());
+      root.querySelectorAll("#bsw button").forEach(bt=>bt.setAttribute("aria-pressed",String(!!bt.dataset.pop===(SET==="pop"))));}
+    setupSet("classic");
     const B={leaves:[],cur:0,spread:true,anim:false,open:false,pw:0};
     const scratch=document.createElement("canvas");scratch.width=750;scratch.height=1050;const sx=scratch.getContext("2d");
-    const BASE_N=()=>CARDS.filter(c=>!c.excl).length,ownedN=()=>CARDS.filter(c=>!c.excl&&(S.owned[c.id]||0)>0).length;  // the binder counts only booster cards, not the exclusives
+    const BASE_N=()=>BC.filter(c=>!c.excl).length,ownedN=()=>BC.filter(c=>!c.excl&&own(c)>0).length;  // the binder counts only booster cards, not the exclusives
 
     function faceHTML(f){
-      if(f.type==="cover")return `<div class="cover cover-img" role="img" aria-label="Classeur Monkey Family, ${BASE_N()} cartes"><img class="cimg" src="${coverSrc()}" alt="" draggable="false"><div class="ccount">${BASE_N()} cartes</div><div class="copen">Touche pour ouvrir</div></div>`;
+      if(f.type==="cover")return `<div class="cover cover-img" role="img" aria-label="Classeur ${setName()}, ${BASE_N()} cartes"><img class="cimg" src="${bCoverSrc()}" alt="" draggable="false">${SET==="pop"?"":`<div class="ccount">${BASE_N()} cartes</div>`}<div class="copen">Touche pour ouvrir</div></div>`;
       if(f.type==="toc"){
         const firstPage={};PAGES.forEach((p,i)=>{if(firstPage[p.cat]===undefined)firstPage[p.cat]=i;});
-        const rows=cats.map(cat=>{const all=CARDS.filter(c=>bcat(c)===cat),got=all.filter(c=>S.owned[c.id]).length;
+        const rows=cats.map(cat=>{const all=BC.filter(c=>bcat(c)===cat),got=all.filter(c=>own(c)).length;
           return `<button type="button" class="tocrow" data-page="${firstPage[cat]}"><span>${cat}</span><i style="--p:${all.length?got/all.length*100:0}%"></i><em>${got}/${all.length}</em><small>p. ${firstPage[cat]+1}</small></button>`;}).join("");
-        const rar=RARITIES.map((R,i)=>{const all=byR[i],got=all.filter(c=>S.owned[c.id]).length;if(R.excl&&!all.length)return "";
-          return `<span class="rchip"><span class="dot" style="background:${colorOf(R.name)}"></span>${R.name} <b>${got}/${all.length}</b></span>`;}).join("");
+        const rar=chips().map(R=>{if(R.skip)return "";const got=R.all.filter(c=>own(c)).length;
+          return `<span class="rchip"><span class="dot" style="background:${R.col}"></span>${R.name} <b>${got}/${R.all.length}</b></span>`;}).join("");
         return `<div class="sheet toc"><div class="phead"><span>Sommaire</span><span>${ownedN()} / ${BASE_N()}</span></div>
           <div class="tocbody">${rows}<div class="rchips">${rar}</div><p class="tochint">Touche une catégorie pour y aller.</p></div></div>`;}
       if(f.type==="page"){const p=PAGES[f.i];
-        const slots=p.cards.map(c=>{if(!c)return `<div class="slot none"></div>`;const n=S.owned[c.id]||0,R=RARITIES[c.r];
-          if(!n)return `<div class="slot empty${c.excl?" excl":""}"><span class="snum">${c.num}</span><span class="sq">${c.excl?"🏆":"?"}</span><span class="sdot" style="background:${colorOf(c.rarity)}"></span>${WHO.html(c)}</div>`;
-          return `<button type="button" class="slot got${R.foil?" foil":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${(S.fresh||[]).includes(c.id)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
+        const slots=p.cards.map(c=>{if(!c)return `<div class="slot none"></div>`;const n=own(c),R=RofC(c);
+          if(!n)return `<div class="slot empty${c.excl?" excl":""}"><span class="snum">${c.num}</span><span class="sq">${c.excl?"🏆":"?"}</span><span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</div>`;
+          return `<button type="button" class="slot got${R.foil?" foil":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${isFresh(c)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
         const pad=Array.from({length:9-p.cards.length},()=>`<div class="slot none"></div>`).join("");
         return `<div class="sheet"><div class="phead"><span>${p.cat}${p.parts>1?` <small>${p.part}/${p.parts}</small>`:""}</span><span>p. ${f.i+1}</span></div><div class="pgrid">${slots}${pad}</div></div>`;}
-      if(f.type==="inside")return `<div class="lining"><canvas class="medal sm" width="200" height="200"></canvas><span>Monkey Family</span></div>`;
+      if(f.type==="inside")return `<div class="lining"><canvas class="medal sm" width="200" height="200"></canvas><span>${setName()}</span></div>`;
       return `<div class="sheet blank"></div>`;
     }
     function hydrate(el){
@@ -3104,7 +3141,8 @@ body.popsel{--psh:54px}
       el.querySelectorAll(".slot canvas:not([data-done])").forEach(paintSlot);
     }
     // a card is drawn straight at thumbnail size (about 10x fewer pixels than a full card)
-    function paintSlot(cv){if(cv.dataset.done)return;cv.dataset.done=1;const c=CARDS[+cv.dataset.id],x=cv.getContext("2d");
+    function paintSlot(cv){if(cv.dataset.done)return;cv.dataset.done=1;const c=cardAt(cv.dataset.id),x=cv.getContext("2d");
+      if(c&&c.pop){paint(cv,c,0);cv.classList.add("in");return;}
       if(hasForms(c)){paint(cv,c,0);cv.classList.add("in");let sig=null,last=0;const f=now=>{if(!cv.isConnected||!cv.dataset.done)return;requestAnimationFrame(f);
         if(now-last<45||root.hidden)return;last=now;const g=formSig(c);if(g!==sig){sig=g;paint(cv,c,0);}};requestAnimationFrame(f);return;}
       x.setTransform(cv.width/750,0,0,cv.height/1050,0,0);draw(x,cardOpts(c,0));x.setTransform(1,0,0,1,0,0);cv.classList.add("in");}
@@ -3129,7 +3167,7 @@ body.popsel{--psh:54px}
         lf.innerHTML=`<div class="lface f">${faceHTML(pair[0])}<div class="shade"></div></div><div class="lface b">${faceHTML(pair[1])}<div class="shade"></div></div>`;
         leavesEl.appendChild(lf);B.leaves.push(lf);
         lf.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();goToPage(+b.dataset.page);}));
-        lf.querySelectorAll(".slot.got").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();if(B.drag)return;bzoom(CARDS[+b.dataset.id]);}));});
+        lf.querySelectorAll(".slot.got").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();if(B.drag)return;bzoom(cardAt(b.dataset.id));}));});
       B.cur=Math.min(B.cur,B.leaves.length-(B.spread&&PAGES.length%2?1:0));
       B.leaves.forEach((lf,i)=>{const fl=i<B.cur;gsap.set(lf,{rotationY:fl?-180:0,zIndex:fl?i+1:B.leaves.length-i,autoAlpha:(!B.spread&&fl)?0:1});});
       place(0);refresh();
@@ -3283,6 +3321,7 @@ body.popsel{--psh:54px}
       const F_D='"Dela Gothic One","Arial Black",sans-serif',F_U='"Barlow","Segoe UI",system-ui,sans-serif',F_L='"Barlow Condensed","Arial Narrow",sans-serif';
       function rr(x,a,b,w,h,r){r=Math.min(r,w/2,h/2);x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();}
       function fnt(x,w,size,fam,txt,maxW){let s=size;x.font=`${w} ${s}px ${fam}`;if(txt&&maxW)while(s>6&&x.measureText(txt).width>maxW){s*=.93;x.font=`${w} ${s}px ${fam}`;}return s;}
+      function fillColorC(x,c,cx,cy){if(c.pop){if(c.rainbow&&x.createConicGradient){const g=x.createConicGradient(0,cx,cy);["#f55","#fd5","#5f8","#5cf","#a6f","#f55"].forEach((k,i)=>g.addColorStop(i/5,k));return g;}return c.color||"#999";}return fillColor(x,c.rarity,cx,cy);}
       function fillColor(x,name,cx,cy,r){const R0=RARITIES[RIDX[name]];if(R0&&R0.rainbow&&x.createConicGradient){const g=x.createConicGradient(0,cx,cy);["#f55","#fd5","#5f8","#5cf","#a6f","#f55"].forEach((c,i)=>g.addColorStop(i/5,c));return g;}return R0?R0.a:"#999";}
       function medal(x,cx,cy,w){const r=w/2;
         const g=x.createRadialGradient(cx,cy-r*.16,w*.05,cx,cy,r);g.addColorStop(0,"#ffe9a6");g.addColorStop(.7,"#d4a23a");g.addColorStop(1,"#8a5a12");
@@ -3291,6 +3330,7 @@ body.popsel{--psh:54px}
         x.save();x.lineWidth=3*w/360;if(!logo(x,cx,cy,w*.58,"#3a2206"))monkey(x,cx,cy+w*.03,w*.2,"#3a2206");x.restore();}
       const thumbs=new Map();
       function thumb(c,w){const k=c.id+"@"+w;let t=thumbs.get(k);if(t){thumbs.delete(k);thumbs.set(k,t);return t;}if(thumbs.size>=54)thumbs.delete(thumbs.keys().next().value);t=document.createElement("canvas");t.width=w;t.height=Math.round(w*1.4);
+        if(c.pop){paint(t,c,0);thumbs.set(k,t);return t;}
         const x=t.getContext("2d");x.setTransform(w/750,0,0,t.height/1050,0,0);draw(x,cardOpts(c,0));x.setTransform(1,0,0,1,0,0);thumbs.set(k,t);return t;}
       function paper(x,W,H,sp){const g=x.createLinearGradient(sp?W:0,0,sp?0:W,0);g.addColorStop(0,"#d3ccbc");g.addColorStop(.07,"#ebe5d9");g.addColorStop(1,"#f6f2e9");x.fillStyle=g;x.fillRect(0,0,W,H);
         x.globalAlpha=.05;for(let i=0;i<220;i++){const a=(i*97%W),b=(i*389%H);x.fillStyle=i%2?"#000":"#fff";x.fillRect(a,b,W*.004,W*.004);}x.globalAlpha=1;}
@@ -3311,12 +3351,12 @@ body.popsel{--psh:54px}
         const H=Math.round(W*PH),c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
         const sp=side==="b"?1:0,out={cv:c,regions:[],foil:[],anim:[]};
         const L=sp?W*.045:W*.075,Rr=sp?W-W*.075:W-W*.045,top=W*.045,cw=Rr-L;
-        const CI=f.type==="cover"?coverImg():null;
+        const CI=f.type==="cover"?bCoverImg():null;
         if(f.type==="cover"&&CI.complete&&CI.naturalWidth){
           x.drawImage(CI,0,0,W,H);
           const sg=x.createLinearGradient(0,0,W*.1,0);sg.addColorStop(0,"rgba(0,0,0,.35)");sg.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=sg;x.fillRect(0,0,W*.1,H);
           x.textAlign="center";x.font=`600 ${W*.046}px ${F_U}`;x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.35)";x.shadowBlur=W*.006;x.shadowOffsetY=W*.002;
-          x.fillText(`${BASE_N()} cartes`,W/2,H*.713);x.shadowOffsetY=0;x.globalAlpha=.85;x.font=`600 ${W*.032}px ${F_L}`;x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=W*.008;
+          if(SET!=="pop")x.fillText(`${BASE_N()} cartes`,W/2,H*.713);x.shadowOffsetY=0;x.globalAlpha=.85;x.font=`600 ${W*.032}px ${F_L}`;x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=W*.008;
           x.fillText("TOUCHE POUR OUVRIR",W/2,H*.93);x.globalAlpha=1;x.shadowColor="transparent";
           out.regions.push({x:0,y:0,w:1,h:1,act:"open"});return out;}
         if(f.type==="cover"){
@@ -3335,14 +3375,14 @@ body.popsel{--psh:54px}
           out.regions.push({x:0,y:0,w:1,h:1,act:"open"});return out;}
         if(f.type==="inside"||f.type==="lining"){
           const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"#3b1f5e");g.addColorStop(1,"#22123a");x.fillStyle=g;x.fillRect(0,0,W,H);
-          x.globalAlpha=.6;medal(x,W/2,H*.46,W*.25);x.globalAlpha=1;x.textAlign="center";x.font=`400 ${W*.04}px ${F_D}`;x.fillStyle="#ffd98a";x.fillText("Monkey Family",W/2,H*.46+W*.2);return out;}
+          x.globalAlpha=.6;medal(x,W/2,H*.46,W*.25);x.globalAlpha=1;x.textAlign="center";x.font=`400 ${W*.04}px ${F_D}`;x.fillStyle="#ffd98a";x.fillText(setName(),W/2,H*.46+W*.2);return out;}
         if(f.type==="blank"){x.fillStyle="#ebe5d8";x.fillRect(0,0,W,H);x.strokeStyle="rgba(0,0,0,.035)";x.lineWidth=W*.012;for(let i=-H;i<W;i+=W*.045){x.beginPath();x.moveTo(i,0);x.lineTo(i+H,H);x.stroke();}holes(x,W,H,sp);return out;}
         paper(x,W,H,sp);holes(x,W,H,sp);
         if(f.type==="toc"){
           let y=header(x,W,L,Rr,top,"Sommaire",`${ownedN()} / ${BASE_N()}`)+W*.03;
           const firstPage={};PAGES.forEach((p,i)=>{if(firstPage[p.cat]===undefined)firstPage[p.cat]=i;});
           const rh=W*.1;
-          cats.forEach(cat=>{const all=CARDS.filter(c=>bcat(c)===cat),got=all.filter(c=>S.owned[c.id]).length;
+          cats.forEach(cat=>{const all=BC.filter(c=>bcat(c)===cat),got=all.filter(c=>own(c)).length;
             rr(x,L,y,cw,rh,W*.018);x.fillStyle="rgba(43,36,51,.06)";x.fill();
             x.textAlign="right";x.font=`600 ${W*.03}px ${F_L}`;x.fillStyle="#6a6274";const pl=`p. ${firstPage[cat]+1}`;x.fillText(pl,Rr-W*.03,y+rh*.48);const plw=x.measureText(pl).width;
             x.font=`600 ${W*.036}px ${F_U}`;x.fillStyle="#4a4255";const gt=`${got}/${all.length}`;x.fillText(gt,Rr-W*.05-plw,y+rh*.48);const gw=x.measureText(gt).width;
@@ -3351,10 +3391,10 @@ body.popsel{--psh:54px}
             if(got){rr(x,bx,by,Math.max(bh,bw*got/all.length),bh,bh/2);x.fillStyle="#6b3aa6";x.fill();}
             out.regions.push({x:L/W,y:y/H,w:cw/W,h:rh/H,act:"page",page:firstPage[cat]});y+=rh+W*.02;});
           y+=W*.02;let cx0=L;const fs=W*.03,lh=fs*1.7;x.font=`500 ${fs}px ${F_U}`;
-          RARITIES.forEach((R0,i)=>{const all=byR[i],got=all.filter(c=>S.owned[c.id]).length;if(R0.excl&&!all.length)return;const t1=(R0.excl?"Exclusives":R0.name)+" ",t2=`${got}/${all.length}`;
+          chips().forEach(R0=>{const all=R0.all,got=all.filter(c=>own(c)).length;if(R0.skip)return;const t1=R0.name+" ",t2=`${got}/${all.length}`;
             x.font=`500 ${fs}px ${F_U}`;const w1=x.measureText(t1).width;x.font=`700 ${fs}px ${F_U}`;const w2=x.measureText(t2).width;const tw=fs*1.2+w1+w2;
             if(cx0+tw>Rr){cx0=L;y+=lh;}
-            x.beginPath();x.arc(cx0+fs*.38,y+fs*.62,fs*.33,0,PI*2);x.fillStyle=fillColor(x,R0.name,cx0+fs*.38,y+fs*.62);x.fill();
+            x.beginPath();x.arc(cx0+fs*.38,y+fs*.62,fs*.33,0,PI*2);x.fillStyle=SET==="pop"?(R0.rainbow&&x.createConicGradient?(()=>{const g=x.createConicGradient(0,cx0+fs*.38,y+fs*.62);["#f55","#fd5","#5f8","#5cf","#a6f","#f55"].forEach((k,i)=>g.addColorStop(i/5,k));return g;})():R0.a):fillColor(x,R0.name,cx0+fs*.38,y+fs*.62);x.fill();
             x.textAlign="left";x.fillStyle="#2b2433";x.font=`500 ${fs}px ${F_U}`;x.fillText(t1,cx0+fs*1.05,y+fs*.95);x.font=`700 ${fs}px ${F_U}`;x.fillText(t2,cx0+fs*1.05+w1,y+fs*.95);cx0+=tw+fs*.8;});
           y+=lh*1.6;x.font=`400 ${fs}px ${F_U}`;x.fillStyle="#6a6274";x.textAlign="left";x.fillText("Touche une catégorie pour y aller.",L,y);
           return out;}
@@ -3366,18 +3406,18 @@ body.popsel{--psh:54px}
             // plastic sleeve pocket
             rr(x,sx-W*.008,sy-W*.008,sw+W*.016,sh+W*.016,rad*1.2);x.fillStyle="rgba(255,255,255,.32)";x.fill();x.strokeStyle="rgba(43,36,51,.09)";x.lineWidth=Math.max(1,W*.0018);x.stroke();
             if(!c){rr(x,sx,sy,sw,sh,rad);x.fillStyle="rgba(43,36,51,.03)";x.fill();continue;}
-            const nOwn=S.owned[c.id]||0,R0=RARITIES[c.r];
+            const nOwn=own(c),R0=RofC(c);
             if(!nOwn){rr(x,sx,sy,sw,sh,rad);x.fillStyle="rgba(43,36,51,.05)";x.fill();x.setLineDash([W*.012,W*.008]);x.lineWidth=W*.0035;x.strokeStyle="rgba(43,36,51,.28)";x.stroke();x.setLineDash([]);
               x.textAlign="center";x.font=`700 ${W*.034}px ${F_L}`;x.fillStyle="#6a6274";x.fillText(c.num,sx+sw/2,sy+sh*.06+W*.03);
               if(c.excl){x.font=`400 ${W*.07}px ${F_U}`;x.globalAlpha=.75;x.fillText("🏆",sx+sw/2,sy+sh*.56);x.globalAlpha=1;x.font=`700 ${W*.022}px ${F_L}`;x.fillStyle="#8a6a12";x.fillText("RÉCOMPENSE",sx+sw/2,sy+sh*.72);}
               else{x.font=`400 ${W*.08}px ${F_D}`;x.fillStyle="rgba(43,36,51,.22)";x.fillText("?",sx+sw/2,sy+sh*.58);}
-              x.beginPath();x.arc(sx+sw/2,sy+sh*.9,W*.011,0,PI*2);x.globalAlpha=.85;x.fillStyle=fillColor(x,c.rarity,sx+sw/2,sy+sh*.9);x.fill();x.globalAlpha=1;WHO.draw(x,c,sx+sw/2,sy+sh*.78,W);continue;}
+              x.beginPath();x.arc(sx+sw/2,sy+sh*.9,W*.011,0,PI*2);x.globalAlpha=.85;x.fillStyle=fillColorC(x,c,sx+sw/2,sy+sh*.9);x.fill();x.globalAlpha=1;WHO.draw(x,c,sx+sw/2,sy+sh*.78,W);continue;}
             x.save();x.shadowColor="rgba(0,0,0,.35)";x.shadowBlur=W*.012;x.shadowOffsetY=W*.004;rr(x,sx,sy,sw,sh,rad);x.fillStyle="#222";x.fill();x.restore();
             x.save();rr(x,sx,sy,sw,sh,rad);x.clip();x.drawImage(thumb(c,tw),sx,sy,sw,sh);
             const gl=x.createLinearGradient(sx,sy,sx+sw,sy+sh);gl.addColorStop(0,"rgba(255,255,255,.3)");gl.addColorStop(.3,"rgba(255,255,255,0)");gl.addColorStop(.7,"rgba(255,255,255,0)");gl.addColorStop(1,"rgba(255,255,255,.15)");x.fillStyle=gl;x.fillRect(sx,sy,sw,sh);x.restore();
-            if(hasForms(c))out.anim.push({c,sx,sy,sw,sh,rad,tw,W,nOwn,fresh:(S.fresh||[]).includes(c.id),sig:null});
+            if(hasForms(c))out.anim.push({c,sx,sy,sw,sh,rad,tw,W,nOwn,fresh:isFresh(c),sig:null});
             if(nOwn>1)pill(x,sx+sw+W*.008,sy+W*.004,"×"+nOwn,"#2b2433",W*.026,"right");
-            if((S.fresh||[]).includes(c.id))pill(x,sx+sw/2,sy+sh+W*.004,"NOUVEAU","#ff4f7a",W*.024);
+            if(isFresh(c))pill(x,sx+sw/2,sy+sh+W*.004,"NOUVEAU","#ff4f7a",W*.024);
             WHO.draw(x,c,sx+sw/2,sy+sh-W*.024,W);
             if(R0.foil)out.foil.push(new T.Vector4(sx/W,1-(sy+sh)/H,sw/W,sh/H));
             out.regions.push({x:sx/W,y:sy/H,w:sw/W,h:sh/H,act:"card",id:c.id});}
@@ -3529,15 +3569,15 @@ body.popsel{--psh:54px}
       G3.busy=()=>B.anim;
       G3.onDragStart=()=>{B.anim=true;};
       G3.onDragEnd=()=>{B.anim=false;B.cur=G3.cur();refresh();};
-      G3.onTap=r=>{if(r.act==="open")go(1);else if(r.act==="page")goToPage(r.page);else if(r.act==="card")bzoom(CARDS[r.id]);};}
+      G3.onTap=r=>{if(r.act==="open")go(1);else if(r.act==="page")goToPage(r.page);else if(r.act==="card")bzoom(cardAt(r.id));};}
 
     /* zoom on a card: drawn once (no per-frame redraw), the shine is a GPU-moved layer, the binder behind is frozen */
     /* the unlocked cards, in binder order: the zoomed card can step to the previous / next one */
-    const ownedSeq=()=>PAGES.flatMap(p=>p.cards).filter(c=>c&&(S.owned[c.id]||0)>0);
+    const ownedSeq=()=>PAGES.flatMap(p=>p.cards).filter(c=>c&&own(c)>0);
     function bzStep(z,c,d){const l=ownedSeq();if(l.length<2)return;const i=l.indexOf(c);const nc=l[((i<0?0:i)+d+l.length)%l.length];
       z.__close(true);bzoom(nc,d);}
     function bzoom(c,dir){
-      const R=RARITIES[c.r],n=S.owned[c.id]||0;
+      const R=RofC(c),n=own(c);
       const z=document.createElement("div");z.className="bzoom";
       z.innerHTML=`<div class="bzcard${R.foil?" foil":" plain"}"><canvas width="${750*ZOOM_K}" height="${1050*ZOOM_K}"></canvas><div class="bzshine"><i></i></div><div class="bzglare"></div></div><p>${c.name.trim()} · ${c.rarity}${n>1?` · ×${n}`:""}</p>${WHO.live()?`<p class="bzwho">${WHO.text(c)}</p>`:""}`;
       const seq=ownedSeq();
@@ -3546,7 +3586,11 @@ body.popsel{--psh:54px}
         z.querySelector(".bznav.next").addEventListener("click",e=>{e.stopPropagation();bzStep(z,c,1);});}
       const cv=z.querySelector("canvas"),card=z.querySelector(".bzcard"),shine=z.querySelector(".bzshine i"),glare=z.querySelector(".bzglare");
       paint(cv,c,0);formTicker(cv,c,()=>z.isConnected);
-      if(n>1){const b=document.createElement("button");b.type="button";b.className="bzrec";const lbl=()=>`Recycler 1 double · +${RECYCLE[c.rarity]} 🍌`;b.textContent=lbl();z.appendChild(b);
+      if(n>1&&c.pop){const b=document.createElement("button");b.type="button";b.className="bzrec";const v=MF_POP.value(c.key);b.textContent=`Recycler 1 double · +${v} 🍌`;z.appendChild(b);
+        b.addEventListener("click",e=>{e.stopPropagation();if(own(c)<2||b.disabled)return;b.disabled=true;
+          serverDo("mf_pop_recycle",{p_key:c.key,p_count:1}).then(()=>{const m=own(c);z.querySelector("p").textContent=`${c.name.trim()} · ${c.rarity}${m>1?` · ×${m}`:""}`;z.dataset.changed=1;
+            const slot=book.querySelector(`.slot[data-id="${c.id}"] .cnt`);if(slot){if(m>1)slot.textContent="×"+m;else slot.remove();}b.disabled=false;if(m<=1)b.remove();try{renderStats();}catch(_){}},()=>{b.disabled=false;});});}
+      else if(n>1){const b=document.createElement("button");b.type="button";b.className="bzrec";const lbl=()=>`Recycler 1 double · +${RECYCLE[c.rarity]} 🍌`;b.textContent=lbl();z.appendChild(b);
         b.addEventListener("click",e=>{e.stopPropagation();if(dupes(c)<1)return;const v=recycleCard(c,1);addBananas(v);z.dataset.changed=1;serverDo("mf_recycle",{p_key:c.key,p_count:1}).catch(()=>{});
           const m=S.owned[c.id];z.querySelector("p").textContent=`${c.name.trim()} · ${c.rarity}${m>1?` · ×${m}`:""}`;const bw=z.querySelector(".bzwho");if(bw)bw.innerHTML=WHO.text(c);
           const slot=book.querySelector(`.slot[data-id="${c.id}"] .cnt`);if(slot){if(m>1)slot.textContent="×"+m;else slot.remove();}
@@ -3599,7 +3643,9 @@ body.popsel{--psh:54px}
         z.__close(false);});}
 
     try{if(sessionStorage.getItem("mf-ob")){sessionStorage.removeItem("mf-ob");setTimeout(()=>openBinder(),1200);}}catch(e){}
-    function openBinder(){
+    function switchSet(set){if(set===SET)return;setupSet(set);B.cur=0;if(B.open){if(use3)G3.invalidate(true);build();}}
+    function openBinder(set){
+      if(typeof set==="string"&&set!==SET){setupSet(set);B.cur=0;try{if(use3)G3.invalidate(true);}catch(e){}if(B.open){build();return;}}
       if(G3.lost){try{sessionStorage.setItem("mf-ob","1");}catch(e){}location.reload();return;}
       if(B.open)return;B.open=true;B.scrollY=window.scrollY;
       document.querySelector(".wrap").style.display="none";cancelAnimationFrame(foilRaf);
@@ -3632,7 +3678,7 @@ body.popsel{--psh:54px}
       if(e.key==="Escape"){if(zz)zz.__close(false);else closeBinder();}
       else if(e.key==="ArrowRight"){e.preventDefault();go(1);}else if(e.key==="ArrowLeft"){e.preventDefault();go(-1);}});
     let rT=0;window.addEventListener("resize",()=>{if(!B.open)return;clearTimeout(rT);rT=setTimeout(()=>{const was=B.spread;layout();if(was!==B.spread){B.cur=0;}build();},150);});
-    return {open:openBinder,close:closeBinder,pages:PAGES,rebuild(){if(!B.open)return;if(use3)G3.invalidate(true);else build();},repaint(){if(!B.open)return;if(use3){G3.invalidate(true);return;}[B.cur-1,B.cur,B.cur+1].forEach(i=>{if(B.leaves[i])hydrate(B.leaves[i]);});}};
+    return {open:openBinder,close:closeBinder,switchSet,set:()=>SET,pages:PAGES,rebuild(){if(!B.open)return;if(use3)G3.invalidate(true);else build();},repaint(){if(!B.open)return;if(use3){G3.invalidate(true);return;}[B.cur-1,B.cur,B.cur+1].forEach(i=>{if(B.leaves[i])hydrate(B.leaves[i]);});}};
   })();
   /* admin: the 👥 button of the binder shows who owns each card */
   (function(){const btn=$("bwho"),leg=$("blegend");if(!btn||!leg)return;
@@ -3658,11 +3704,11 @@ body.popsel{--psh:54px}
   })();
 
   $("binderBtn").addEventListener("click",()=>BIND.open());
-  window.MF_OPEN_BINDER=()=>BIND.open();
-  {const bs=$("bsw");if(bs){const toPop=()=>{if(!popOn())return;BIND.close();setTimeout(()=>MF_POP.open("binder"),280);};
-    bs.addEventListener("click",e=>{e.stopPropagation();if(e.target.closest("[data-pop]"))toPop();});
+  window.MF_OPEN_BINDER=set=>BIND.open(set||"classic");
+  {const bs=$("bsw");if(bs){const sw=set=>{if(set==="pop"&&!popOn())return;BIND.switchSet(set);};
+    bs.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest("button");if(b)sw(b.dataset.pop?"pop":"classic");});
     const top=bs.closest(".btop");let sx=null,sy=0;top.addEventListener("pointerdown",e=>{sx=e.clientX;sy=e.clientY;});
-    top.addEventListener("pointerup",e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy))toPop();});}}
+    top.addEventListener("pointerup",e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)&&popOn())sw(BIND.set()==="pop"?"classic":"pop");});}}
   /* ---------- Studio des artworks: images stored with the artifact (assets), calibration per card (db) ---------- */
   const ART=new Map(); // card key -> {asset, zoom, fx, fy, fill, validated, img}
   let artRepaintT=0;
@@ -3964,6 +4010,17 @@ body.popsel{--psh:54px}
       body.querySelectorAll("[data-rec]").forEach(b=>b.addEventListener("click",()=>{let v=0;byR[+b.dataset.rec].forEach(c=>v+=recycleCard(c));finishRecycle(v);
         if(v)serverDo("mf_recycle",{p_rarity:RARITIES[+b.dataset.rec].name}).then(()=>render(),()=>render());}));
       const all=$("recAll");all&&all.addEventListener("click",()=>{let v=0;CARDS.forEach(c=>v+=recycleCard(c));finishRecycle(v);if(v)serverDo("mf_recycle",{}).then(()=>render(),()=>render());});
+      /* doubles de l'extension Pop-Culture (recyclés par le serveur) */
+      if(popOn()){const P=MF_POP.cards(),pr=MF_POP.rarities().map(R=>{let n=0;P.forEach(c=>{if(c.rarity===R.key){const k=MF_POP.owned(c.id);if(k>1)n+=k-1;}});const per=P.find(c=>c.rarity===R.key);return {R,n,per:per?MF_POP.value(per.id):0};});
+        const pt=pr.reduce((s,r)=>s+r.n*r.per,0),pc=pr.reduce((s,r)=>s+r.n,0);
+        body.insertAdjacentHTML("beforeend",`<p class="mkh" style="margin-top:18px">Extension Pop-Culture</p>
+          <table class="stable"><tr><th>Rareté</th><th class="n">Doubles</th><th class="n">🍌 / carte</th><th class="n">Total</th><th></th></tr>
+          ${pr.map(r=>`<tr><td><span style="white-space:nowrap"><span class="dot" style="background:${r.R.key==="secret"?"conic-gradient(#f55,#fd5,#5f8,#5cf,#a6f,#f55)":r.R.color}"></span>${esc(r.R.name)}</span></td><td class="n">${r.n}</td><td class="n">${r.per}</td><td class="n">${fmt(r.n*r.per)}</td>
+            <td class="n"><button class="sbtn" data-prec="${r.R.key}" aria-label="Recycler les doubles ${esc(r.R.name)} Pop-Culture" ${r.n?"":"disabled"}><span class="rlong">Recycler</span><span class="rshort" aria-hidden="true">♻️</span></button></td></tr>`).join("")}</table>
+          <button class="sbtn big" id="precAll" ${pc?"":"disabled"}>Tout recycler (Pop-Culture) · ${pc} carte${pc>1?"s":""} · +${fmt(pt)} 🍌</button>`);
+        const go=rk=>serverDo("mf_pop_recycle",{p_rarity:rk||null}).then(r=>{const g=+(r&&r.gain)||0;if(g)say(`Doubles Pop-Culture recyclés : +${fmt(g)} bananes.`);renderStats();render();},()=>render());
+        body.querySelectorAll("[data-prec]").forEach(b=>b.addEventListener("click",()=>{b.disabled=true;go(b.dataset.prec);}));
+        const pa=$("precAll");pa&&pa.addEventListener("click",()=>{pa.disabled=true;go("");});}
     }
     function finishRecycle(v){if(!v)return;addBananas(v);say(`Doubles recyclés : +${fmt(v)} bananes.`);renderStats();render();toast(`+${fmt(v)} 🍌`);}
     function renderStyles(){

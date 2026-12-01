@@ -437,6 +437,10 @@ const LS_COL="mf-pop-col-v1",LS_RATES="mf-pop-rates-v2";
 /* collection Pop-Culture : tenue par le serveur (table inv, clés PC-xxx), reçue avec l'état du joueur */
 let COL={owned:{},opened:0};
 let ADMIN=false,ENABLED=false;const LISTEN=[];
+/* animation d'ouverture de chaque rareté (choisie dans l'onglet Animations) : "Rareté classique:id" ou "Commune" = simple retournement */
+const DEF_ANIM={"rare":"Commune","super-rare":"Rare","ultra-rare":"Épique","epique":"Légendaire","legendaire":"Mythique","secret":"Originel"};
+let ANIMCFG=Object.assign({},DEF_ANIM,lsGet("mf-pop-anim-v1",{})||{});
+function saveAnim(){lsSet("mf-pop-anim-v1",ANIMCFG);if(DB&&ADMIN)DB.doc("popconfig/anim").set({...ANIMCFG,t:Date.now()}).catch(()=>{});}
 const POPVAL={"rare":2,"super-rare":4,"ultra-rare":8,"epique":20,"legendaire":50,"secret":100};  // bananes au recyclage (= mise de départ aux enchères)
 function applyState(st){if(!st||typeof st!=="object")return;if(st.state)st=st.state;if(!st.owned)return;
   const o={};Object.entries(st.owned||{}).forEach(([k,n])=>{if(/^PC-/.test(k)&&+n>0)o[k]=+n;});
@@ -601,7 +605,7 @@ function build(){
   const st=document.createElement("style");st.textContent=CSS;document.head.appendChild(st);
   hub=document.createElement("div");hub.id="popHub";hub.hidden=true;hub.setAttribute("role","dialog");hub.setAttribute("aria-modal","true");hub.setAttribute("aria-label",EXT_NAME);
   hub.innerHTML=`<div class="ph-top"><h2>${EXT_NAME}</h2>${ADMIN?`<span class="tag">Admin</span>`:""}
-    <div class="ph-tabs" role="tablist">${ADMIN?[["booster","Booster test"],["binder","Classeur"],["studio","Studio"],["rates","Taux"]].map(([k,l])=>`<button type="button" role="tab" data-tab="${k}">${l}</button>`).join(""):""}</div>
+    <div class="ph-tabs" role="tablist">${ADMIN?[["binder","Classeur"],["studio","Studio"],["rates","Taux"],["anims","Animations"]].map(([k,l])=>`<button type="button" role="tab" data-tab="${k}">${l}</button>`).join(""):""}</div>
     <div class="ph-sw" id="phSw" role="group" aria-label="Choisir le classeur"><button type="button" data-sw="classic" aria-pressed="false">Classique</button><button type="button" data-sw="pop" aria-pressed="true">Pop-Culture</button></div>
     <button class="ph-x" type="button" id="phClose" aria-label="Fermer">×</button></div>
   <div class="ph-body">
@@ -620,6 +624,7 @@ function build(){
     <section class="ph-pane" data-pane="binder" hidden></section>
     <section class="ph-pane" data-pane="studio" hidden></section>
     <section class="ph-pane" data-pane="rates" hidden></section>
+    <section class="ph-pane" data-pane="anims" hidden></section>
   </div>`;
   document.body.appendChild(hub);
   const z=document.createElement("div");z.id="popZoom";z.hidden=true;z.innerHTML=`<canvas width="1060" height="1484"></canvas><button class="zb l" type="button" aria-label="Carte précédente">‹</button><button class="zb r" type="button" aria-label="Carte suivante">›</button><button class="zx" type="button" aria-label="Fermer">×</button><div class="zc"></div>`;
@@ -638,13 +643,14 @@ function build(){
   boosterInit();
 }
 let revealCb=null;
-function open(t){if(!hub)build();if(t)tab=t;if(!ADMIN&&tab!=="binder"&&!revealCb)tab="binder";hub.hidden=false;document.documentElement.style.overflow="hidden";show(tab);}
+function open(t){if(typeof t!=="string")t="";if(t==="binder"||(!t&&tab==="binder")||(!ADMIN&&!revealCb)){if(window.MF_OPEN_BINDER){if(hub)close();window.MF_OPEN_BINDER("pop");return;}}
+  if(!hub)build();if(t)tab=t;if(tab==="booster"&&!revealCb)tab="studio";hub.hidden=false;document.documentElement.style.overflow="hidden";show(tab);}
 function close(){hub.hidden=true;document.documentElement.style.overflow="";zoomClose();cancelAnimationFrame(pbRaf);
   if(revealCb){const f=revealCb;revealCb=null;pb={phase:"done",cards:[],i:0};try{f();}catch(e){}}}
 function toClassic(){close();if(window.MF_OPEN_BINDER)window.MF_OPEN_BINDER();}
 function show(t){tab=t;{const sw=$("#phSw",hub);if(sw)sw.hidden=t!=="binder";const nt=$("#pbNote",hub);if(nt)nt.hidden=!!revealCb;}$$(".ph-tabs button",hub).forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
   $$(".ph-pane",hub).forEach(p=>p.hidden=p.dataset.pane!==t);
-  if(t==="binder")renderBinder();else if(t==="studio")renderStudio();else if(t==="rates")renderRates();else boosterIdle();}
+  if(t==="binder"){if(window.MF_OPEN_BINDER){close();window.MF_OPEN_BINDER("pop");return;}renderBinder();}else if(t==="studio")renderStudio();else if(t==="rates")renderRates();else if(t==="anims")renderAnims();else boosterIdle();}
 let artT=0;
 function onArt(){clearTimeout(artT);artT=setTimeout(()=>{if(!hub||hub.hidden)return;if(tab==="binder")renderBinder(true);else if(tab==="studio"){renderList();edPaint();}},150);}
 
@@ -1009,6 +1015,25 @@ async function importSheet(){
   say(`${done} carte${done>1?"s":""} ajoutée${done>1?"s":""} ou mise${done>1?"s":""} à jour, ${same} déjà à jour${skip?`, ${skip} ligne${skip>1?"s":""} sans nom ignorée${skip>1?"s":""}`:""}${fail?`, ${fail} échec${fail>1?"s":""}`:""}.`+(noNum.length?` Lignes sans N° : pense à écrire ces numéros dans le Google Sheet → ${noNum.join(" ; ")}`:""),fail?"err":"ok");
 }
 
+/* ----- animations d'ouverture par rareté ----- */
+function renderAnims(){
+  const pane=$('[data-pane="anims"]',hub);
+  const list=window.MF_ANIM_LIST?window.MF_ANIM_LIST():[{v:"Commune",name:"Aucune animation (simple retournement)"}];
+  const cnt=k=>CARDS.filter(c=>c.rarity===k).length;
+  const curA=k=>{const v=String(ANIMCFG[k]||"Commune");if(list.some(o=>o.v===v))return v;const f=list.find(o=>o.v.split(":")[0]===v.split(":")[0]);return f?f.v:"Commune";};
+  pane.innerHTML=`<p class="ph-note">Pour chaque rareté de l'extension, choisis l'animation jouée à l'ouverture d'un booster. Ce sont les animations des boosters classiques ; la bannière affiche le nom de la rareté Pop-Culture. Les cartes 4 et 5 restent face cachée et brillent avant d'être révélées (si l'animation choisie n'est pas « Aucune »).</p>
+  <div style="overflow-x:auto"><table class="pt-tab"><thead><tr><th>Rareté</th><th>Cartes</th><th>Animation</th><th></th></tr></thead><tbody>
+  ${RAR.map(R=>`<tr><td><span class="pt-dot" style="background:${R.rainbow?"conic-gradient(red,orange,yellow,lime,cyan,blue,violet,red)":R.a}"></span>${R.name}</td><td>${cnt(R.key)}</td>
+    <td><select data-an="${R.key}" style="font:500 15px var(--ui);padding:6px 8px;border-radius:6px;background:var(--field);color:var(--fg);border:1px solid var(--line);max-width:260px">${list.map(o=>`<option value="${esc(o.v)}" ${curA(R.key)===o.v?"selected":""}>${esc(o.name)}</option>`).join("")}</select></td>
+    <td><button class="ph-btn" type="button" data-test="${R.key}">Tester</button></td></tr>`).join("")}
+  </tbody></table></div>
+  <div class="ph-row"><button class="ph-btn" type="button" id="paReset">Revenir aux animations de départ</button></div>
+  <p class="ph-note" id="paMsg" role="status"></p>`;
+  $$("[data-an]",pane).forEach(sel=>sel.addEventListener("change",()=>{ANIMCFG[sel.dataset.an]=sel.value;saveAnim();$("#paMsg",pane).textContent="Enregistré.";}));
+  $$("[data-test]",pane).forEach(b=>b.addEventListener("click",()=>{close();setTimeout(()=>{const ok=window.MF_TEST_POP_ANIM&&window.MF_TEST_POP_ANIM(b.dataset.test);if(!ok)open("anims");},300);}));
+  $("#paReset",pane).addEventListener("click",()=>{ANIMCFG={...DEF_ANIM};saveAnim();renderAnims();});
+}
+
 /* ----- taux ----- */
 function renderRates(){
   const pane=$('[data-pane="rates"]',hub);
@@ -1050,12 +1075,14 @@ async function boot(){
   if(!DB)return;
   DB.collection("popcards").onSnapshot(snap=>{const e={};snap.docs.forEach(d=>{const v=d.data();if(v&&typeof v==="object")e[d.id]=v;});EDITS=e;rebuild();THUMBS.clear();
     if(hub&&!hub.hidden){if(tab==="studio")renderList();else if(tab==="binder")renderBinder();}LISTEN.forEach(f=>{try{f();}catch(e){}});},()=>{});
+  try{const s=await DB.doc("popconfig/anim").get();const v=s.exists&&s.data();if(v&&typeof v==="object"){Object.keys(DEF_ANIM).forEach(k=>{if(typeof v[k]==="string")ANIMCFG[k]=v[k];});lsSet("mf-pop-anim-v1",ANIMCFG);}}catch(e){}
   try{const s=await DB.doc("popconfig/rates").get();const v=s.exists&&s.data();if(v&&v.s12&&v.s3&&v.s45&&!lsGet(LS_RATES,null)){RATES={s12:v.s12,s3:v.s3,s45:v.s45};lsSet(LS_RATES,RATES);}}catch(e){}
 }
 /* ce que le reste du jeu utilise (écran principal, classeur, enchères, fil d'actu) */
 const rpillOf=c=>`<span class="rpill" style="background:${c.R.rainbow?"linear-gradient(90deg,#f55,#fd5,#5f8,#5cf,#a6f)":c.R.b}">${esc(c.R.name)}</span><span class="popbadge">Pop-Culture</span>`;
 window.MF_POP={open,reveal,applyState,
   enabled:()=>ENABLED&&CARDS.length>0,admin:()=>ADMIN,
+  anim:r=>ANIMCFG[r]||DEF_ANIM[r]||"Commune",cats:()=>CATS.slice(),
   onChange:f=>{LISTEN.push(f);},
   isKey:k=>/^PC-\d+$/.test(String(k||"")),
   card:k=>cardById(k)||null,
