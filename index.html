@@ -508,6 +508,8 @@ body.popsel{--psh:54px}
 .mktag{display:inline-block;font:700 11px var(--ui);padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.12);color:#e9e4f2;margin-left:6px;vertical-align:1px}
 .mktag.mknew{background:#ffd98a;color:#241a05}
 .mktag.mkout{background:#ff6b6b;color:#fff}
+.mktag.mkwant{background:#7ee2a8;color:#0f2a1a}
+.mktag.mkall{background:rgba(255,255,255,.07);color:#a89fbd}
 .afilt{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-bottom:10px}.afilt::-webkit-scrollbar{display:none}
 .afilt button{flex:none;appearance:none;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#e9e4f2;border-radius:999px;padding:7px 12px;font:700 13px var(--ui);cursor:pointer;border-left:4px solid var(--rc,rgba(255,255,255,.22))}
 .afilt button[aria-pressed="true"]{background:#ffd98a;color:#241a05;border-color:#ffd98a;border-left-color:var(--rc,#ffd98a)}
@@ -518,7 +520,8 @@ body.popsel{--psh:54px}
 .buyrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:12px;border-radius:12px;background:rgba(255,255,255,.05)}
 .buyrow img{width:84px;height:auto;display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
 .buyrow p{margin:0 0 8px}
-.mkform{display:grid;gap:12px}
+.mkform{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#mkPost{white-space:normal}
 .mkform select{width:100%;background:#1b1826;color:#f3eee4;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px 10px;font:15px var(--ui)}
 .mkpick{display:grid;gap:6px;max-height:46vh;overflow:auto;padding-right:4px}
 .mkpick label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);cursor:pointer}
@@ -4715,7 +4718,13 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
 
   /* ---------- Enchères : un double mis en vente 24 h, mise de départ = prix de recyclage, +1 banane minimum ---------- */
   const MARKET=(function(){let mkT=0;const mkSay=t=>{const e=$("mkMsg");if(!e)return;e.textContent=t||"";e.hidden=!t;clearTimeout(mkT);if(t)mkT=setTimeout(()=>{e.hidden=true;},6000);};
-    const root=$("market"),body=$("mkBody");let open=false,tab="all",data={open:[],done:[],mybids:[]},loaded=false,err="",busyMk=false,offerKey="",hours=24,rarF="",off=0,tickI=0,reloadT=0;
+    const root=$("market"),body=$("mkBody");let open=false,tab="all",data={open:[],done:[],mybids:[]},loaded=false,err="",busyMk=false,offerKey="",hours=24,rarF="",off=0,tickI=0,reloadT=0,OWN=null,warnKey="";
+    /* combien de potes n'ont pas la carte (nombre seulement, jamais de noms) ; null = inconnu, -1 = extension Pop-Culture pas encore ouverte aux potes */
+    const miss=c=>{if(!OWN||!c||!(OWN.n>0))return null;if(c.pop&&!OWN.pop)return -1;return Math.max(0,OWN.n-((OWN.have||{})[c.key]||0));};
+    const missTag=c=>{const m=miss(c);if(m===null)return"";if(m<0)return`<span class="mktag">Extension pas encore ouverte aux potes</span>`;
+      if(!m)return`<span class="mktag mkall">Tout le monde l'a</span>`;if(m===OWN.n&&m>1)return`<span class="mktag mkwant">Aucun pote ne l'a</span>`;
+      return`<span class="mktag mkwant">${m} pote${m>1?"s":""} ne l'${m>1?"ont":"a"} pas</span>`;};
+    const missTxt=c=>{const m=miss(c);return m===null||m<0?"":!m?" · tout le monde l'a":m===OWN.n&&m>1?" · personne ne l'a":` · ${m} ne l'${m>1?"ont":"a"} pas`;};
     const mine=x=>x.uid===UID;
     /* cartes classiques et cartes de l'extension Pop-Culture (clés PC-xxx) */
     const PK=k=>!!(window.MF_POP&&MF_POP.isKey(k));
@@ -4738,7 +4747,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       const n=others.filter(outbid).length+others.filter(x=>x.t>seenT&&!outbid(x)&&!lead(x)).length,b=$("mkBadge");b.hidden=!n;b.textContent=n;}
     let lastLoad=0;
     async function load(){lastLoad=Date.now();if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
-      try{const d=await window.MF_RPC("mf_auctions");off=(+d.now||Date.now())-Date.now();
+      try{const [d]=await Promise.all([window.MF_RPC("mf_auctions"),open?window.MF_RPC("mf_card_owners").then(o=>{OWN=o;},()=>{}):null]);off=(+d.now||Date.now())-Date.now();
         const before=new Map(data.open.map(x=>[x.id,x.ends]));
         data={open:(d&&d.open)||[],done:(d&&d.done)||[],mybids:(d&&d.mybids)||[]};err="";
         const ext=data.open.find(x=>before.has(x.id)&&x.ends>before.get(x.id)+1000&&before.get(x.id)-now()<60e3);
@@ -4837,21 +4846,25 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       const mineN=data.open.filter(mine).length;
       if(mineN>=5){body.innerHTML=`<p class="shint">Tu as déjà 5 ventes en cours : attends qu'une se termine, ou retires-en une sans enchère dans « Mes ventes ».</p>`;return;}
       if(!dbl.length){body.innerHTML=`<p class="shint">Tu n'as pas encore de double à vendre. Ouvre des boosters !</p>`;return;}
-      if(!dbl.some(c=>c.key===offerKey))offerKey=dbl[0].key;
-      const o=card(offerKey),p=o.pop?MF_POP.value(o.key):(RECYCLE[o.rarity]||1);
       const groups=RARITIES.map(R=>({R,l:cdbl.filter(c=>c.rarity===R.name)})).filter(g=>g.l.length).reverse()
         .concat((window.MF_POP?MF_POP.rarities():[]).map(R=>({R:{name:"Pop-Culture · "+R.name},l:pdbl.filter(c=>c.rk===R.key)})).filter(g=>g.l.length).reverse());
+      // dans chaque rareté : d'abord les cartes qui manquent au plus de potes
+      if(OWN)groups.forEach(g=>{g.l=g.l.map((c,i)=>({c,i,m:miss(c)??-1})).sort((a,b)=>b.m-a.m||a.i-b.i).map(x=>x.c);});
+      if(!dbl.some(c=>c.key===offerKey))offerKey=groups[0].l[0].key;
+      const o=card(offerKey),p=o.pop?MF_POP.value(o.key):(RECYCLE[o.rarity]||1),allHave=miss(o)===0,warn=allHave&&warnKey===offerKey;
       body.innerHTML=`<div class="mkform">
         <label class="mkh" for="mkOffer">La carte que tu mets aux enchères (un de tes doubles)</label>
-        <select id="mkOffer">${groups.map(g=>`<optgroup label="${g.R.name}">${g.l.map(c=>`<option value="${c.key}" ${c.key===offerKey?"selected":""}>${c.num} · ${esc(c.name.trim())} (×${nOf(c)})</option>`).join("")}</optgroup>`).join("")}</select>
-        <div class="mkitem">${thumb(o)}<div class="mkmain"><p>${label(o)} ${pill(o)}</p><p><small>Mise de départ : <b>${ban(p)}</b> (le prix de recyclage d'une carte ${esc(o.rarity)}). Tu en gardes au moins une.</small></p></div></div>
+        <select id="mkOffer">${groups.map(g=>`<optgroup label="${g.R.name}">${g.l.map(c=>`<option value="${c.key}" ${c.key===offerKey?"selected":""}>${c.num} · ${esc(c.name.trim())} (×${nOf(c)})${missTxt(c)}</option>`).join("")}</optgroup>`).join("")}</select>
+        <div class="mkitem">${thumb(o)}<div class="mkmain"><p>${label(o)} ${pill(o)}${missTag(o)}</p>${allHave?`<p><small>Tous tes potes l'ont déjà : elle risque de ne pas trouver preneur.</small></p>`:""}<p><small>Mise de départ : <b>${ban(p)}</b> (le prix de recyclage d'une carte ${esc(o.rarity)}). Tu en gardes au moins une.</small></p></div></div>
         <span class="mkh" id="mkDurL">Durée de la vente</span>
         <div class="seg adur" role="group" aria-labelledby="mkDurL">${[6,12,24].map(h=>`<button type="button" data-h="${h}" aria-pressed="${h===hours}">${h} h</button>`).join("")}</div>
         <p class="shint">Si personne n'enchérit, la carte revient dans ta collection. Sinon, elle part au meilleur enchérisseur et tu reçois ses bananes.</p>
-        <button class="sbtn big" id="mkPost">Mettre aux enchères ${hours} h · dès ${ban(p)}</button></div>`;
+        <button class="sbtn big" id="mkPost">${warn?"Tout le monde l'a déjà : vendre quand même ?":`Mettre aux enchères ${hours} h · dès ${ban(p)}`}</button></div>`;
       body.querySelectorAll("[data-h]").forEach(b=>b.addEventListener("click",()=>{hours=+b.dataset.h;renderNew();thumbs();}));
-      $("mkOffer").addEventListener("change",e=>{offerKey=e.target.value;renderNew();thumbs();setTimeout(thumbs,700);});
-      $("mkPost").addEventListener("click",async()=>{if(busyMk)return;busyMk=true;$("mkPost").disabled=true;
+      $("mkOffer").addEventListener("change",e=>{offerKey=e.target.value;warnKey="";renderNew();thumbs();setTimeout(thumbs,700);});
+      $("mkPost").addEventListener("click",async()=>{if(busyMk)return;
+        if(allHave&&!warn){warnKey=offerKey;renderNew();thumbs();mkSay("Tous tes potes ont déjà cette carte. Touche encore le bouton pour la mettre en vente quand même.");return;}
+        busyMk=true;warnKey="";$("mkPost").disabled=true;
         try{const res=await window.MF_RPC("mf_auction_post",{p_key:offerKey,p_hours:hours});applyServer(res.state);tab="mine";mkSay(`Vente lancée : tes potes ont ${hours} h pour enchérir.`);}
         catch(e){const m=String(e&&e.message||e);mkSay(/too_many/.test(m)?"Tu as déjà 5 ventes en cours.":/no_double/.test(m)?"Il te faut un double de cette carte.":/PGRST202|p_hours|Could not find/.test(m)?"Le choix de la durée n'est pas encore installé sur le serveur.":"Mise en vente impossible pour l'instant, réessaie.");}
         busyMk=false;load();});}
