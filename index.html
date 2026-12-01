@@ -4553,7 +4553,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     const PK=k=>!!(window.MF_POP&&MF_POP.isKey(k));
     const card=k=>{const c=cardOfKey(k);if(c)return c;if(!PK(k))return null;const p=MF_POP.card(k);if(!p)return null;
       return {pop:true,key:p.id,id:p.id,name:p.name,num:p.id,rarity:p.R.name+" Pop",rk:p.rarity,r:-1,excl:false};};
-    const pill=c=>c.pop?MF_POP.pill(c.key):pill(c);
+    const pill=c=>c.pop?MF_POP.pill(c.key):rpill(c.rarity);
     const nOf=c=>c?(c.pop?MF_POP.owned(c.key):(S.owned[c.id]||0)):0;
     const label=c=>`<b>${esc(c.name.trim())}</b> <span class="mktag">${c.num}</span>`;
     const ban=n=>`${fmt(+n||0)} 🍌`;
