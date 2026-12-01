@@ -1,0 +1,11 @@
+-- =====================================================================
+-- Monkey Family — v19 : calendrier de l'Avent, booster Pop-Culture offert les dimanches 6, 13 et 20 décembre
+-- Installé le 01/12/2026 (migration avent_teaser_pop_culture). Résumé :
+--  * pstate.pop_gift (int, 0 par défaut) : boosters Pop-Culture offerts pas encore ouverts
+--  * _advent_plan() : jours 6, 13, 20 = ["pack",2,"pop"] (2 boosters + 1 booster Pop-Culture)
+--  * mf_advent_claim : si r->>2 = 'pop', pop_gift + 1
+--  * mf_pop_open(p_free, p_gift) : p_gift = ouvre un booster offert (permis même extension fermée, erreur no_gift s'il n'y en a pas)
+--  * _state : renvoie popGift
+-- Pendant l'avant-première, le reste de l'extension reste fermé (stock, recyclage, enchères : pop_closed).
+-- Le texte complet des fonctions est dans la migration Supabase « avent_teaser_pop_culture ».
+-- =====================================================================

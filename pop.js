@@ -1082,6 +1082,8 @@ async function boot(){
 const rpillOf=c=>`<span class="rpill" style="background:${c.R.rainbow?"linear-gradient(90deg,#f55,#fd5,#5f8,#5cf,#a6f)":c.R.b}">${esc(c.R.name)}</span><span class="popbadge">Pop-Culture</span>`;
 window.MF_POP={open,reveal,applyState,
   enabled:()=>ENABLED&&CARDS.length>0,admin:()=>ADMIN,
+  // avant-première (boosters offerts par le calendrier) : extension fermée, mais le joueur a déjà des cartes à regarder
+  teaser:()=>!ENABLED&&CARDS.length>0&&Object.keys(COL.owned||{}).length>0,
   anim:r=>ANIMCFG[r]||DEF_ANIM[r]||"Commune",cats:()=>CATS.slice(),
   onChange:f=>{LISTEN.push(f);},
   isKey:k=>/^PC-\d+$/.test(String(k||"")),

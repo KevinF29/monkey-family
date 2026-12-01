@@ -701,6 +701,7 @@ body.popsel{--psh:54px}
 .cover .stitch{position:absolute;inset:calc(var(--pw)*.05);border:2px dashed rgba(255,217,138,.55);border-radius:8px;pointer-events:none}
 .cover .cbans{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .cover-img{background:#4a1a86}
+.popsoon{position:absolute;left:8%;right:8%;bottom:7%;z-index:2;padding:8px 10px;border-radius:12px;background:rgba(20,8,40,.82);color:#ffe7b0;font:700 clamp(11px,2.6vw,15px)/1.3 var(--ui);text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .cover-img::before{display:none}
 .cover-img .cimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none;-webkit-user-select:none}
 .cover-img .ccount{position:absolute;left:0;right:0;top:calc(69.06% - var(--pw)*.009);font:600 calc(var(--pw)*.046)/1 var(--ui);color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.35)}
@@ -1965,7 +1966,7 @@ body.popsel{--psh:54px}
     const off=Date.now()-(+st.now||Date.now()),owned={};
     Object.entries(st.owned||{}).forEach(([k,n])=>{const c=cardOfKey(k);if(c&&n>0)owned[c.id]=(owned[c.id]||0)+(+n);});
     if(+st.packMs>0)PACK_MS=+st.packMs;S.special=+st.special||0;S.xpacks=Array.isArray(st.xpacks)?st.xpacks:[];S.rpacks=Array.isArray(st.rpacks)?st.rpacks:[];EVENTS=(st.events||[]).map(e=>({...e,ends:+e.ends+off}));
-    S.owned=owned;S.opened=+st.opened||0;S.bananas=+st.bananas||0;S.stock=+st.stock;S.nextAt=+st.nextAt?(+st.nextAt+off):0;S.counts=st.counts||{};
+    S.owned=owned;S.popGift=+st.popGift||0;S.opened=+st.opened||0;S.bananas=+st.bananas||0;S.stock=+st.stock;S.nextAt=+st.nextAt?(+st.nextAt+off):0;S.counts=st.counts||{};
     S.styles=[...new Set([0,...(st.styles||[]).map(n=>STYLES.findIndex(x=>x.name===n)).filter(i=>i>=0)])];S.style=Math.max(0,STYLES.findIndex(x=>x.name===st.style));
     if(st.pseudo&&st.pseudo!==PREFS.pseudo){PREFS.pseudo=st.pseudo;savePrefs();const pi=document.getElementById("pseudoIn");if(pi&&document.activeElement!==pi)pi.value=st.pseudo;}
     try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
@@ -2628,17 +2629,17 @@ body.popsel{--psh:54px}
 
   async function open(o){
     if(busy||mode!=="pack")return;
-    const popM=PSIDE==="pop"&&popOn();
+    const gift=giftOn(),popM=gift||(PSIDE==="pop"&&popOn());
     const xp=popM?null:XPK();XP=xp;
     // the launch booster has its own music for the whole opening, and no card sound effects over it
     const xm=xp&&(SKINS[xp.skin]||{}).music;if(xm){VOICE.music(xm,{loop:true});SFX.mute=true;}
-    if(popM&&limitOn()&&(S.stock|0)<=0){if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
+    if(popM&&!gift&&limitOn()&&(S.stock|0)<=0){if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
     if(!xp&&!popM&&!takePack()){if(use3d)P3.show(false);setHint("Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()));renderPacks();return;}
     busy=true;mode="opening";say("");setBtn("Ouverture…",true);
     if(SRV&&popM){let res;
-      try{res=await window.MF_RPC("mf_pop_open",{p_free:!limitOn()});}
+      try{res=await window.MF_RPC("mf_pop_open",gift?{p_gift:true}:{p_free:!limitOn()});}
       catch(e){const m=String(e&&e.message||e);
-        say(/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion impossible : le booster n'a pas été ouvert, réessaie.");
+        say(/no_gift/.test(m)?"Ce booster Pop-Culture a déjà été ouvert.":/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion impossible : le booster n'a pas été ouvert, réessaie.");
         busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
       const got=(res.cards||[]).map(popDeckCard).filter(Boolean);
       if(!got.length){applyServer(res.state);busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Ce booster était vide.");renderPacks();return;}
@@ -3194,7 +3195,7 @@ body.popsel{--psh:54px}
     const bCoverSrc=()=>SET==="pop"?POP_COVER:coverSrc();
     const bCoverImg=()=>{if(SET!=="pop")return coverImg();if(!POP_CI){POP_CI=new Image();POP_CI.decoding="async";POP_CI.onload=()=>{try{if(use3)G3.invalidate(true);}catch(e){}};POP_CI.src=POP_COVER;}return POP_CI;};
     let cats=[];const PAGES=[];
-    function setupSet(set){SET=set==="pop"&&window.MF_POP&&MF_POP.enabled()?"pop":"classic";
+    function setupSet(set){SET=set==="pop"&&window.MF_POP&&(MF_POP.enabled()||MF_POP.teaser())?"pop":"classic";
       if(SET==="pop"){POPB=popAdapt();BC=POPB;}else BC=CARDS;
       const order=SET==="pop"?(window.MF_POP?MF_POP.cats():[]):CAT_ORDER;
       cats=[...order.filter(c=>c===EXCL_CAT?SET!=="pop":BC.some(x=>bcat(x)===c)),...[...new Set(BC.map(bcat))].filter(c=>!order.includes(c))];
@@ -3220,7 +3221,7 @@ body.popsel{--psh:54px}
     const BASE_N=()=>BC.filter(c=>!c.excl).length,ownedN=()=>BC.filter(c=>!c.excl&&own(c)>0).length;  // the binder counts only booster cards, not the exclusives
 
     function faceHTML(f){
-      if(f.type==="cover")return `<div class="cover cover-img" role="img" aria-label="Classeur ${setName()}, ${BASE_N()} cartes"><img class="cimg" src="${bCoverSrc()}" alt="" draggable="false">${SET==="pop"?"":`<div class="ccount">${BASE_N()} cartes</div>`}<div class="copen">Touche pour ouvrir</div></div>`;
+      if(f.type==="cover")return `<div class="cover cover-img" role="img" aria-label="Classeur ${setName()}, ${BASE_N()} cartes"><img class="cimg" src="${bCoverSrc()}" alt="" draggable="false">${SET==="pop"&&!popOn()?`<span class="popsoon">Avant-première · l'extension arrive en janvier</span>`:""}${SET==="pop"?"":`<div class="ccount">${BASE_N()} cartes</div>`}<div class="copen">Touche pour ouvrir</div></div>`;
       if(f.type==="toc"){
         const firstPage={};PAGES.forEach((p,i)=>{if(firstPage[p.cat]===undefined)firstPage[p.cat]=i;});
         const rows=cats.map(cat=>{const all=BC.filter(c=>bcat(c)===cat),got=all.filter(c=>own(c)).length;
@@ -3465,6 +3466,8 @@ body.popsel{--psh:54px}
           x.textAlign="center";x.font=`600 ${W*.046}px ${F_U}`;x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.35)";x.shadowBlur=W*.006;x.shadowOffsetY=W*.002;
           if(SET!=="pop")x.fillText(`${BASE_N()} cartes`,W/2,H*.713);x.shadowOffsetY=0;x.globalAlpha=.85;x.font=`600 ${W*.032}px ${F_L}`;x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=W*.008;
           x.fillText("TOUCHE POUR OUVRIR",W/2,H*.93);x.globalAlpha=1;x.shadowColor="transparent";
+          if(SET==="pop"&&!popOn()){const bw=W*.8,bh=H*.075,by=H*.835;x.fillStyle="rgba(20,8,40,.85)";rr(x,(W-bw)/2,by,bw,bh,bh*.3);x.fill();  // avant-première : l'extension n'est pas encore ouverte
+            x.fillStyle="#ffe7b0";x.font=`700 ${W*.04}px ${F_U}`;x.textBaseline="middle";x.fillText("Avant-première · arrive en janvier",W/2,by+bh/2);x.textBaseline="alphabetic";}
           out.regions.push({x:0,y:0,w:1,h:1,act:"open"});return out;}
         if(f.type==="cover"){
           const g=x.createRadialGradient(W*.3,H*.2,W*.05,W*.45,H*.45,W*1.1);g.addColorStop(0,"#6b3aa6");g.addColorStop(.55,"#3a1a63");g.addColorStop(1,"#1e0d36");x.fillStyle=g;x.fillRect(0,0,W,H);
@@ -3700,7 +3703,7 @@ body.popsel{--psh:54px}
         z.querySelector(".bznav.next").addEventListener("click",e=>{e.stopPropagation();bzStep(z,c,1);});}
       const cv=z.querySelector("canvas"),card=z.querySelector(".bzcard"),shine=z.querySelector(".bzshine i"),glare=z.querySelector(".bzglare");
       paint(cv,c,0);formTicker(cv,c,()=>z.isConnected);
-      if(n>1&&c.pop){const b=document.createElement("button");b.type="button";b.className="bzrec";const v=MF_POP.value(c.key);b.textContent=`Recycler 1 double · +${v} 🍌`;z.appendChild(b);
+      if(n>1&&c.pop&&popOn()){const b=document.createElement("button");b.type="button";b.className="bzrec";const v=MF_POP.value(c.key);b.textContent=`Recycler 1 double · +${v} 🍌`;z.appendChild(b);
         b.addEventListener("click",e=>{e.stopPropagation();if(own(c)<2||b.disabled)return;b.disabled=true;
           serverDo("mf_pop_recycle",{p_key:c.key,p_count:1}).then(()=>{const m=own(c);z.querySelector("p").textContent=`${c.name.trim()} · ${c.rarity}${m>1?` · ×${m}`:""}`;z.dataset.changed=1;
             const slot=book.querySelector(`.slot[data-id="${c.id}"] .cnt`);if(slot){if(m>1)slot.textContent="×"+m;else slot.remove();}b.disabled=false;if(m<=1)b.remove();try{renderStats();}catch(_){}},()=>{b.disabled=false;});});}
@@ -3819,10 +3822,10 @@ body.popsel{--psh:54px}
 
   $("binderBtn").addEventListener("click",()=>BIND.open());
   window.MF_OPEN_BINDER=set=>BIND.open(set||"classic");
-  {const bs=$("bsw");if(bs){const sw=set=>{if(set==="pop"&&!popOn())return;BIND.switchSet(set);};
+  {const bs=$("bsw");if(bs){const sw=set=>{if(set==="pop"&&!popBinder())return;BIND.switchSet(set);};
     bs.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest("button");if(b)sw(b.dataset.pop?"pop":"classic");});
     const top=bs.closest(".btop");let sx=null,sy=0;top.addEventListener("pointerdown",e=>{sx=e.clientX;sy=e.clientY;});
-    top.addEventListener("pointerup",e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)&&popOn())sw(BIND.set()==="pop"?"classic":"pop");});}}
+    top.addEventListener("pointerup",e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)&&popBinder())sw(BIND.set()==="pop"?"classic":"pop");});}}
   /* ---------- Studio des artworks: images stored with the artifact (assets), calibration per card (db) ---------- */
   const ART=new Map(); // card key -> {asset, zoom, fx, fy, fill, validated, img}
   let artRepaintT=0;
@@ -4198,12 +4201,16 @@ body.popsel{--psh:54px}
   /* ---------- extension Pop-Culture : choisir le booster à ouvrir (classique ou Pop-Culture), même stock de 3 par jour ---------- */
   var PSIDE="classic";
   function popOn(){return !!(SRV&&window.MF_POP&&MF_POP.enabled());}
+  /* booster Pop-Culture offert par le calendrier (avant-première) : ouvert en priorité, même extension fermée */
+  function giftOn(){return !!(SRV&&(S.popGift|0)>0&&window.MF_POP&&MF_POP.cards().length);}
+  /* le classeur Pop-Culture : extension ouverte, ou avant-première avec des cartes déjà obtenues */
+  function popBinder(){return popOn()||!!(SRV&&window.MF_POP&&MF_POP.teaser());}
   const PSEL=(function(){const el=$("packSel");if(!el)return {sync(){}};
     const nm=el.querySelector(".psname b"),dots=el.querySelectorAll(".psdots i");
     function set(sd){if(sd===PSIDE||busy||mode!=="pack")return;PSIDE=sd;try{SFX.play("flip");}catch(e){}sync();renderPacks();try{if(use3d)P3.show(true);}catch(e){}}
     function sync(){const on=popOn();el.hidden=!on;if(!on&&PSIDE!=="classic"){PSIDE="classic";if(mode==="pack"&&!busy)renderPacks();}
       nm.textContent=PSIDE==="pop"?"Booster Pop-Culture":"Booster classique";dots.forEach((d,i)=>d.classList.toggle("on",(i===1)===(PSIDE==="pop")));
-      const bs=$("bsw");if(bs)bs.hidden=!on;document.body.classList.toggle("popsel",on);}
+      const bs=$("bsw");if(bs)bs.hidden=!popBinder();document.body.classList.toggle("popsel",on);}
     const flip=()=>set(PSIDE==="pop"?"classic":"pop");
     el.addEventListener("click",e=>{if(e.target.closest("[data-d]"))flip();});
     let sx=null,sy=0;el.addEventListener("pointerdown",e=>{sx=e.clientX;sy=e.clientY;});
@@ -4211,15 +4218,15 @@ body.popsel{--psh:54px}
     try{window.MF_POP&&MF_POP.onChange(sync);}catch(e){}
     return {sync,set};})();
   function renderPacks(){
-    const el=$("packs"),pop=PSIDE==="pop"&&popOn(),xp=pop?null:XPK(),nx=((SRV&&S.xpacks)||[]).length,nr=((SRV&&S.rpacks)||[]).length;
+    const el=$("packs"),gift=giftOn(),pop=gift||(PSIDE==="pop"&&popOn()),xp=pop?null:XPK(),nx=((SRV&&S.xpacks)||[]).length,nr=((SRV&&S.rpacks)||[]).length;
     if(mode==="pack"&&!busy)try{setSkin(pop?"pop":xp?xp.skin:SEASON);}catch(e){}
     if(mode==="pack"&&!busy&&SFX.mute){SFX.mute=false;VOICE.stopMusic(1200);}  // an opening that failed: no music left behind
-    const xLbl=pop?"Ouvrir le booster Pop-Culture":xp&&xp.rk?`Ouvrir le booster ${xp.rk}`:"Ouvrir le booster exclusif",xTag=(nx?` <span class="xpk">+ ${nx} exclusi${nx>1?"fs":"f"}</span>`:"")+(nr?` <span class="xpk">+ ${nr} de rareté</span>`:"");
+    const xLbl=pop?"Ouvrir le booster Pop-Culture":xp&&xp.rk?`Ouvrir le booster ${xp.rk}`:"Ouvrir le booster exclusif",xTag=(gift?` <span class="xpk">+ ${S.popGift} Pop-Culture</span>`:"")+(nx?` <span class="xpk">+ ${nx} exclusi${nx>1?"fs":"f"}</span>`:"")+(nr?` <span class="xpk">+ ${nr} de rareté</span>`:"");
     if(!limitOn()){el.innerHTML=`<b>Boosters illimités${xTag}</b><span>mode test</span>`;stage.classList.remove("nopack");
       if(mode==="pack"&&!busy){const l=xp||pop?xLbl:"Ouvrir le booster";if(/Prochain|^Ouvrir le booster/.test(openBtn.textContent)&&openBtn.textContent!==l)setBtn(l);}return;}
     tickPacks();
     el.innerHTML=`<b>Boosters ${S.stock}/${PACK_MAX}${S.special>0?` <span class="spk">+ ${S.special} spécia${S.special>1?"ux":"l"}</span>`:""}${xTag}</b>`+(S.stock<PACK_MAX&&S.nextAt?`<span>+1 dans ${hms(S.nextAt-Date.now())}</span>`:`<span>stock plein</span>`);
-    const empty=pop?(S.stock|0)<=0:avail()<=0;stage.classList.toggle("nopack",empty);stage.classList.toggle("special",S.special>0&&!xp);
+    const empty=gift?false:pop?(S.stock|0)<=0:avail()<=0;stage.classList.toggle("nopack",empty);stage.classList.toggle("special",S.special>0&&!xp);
     {const ph=pack.querySelector(".hint");if(ph)ph.textContent=empty?"Plus de booster pour le moment":"Touche pour ouvrir";}
     if(mode==="pack"&&!busy){const want=empty?(use3d?"Reviens quand le prochain booster sera prêt":""):use3d?(P3.coarse?"Glisse le doigt sur le pointillé pour ouvrir":"Clique sur le paquet pour l'ouvrir · glisse pour le tourner"):"";if(hint.textContent!==want)setHint(want);}
     if(mode==="pack"&&!busy){const lbl=xp||pop?xLbl:S.special>0?"Ouvrir le booster spécial":"Ouvrir le booster";
@@ -4318,7 +4325,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         const pl=pk?MF_POP.rarityPill(String(x.rarity||"")):rpill(c.rarity);
         const t=x.kind==="auction"?`${who} met aux enchères une carte ${pl} · dès ${fmt(+x.price||0)} 🍌`:`${who} a remporté une carte ${pl} aux enchères de <b>${esc(nameOf(x.with))}</b> pour ${fmt(+x.price||0)} 🍌`;
         return `<div class="fitem"><span class="fi" aria-hidden="true">🔨</span><p>${t}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
-      if(x.kind==="pop_pull"){if(!(window.MF_POP&&MF_POP.enabled()))return "";const pc=MF_POP.card(x.card);
+      if(x.kind==="pop_pull"){if(!(window.MF_POP&&MF_POP.card(x.card)))return "";const pc=MF_POP.card(x.card);
         return `<div class="fitem"><span class="fi" aria-hidden="true">🍿</span><p>${who} a tiré une carte ${MF_POP.rarityPill(String(x.rarity||""))}${pc?` : <b>${esc(pc.name)}</b>`:""}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
       if(x.kind==="pull")return `<div class="fitem"><span class="fi" aria-hidden="true">${icon(String(x.rarity||""))}</span><p>${who} a tiré une carte ${rpill(String(x.rarity||""))}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
       if(x.kind==="complete"&&x.cat===ULT_CAT)return `<div class="fitem"><span class="fi" aria-hidden="true">👑</span><p>${who} a complété <b>toute la collection</b> et décroché la carte ultime !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
@@ -4443,10 +4450,10 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function state(d){const o=opened();if(o.has(d))return "open";const L=lastDay();if(!ST||!ST.active||d>L)return "locked";
       return d===+ST.day?"today":"missed";}
     const pending=()=>{if(!ST||!ST.active)return 0;const o=opened(),L=lastDay();let n=0;for(let d=1;d<=L;d++)if(!o.has(d))n++;return n;};
-    const label=r=>!r?"":r[0]==="ban"?`${r[1]} bananes`:r[0]==="pack"?(r[1]>1?`${r[1]} boosters`:"1 booster"):`${r[1]} boosters + le Booster de Noël exclusif`;
+    const label=r=>!r?"":r[0]==="ban"?`${r[1]} bananes`:r[0]==="pack"?(r[1]>1?`${r[1]} boosters`:"1 booster")+(r[2]==="pop"?" + 1 booster Pop-Culture":""):`${r[1]} boosters + le Booster de Noël exclusif`;
     const icon=r=>r&&r[0]==="ban"?A+"bananes.webp":r&&r[0]==="xmas"?A+"noel9-front.webp":(SEASON&&SKINS[SEASON]?SKINS[SEASON].src[0]:PACK_SRC[0]);
     function openArt(d,i){const g=giftOf(d,i),r=ST.plan&&ST.plan[d];
-      return `<span class="og" style="--ox:${g[4]};--oy:${g[5]}"><img src="${A+g[3]}" alt=""><b${d===24?' class="g24"':""}>${d}</b></span>${r?`<span class="rw"><img src="${icon(r)}" alt=""></span>`:""}`;}
+      return `<span class="og" style="--ox:${g[4]};--oy:${g[5]}"><img src="${A+g[3]}" alt=""><b${d===24?' class="g24"':""}>${d}</b></span>${r?`<span class="rw"><img src="${r[2]==="pop"?SKINS.pop.src[0]:icon(r)}" alt=""></span>`:""}`;}
     function render(){if(!ST)return;
       grid.innerHTML=ORDER.map((d,i)=>{const s=state(d),g=giftOf(d,i),r=ST.plan&&ST.plan[d];
         const tag=s==="today"?`<span class="atag">Aujourd'hui</span>`:s==="missed"?`<span class="atag blue">À rattraper</span>`:"";
@@ -4479,10 +4486,10 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       cell.classList.add("open");cell.querySelector(".inside").innerHTML=openArt(d,ORDER.indexOf(d));cell.querySelector(".atag")?.remove();burst(cell);try{SFX.play("coin");}catch(e){}
       try{applyServer(res.state);}catch(e){}badge();
       setTimeout(()=>{$("advRDay").textContent=`Case du ${d} décembre`;
-        const art=$("advRArt");art.className="art"+(r&&r[0]==="xmas"?" duo":"");
-        art.innerHTML=r&&r[0]==="xmas"?`<img src="${icon(["pack",1])}" alt=""><img src="${A}noel9-front.webp" alt="">`:`<img src="${icon(r)}" alt="">`;
+        const pop=r&&r[2]==="pop",art=$("advRArt");art.className="art"+(r&&r[0]==="xmas"||pop?" duo":"");
+        art.innerHTML=r&&r[0]==="xmas"?`<img src="${icon(["pack",1])}" alt=""><img src="${A}noel9-front.webp" alt="">`:pop?`<img src="${icon(r)}" alt=""><img src="${SKINS.pop.src[0]}" alt="">`:`<img src="${icon(r)}" alt="">`;
         $("advRTitle").textContent=label(r);
-        $("advRText").textContent=!r?"":r[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":r[0]==="pack"?(r[1]>1?"Ils t'attendent dans ton stock de boosters.":"Il t'attend dans ton stock de boosters."):
+        $("advRText").textContent=!r?"":pop?`Les ${r[1]} boosters t'attendent dans ton stock. En bonus, un booster de la future extension Pop-Culture, en avant-première : ouvre-le dans l'onglet Booster !`:r[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":r[0]==="pack"?(r[1]>1?"Ils t'attendent dans ton stock de boosters.":"Il t'attend dans ton stock de boosters."):
           `Les ${r[1]} boosters t'attendent dans ton stock. Le Booster de Noël exclusif contient les 9 cartes de Noël : ouvre-le dans l'onglet Booster !`;
         $("advRew").hidden=false;$("advROk").focus();busyA=false;},reduce?0:650);}
     function toastA(t){$("advNote").textContent=t;}
