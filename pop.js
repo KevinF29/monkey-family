@@ -438,9 +438,9 @@ const LS_COL="mf-pop-col-v1",LS_RATES="mf-pop-rates-v2";
 let COL={owned:{},opened:0};
 let ADMIN=false,ENABLED=false;const LISTEN=[];
 /* animation d'ouverture de chaque rareté (choisie dans l'onglet Animations) : "Rareté classique:id" ou "Commune" = simple retournement */
-const DEF_ANIM={"rare":"Commune","super-rare":"Rare","ultra-rare":"Épique","epique":"Légendaire","legendaire":"Mythique","secret":"Originel"};
-let ANIMCFG=Object.assign({},DEF_ANIM,lsGet("mf-pop-anim-v1",{})||{});
-function saveAnim(){lsSet("mf-pop-anim-v1",ANIMCFG);if(DB&&ADMIN)DB.doc("popconfig/anim").set({...ANIMCFG,t:Date.now()}).catch(()=>{});}
+const DEF_ANIM={"rare":"Pop:levelup","super-rare":"Pop:clap","ultra-rare":"Pop:succes","epique":"Pop:arcade","legendaire":"Pop:aura","secret":"Pop:hyper"};
+let ANIMCFG=Object.assign({},DEF_ANIM,lsGet("mf-pop-anim-v2",{})||{});
+function saveAnim(){lsSet("mf-pop-anim-v2",ANIMCFG);if(DB&&ADMIN)DB.doc("popconfig/anim").set({...ANIMCFG,t:Date.now()}).catch(()=>{});}
 const POPVAL={"rare":2,"super-rare":4,"ultra-rare":8,"epique":20,"legendaire":50,"secret":100};  // bananes au recyclage (= mise de départ aux enchères)
 function applyState(st){if(!st||typeof st!=="object")return;if(st.state)st=st.state;if(!st.owned)return;
   const o={};Object.entries(st.owned||{}).forEach(([k,n])=>{if(/^PC-/.test(k)&&+n>0)o[k]=+n;});
@@ -1021,7 +1021,7 @@ function renderAnims(){
   const list=window.MF_ANIM_LIST?window.MF_ANIM_LIST():[{v:"Commune",name:"Aucune animation (simple retournement)"}];
   const cnt=k=>CARDS.filter(c=>c.rarity===k).length;
   const curA=k=>{const v=String(ANIMCFG[k]||"Commune");if(list.some(o=>o.v===v))return v;const f=list.find(o=>o.v.split(":")[0]===v.split(":")[0]);return f?f.v:"Commune";};
-  pane.innerHTML=`<p class="ph-note">Pour chaque rareté de l'extension, choisis l'animation jouée à l'ouverture d'un booster. Ce sont les animations des boosters classiques ; la bannière affiche le nom de la rareté Pop-Culture. Les cartes 4 et 5 restent face cachée et brillent avant d'être révélées (si l'animation choisie n'est pas « Aucune »).</p>
+  pane.innerHTML=`<p class="ph-note">Pour chaque rareté de l'extension, choisis l'animation jouée à l'ouverture d'un booster. Tu peux prendre une animation Pop-Culture (atelier) ou une animation des boosters classiques ; la bannière affiche le nom de la rareté Pop-Culture. Les cartes 4 et 5 restent face cachée et brillent avant d'être révélées (si l'animation choisie n'est pas « Aucune »).</p>
   <div style="overflow-x:auto"><table class="pt-tab"><thead><tr><th>Rareté</th><th>Cartes</th><th>Animation</th><th></th></tr></thead><tbody>
   ${RAR.map(R=>`<tr><td><span class="pt-dot" style="background:${R.rainbow?"conic-gradient(red,orange,yellow,lime,cyan,blue,violet,red)":R.a}"></span>${R.name}</td><td>${cnt(R.key)}</td>
     <td><select data-an="${R.key}" style="font:500 15px var(--ui);padding:6px 8px;border-radius:6px;background:var(--field);color:var(--fg);border:1px solid var(--line);max-width:260px">${list.map(o=>`<option value="${esc(o.v)}" ${curA(R.key)===o.v?"selected":""}>${esc(o.name)}</option>`).join("")}</select></td>
@@ -1075,7 +1075,7 @@ async function boot(){
   if(!DB)return;
   DB.collection("popcards").onSnapshot(snap=>{const e={};snap.docs.forEach(d=>{const v=d.data();if(v&&typeof v==="object")e[d.id]=v;});EDITS=e;rebuild();THUMBS.clear();
     if(hub&&!hub.hidden){if(tab==="studio")renderList();else if(tab==="binder")renderBinder();}LISTEN.forEach(f=>{try{f();}catch(e){}});},()=>{});
-  try{const s=await DB.doc("popconfig/anim").get();const v=s.exists&&s.data();if(v&&typeof v==="object"){Object.keys(DEF_ANIM).forEach(k=>{if(typeof v[k]==="string")ANIMCFG[k]=v[k];});lsSet("mf-pop-anim-v1",ANIMCFG);}}catch(e){}
+  try{const s=await DB.doc("popconfig/anim").get();const v=s.exists&&s.data();if(v&&typeof v==="object"){Object.keys(DEF_ANIM).forEach(k=>{if(typeof v[k]==="string")ANIMCFG[k]=v[k];});lsSet("mf-pop-anim-v2",ANIMCFG);}}catch(e){}
   try{const s=await DB.doc("popconfig/rates").get();const v=s.exists&&s.data();if(v&&v.s12&&v.s3&&v.s45&&!lsGet(LS_RATES,null)){RATES={s12:v.s12,s3:v.s3,s45:v.s45};lsSet(LS_RATES,RATES);}}catch(e){}
 }
 /* ce que le reste du jeu utilise (écran principal, classeur, enchères, fil d'actu) */
