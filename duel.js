@@ -95,6 +95,7 @@ const CSS=`
 .du-hist .v{font-weight:700;white-space:nowrap}
 .du-hist .v.w{color:#8ff0a8}.du-hist .v.l{color:#ffab98}
 .du-hist small{display:block;font-size:11.5px;color:#d8b0a0}
+.du-eye{margin:0;padding:6px 10px;border-radius:10px;background:rgba(90,40,160,.45);border:1px dashed #c9a6ff;font-size:13.5px;color:#f1e6ff}
 /* classement */
 .du-rank{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .du-rank li{border-radius:12px;background:rgba(0,0,0,.25);border:1px solid transparent}
@@ -180,6 +181,8 @@ function turnHTML(){const L=(S.live||[]).filter(myTurn);if(!L.length)return "";
   return `<div class="du-d"><div class="du-dh"><b>${inv?`${artImg("defi","du-av","⚔️ ")}${esc(d.name)} te défie !`:`🔁 Égalité contre ${esc(d.name)} : on rejoue`}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
    <span class="du-tm">${inv?"Réponds":"Rejoue"} avant ${esc(dur(+d.dueAt-nowS()))}${inv?"":` · manche ${esc(d.round)}`}${!inv&&d.hisDone?` · ${esc(d.name)} a déjà rejoué`:""}</span>
    ${!inv&&(d.rounds||[]).length?`<span class="du-sub">Avant : ${(d.rounds||[]).map(r=>`${hand(d.me_a?r.a:r.b)} contre ${hand(d.me_a?r.b:r.a)}`).join(" · ")}</span>`:""}
+   ${d.his&&MV[d.his]?(()=>{const win=d.his%3+1;   // coup qui bat le sien (pierre→feuille, feuille→ciseaux, ciseaux→pierre)
+     return `<p class="du-eye">👁️ ${esc(d.name)} a joué <b>${MV[d.his].e} ${MV[d.his].n}</b> · joue <b>${MV[win].e} ${MV[win].n}</b> pour gagner</p>`;})():""}
    ${mvButtons(m,`data-ans="${d.id}" data-m`,busy)}
    <div class="du-row"><button type="button" class="du-big" data-go="${d.id}" style="flex:1;margin-top:0"${!m||busy?" disabled":""}>${m?(inv?`Accepter : ${MV[m].e} ${MV[m].n} (−${esc(d.stake)} 🍌)`:`Jouer ${MV[m].e} ${MV[m].n}`):"Choisis ton coup"}</button>
    ${inv?`<button type="button" class="du-lite" data-no="${d.id}"${busy?" disabled":""}>Refuser</button>`:""}</div></div>`;}).join("")}</div>`;}

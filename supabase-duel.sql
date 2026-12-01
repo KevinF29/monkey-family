@@ -639,3 +639,19 @@ end $$;
 revoke execute on function public._duel_board(), public._duel_info(uuid) from public, anon, authenticated;
 revoke execute on function public.mf_duel_board() from public, anon;
 grant execute on function public.mf_duel_board() to authenticated;
+
+-- 01/12/2026 vers 19 h 30 : coup adverse renvoyé à l'admin dès qu'il est joué (demande de Kévin), aux autres seulement à la fin
+create or replace function public._duel_pub(d public.mf_duels, p_uid uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', d.id, 'a', d.a, 'b', d.b, 'me_a', d.a = p_uid, 'other', case when d.a = p_uid then d.b else d.a end,
+    'name', public._duel_name(case when d.a = p_uid then d.b else d.a end),
+    'stake', d.stake, 'round', d.round, 'status', d.status, 'winner', d.winner, 'forfeit', d.forfeit,
+    'rounds', d.rounds,
+    'mine', case when d.a = p_uid then d.a_move else d.b_move end,
+    'his', case when d.status = 'done' or exists(select 1 from public.admins where uid = p_uid)
+      then case when d.a = p_uid then d.b_move else d.a_move end end,
+    'hisDone', case when d.a = p_uid then d.b_move is not null else d.a_move is not null end,
+    'dueAt', (extract(epoch from d.due_at) * 1000)::bigint,
+    'at', (extract(epoch from d.created_at) * 1000)::bigint,
+    'endAt', case when d.ended_at is not null then (extract(epoch from d.ended_at) * 1000)::bigint end) $$;
+revoke execute on function public._duel_pub(public.mf_duels, uuid) from public, anon, authenticated;
