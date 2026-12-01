@@ -434,11 +434,20 @@ function lazy(im,c){im.dataset.id=c.id;if(IO)IO.observe(im);else thumbURL(c).the
 
 /* ---------- collection de test (admin) ---------- */
 const LS_COL="mf-pop-col-v1",LS_RATES="mf-pop-rates-v2";
-let COL=lsGet(LS_COL,{owned:{},opened:0,t:0});if(!COL||typeof COL.owned!=="object")COL={owned:{},opened:0,t:0};
+/* collection Pop-Culture : tenue par le serveur (table inv, clés PC-xxx), reçue avec l'état du joueur */
+let COL={owned:{},opened:0};
+let ADMIN=false,ENABLED=false;const LISTEN=[];
+const POPVAL={"rare":2,"super-rare":4,"ultra-rare":8,"epique":20,"legendaire":50,"secret":100};  // bananes au recyclage (= mise de départ aux enchères)
+function applyState(st){if(!st||typeof st!=="object")return;if(st.state)st=st.state;if(!st.owned)return;
+  const o={};Object.entries(st.owned||{}).forEach(([k,n])=>{if(/^PC-/.test(k)&&+n>0)o[k]=+n;});
+  const was=ENABLED;ENABLED=!!st.pop;COL={owned:o,opened:+st.popOpened||0};
+  if(hub&&!hub.hidden){if(tab==="binder")renderBinder(true);}
+  if(was!==ENABLED||true)LISTEN.forEach(f=>{try{f();}catch(e){}});}
+const rpc=(n,a)=>window.MF_RPC?window.MF_RPC(n,a||{}):Promise.reject(new Error("offline"));
+const errMsg=e=>{const m=String(e&&e.message||e);return /no_pack/.test(m)?"Plus de booster pour le moment.":/pop_closed/.test(m)?"L'extension n'est pas encore ouverte.":/no_cards/.test(m)?"Le catalogue n'est pas encore prêt.":"Connexion impossible : réessaie dans un instant.";};
 let RATES=lsGet(LS_RATES,null)||JSON.parse(JSON.stringify(DEF_RATES));
 let DB=null,UID=null,ASSETS=null;
 let colT=0;
-function saveCol(){COL.t=Date.now();lsSet(LS_COL,COL);clearTimeout(colT);colT=setTimeout(()=>{if(DB&&UID)DB.doc(`data/users/${UID}/pop`).set(COL).catch(()=>{});},800);}
 function saveRates(){lsSet(LS_RATES,RATES);if(DB)DB.doc("popconfig/rates").set({...RATES,t:Date.now()}).catch(()=>{});}
 const nOwned=id=>COL.owned[id]||0;
 
@@ -466,6 +475,10 @@ const CSS=`
 .ph-top .tag{font:600 12px/1 var(--label);letter-spacing:.1em;text-transform:uppercase;padding:5px 8px;border-radius:99px;background:#5a17c4;color:#fff}
 .ph-tabs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;order:3;flex:1 1 100%}
 @media (min-width:760px){.ph-tabs{order:0;flex:0 1 auto;margin-left:auto}}
+.ph-sw{display:flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-left:auto}.ph-sw[hidden]{display:none}
+.ph-sw button{appearance:none;border:0;background:transparent;color:var(--fg);padding:8px 14px;font:600 14px var(--ui);cursor:pointer;min-height:40px}
+.ph-sw button[aria-pressed="true"]{background:#5a17c4;color:#fff}
+.pc-rec{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px}.pc-rec h3{margin:0;font-size:17px}
 .ph-x{margin-left:auto}@media (min-width:760px){.ph-x{margin-left:0}}
 .ph-tabs button{flex:0 0 auto;appearance:none;border:1px solid var(--line);background:var(--field);color:var(--fg);border-radius:99px;padding:8px 14px;font:600 14px var(--ui);cursor:pointer}
 .ph-tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
@@ -587,8 +600,9 @@ let hub=null,tab="booster",catF="",zoomList=[],zoomI=0,zoomRaf=0;
 function build(){
   const st=document.createElement("style");st.textContent=CSS;document.head.appendChild(st);
   hub=document.createElement("div");hub.id="popHub";hub.hidden=true;hub.setAttribute("role","dialog");hub.setAttribute("aria-modal","true");hub.setAttribute("aria-label",EXT_NAME);
-  hub.innerHTML=`<div class="ph-top"><h2>${EXT_NAME}</h2><span class="tag">Caché · admin</span>
-    <div class="ph-tabs" role="tablist">${[["booster","Booster"],["binder","Classeur"],["studio","Studio"],["rates","Taux"]].map(([k,l])=>`<button type="button" role="tab" data-tab="${k}">${l}</button>`).join("")}</div>
+  hub.innerHTML=`<div class="ph-top"><h2>${EXT_NAME}</h2>${ADMIN?`<span class="tag">Admin</span>`:""}
+    <div class="ph-tabs" role="tablist">${ADMIN?[["booster","Booster test"],["binder","Classeur"],["studio","Studio"],["rates","Taux"]].map(([k,l])=>`<button type="button" role="tab" data-tab="${k}">${l}</button>`).join(""):""}</div>
+    <div class="ph-sw" id="phSw" role="group" aria-label="Choisir le classeur"><button type="button" data-sw="classic" aria-pressed="false">Classique</button><button type="button" data-sw="pop" aria-pressed="true">Pop-Culture</button></div>
     <button class="ph-x" type="button" id="phClose" aria-label="Fermer">×</button></div>
   <div class="ph-body">
     <section class="ph-pane" data-pane="booster">
@@ -601,7 +615,7 @@ function build(){
         <p class="pb-text" id="pbText">Touche le booster pour l'ouvrir</p>
         <div class="pb-act" id="pbAct"></div>
       </div>
-      <p class="ph-note">Booster de test : 5 cartes tirées avec les taux de l'onglet « Taux ». Les cartes vont dans ta collection Pop-Culture de test (ton classeur du jeu de base n'est pas touché). Personne d'autre ne voit l'extension.</p>
+      <p class="ph-note" id="pbNote">Booster de test (admin) : gratuit, il ne prend pas de booster à ton stock. Les cartes vont dans ta vraie collection Pop-Culture.</p>
     </section>
     <section class="ph-pane" data-pane="binder" hidden></section>
     <section class="ph-pane" data-pane="studio" hidden></section>
@@ -612,6 +626,9 @@ function build(){
   document.body.appendChild(z);
   $$(".ph-tabs button",hub).forEach(b=>b.addEventListener("click",()=>show(b.dataset.tab)));
   $("#phClose",hub).addEventListener("click",close);
+  $("#phSw",hub).addEventListener("click",e=>{const b=e.target.closest("[data-sw]");if(b&&b.dataset.sw==="classic")toClassic();});
+  {let sx=null,sy=0;const top=$(".ph-top",hub);top.addEventListener("pointerdown",e=>{sx=e.clientX;sy=e.clientY;});
+    top.addEventListener("pointerup",e=>{if(sx==null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(tab==="binder"&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy))toClassic();});}
   z.querySelector(".zx").addEventListener("click",zoomClose);z.querySelector(".l").addEventListener("click",()=>zoomGo(-1));z.querySelector(".r").addEventListener("click",()=>zoomGo(1));
   z.addEventListener("click",e=>{if(e.target===z)zoomClose();});
   {let sx=null;z.addEventListener("pointerdown",e=>{sx=e.clientX;});z.addEventListener("pointerup",e=>{if(sx!=null&&Math.abs(e.clientX-sx)>50)zoomGo(e.clientX<sx?1:-1);sx=null;});}
@@ -620,9 +637,12 @@ function build(){
     if(e.key==="Escape")close();});
   boosterInit();
 }
-function open(){if(!hub)build();hub.hidden=false;document.documentElement.style.overflow="hidden";show(tab);}
-function close(){hub.hidden=true;document.documentElement.style.overflow="";zoomClose();}
-function show(t){tab=t;$$(".ph-tabs button",hub).forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
+let revealCb=null;
+function open(t){if(!hub)build();if(t)tab=t;if(!ADMIN&&tab!=="binder"&&!revealCb)tab="binder";hub.hidden=false;document.documentElement.style.overflow="hidden";show(tab);}
+function close(){hub.hidden=true;document.documentElement.style.overflow="";zoomClose();cancelAnimationFrame(pbRaf);
+  if(revealCb){const f=revealCb;revealCb=null;pb={phase:"done",cards:[],i:0};try{f();}catch(e){}}}
+function toClassic(){close();if(window.MF_OPEN_BINDER)window.MF_OPEN_BINDER();}
+function show(t){tab=t;{const sw=$("#phSw",hub);if(sw)sw.hidden=t!=="binder";const nt=$("#pbNote",hub);if(nt)nt.hidden=!!revealCb;}$$(".ph-tabs button",hub).forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
   $$(".ph-pane",hub).forEach(p=>p.hidden=p.dataset.pane!==t);
   if(t==="binder")renderBinder();else if(t==="studio")renderStudio();else if(t==="rates")renderRates();else boosterIdle();}
 let artT=0;
@@ -737,17 +757,31 @@ function boosterIdle(){
   $("#pbStage").classList.remove("lit");setRc(null);
   $("#pbText").textContent=CARDS.length?(PB3.ok?"Fais tourner le booster du doigt · touche-le pour l'ouvrir":"Touche le booster pour l'ouvrir"):"Aucune carte dans l'extension pour le moment.";
   $("#pbCount").textContent=`${COL.opened||0} booster${(COL.opened||0)>1?"s":""} ouvert${(COL.opened||0)>1?"s":""} · ${Object.keys(COL.owned).filter(id=>cardById(id)).length}/${CARDS.length} cartes`;
+  if(!ADMIN){setAct([]);return;}
   setAct([["Retourner le booster",()=>{if(PB3.ok)PB3.flip();else $("#pbPack").classList.toggle("flipped");}],["Ouvrir",()=>{if(pb.phase==="pack")tear();},true]]);
 }
-function tear(){
-  if(!CARDS.length)return;
-  const cards=rollPack();pb.cards=cards.map(c=>({c,fresh:!nOwned(c.id)}));
-  cards.forEach(c=>{COL.owned[c.id]=nOwned(c.id)+1;});COL.opened=(COL.opened||0)+1;saveCol();
-  pb.phase="tearing";setAct([]);$("#pbText").textContent="";
+async function tear(){
+  if(!CARDS.length||!pb||pb.phase!=="pack")return;
+  pb.phase="tearing";setAct([]);$("#pbText").textContent="Ouverture…";
+  let res;try{res=await rpc("mf_pop_open",{p_free:true});}catch(e){pb.phase="pack";$("#pbText").textContent=errMsg(e);boosterIdle();return;}
+  if(!setFromRes(res)){pb.phase="pack";boosterIdle();return;}
+  $("#pbText").textContent="";
   if(PB3.ok){PB3.tear(()=>{$("#pbScene").hidden=true;pb.i=0;showCard();});return;}
   const pack=$("#pbPack");pack.classList.remove("flipped");pack.classList.add("shake");
   setTimeout(()=>{pack.classList.add("gone");setTimeout(()=>{$("#pbScene").hidden=true;pb.i=0;showCard();},reduce?0:420);},reduce?0:600);
 }
+function setFromRes(res){
+  const fresh=new Set(res.fresh||[]);const cards=(res.cards||[]).map(cardById).filter(Boolean);if(!cards.length)return false;
+  cards.sort((a,b)=>RI[a.rarity]-RI[b.rarity]);pb.cards=cards.map(c=>({c,fresh:fresh.has(c.id)}));
+  if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);return true;}
+/* le booster a été déchiré sur l'écran principal : on montre ses cartes ici, puis on revient */
+function reveal(res,onClose){
+  if(!hub)build();revealCb=onClose||null;
+  pb={phase:"pack",cards:[],i:0,up:false};if(!setFromRes(res)){const f=revealCb;revealCb=null;f&&f();return false;}
+  tab="booster";hub.hidden=false;document.documentElement.style.overflow="hidden";
+  $$(".ph-tabs button",hub).forEach(b=>b.setAttribute("aria-selected",b.dataset.tab==="booster"));$$(".ph-pane",hub).forEach(p=>p.hidden=p.dataset.pane!=="booster");
+  {const sw=$("#phSw",hub);if(sw)sw.hidden=true;const nt=$("#pbNote",hub);if(nt)nt.hidden=true;}
+  if(PB3.ok)PB3.reset();$("#pbScene").hidden=true;$("#pbRecap").hidden=true;pb.i=0;showCard();return true;}
 let pbRaf=0;
 function showCard(){
   const e=pb.cards[pb.i];if(!e){return recap();}
@@ -778,6 +812,7 @@ function recap(){
   pb.cards.forEach((e,i)=>{const b=document.createElement("button");b.type="button";b.style.animationDelay=(i*.08)+"s";b.setAttribute("aria-label",e.c.name+", "+e.c.R.name);
     const im=document.createElement("img");im.alt="";b.appendChild(im);if(e.fresh){const n=document.createElement("span");n.className="pb-new";n.textContent="NOUVELLE";b.appendChild(n);}
     thumbURL(e.c).then(u=>{im.src=u;});b.addEventListener("click",()=>zoomOpen(pb.cards.map(x=>x.c),i));rc.appendChild(b);});
+  if(revealCb){setAct([["Voir le classeur",()=>{const f=revealCb;revealCb=null;try{f();}catch(e){}show("binder");}],["Terminer",close,true]]);return;}
   setAct([["Voir le classeur",()=>show("binder")],["Ouvrir un autre booster",()=>{pb.phase="done";boosterIdle();},true]]);
 }
 
@@ -792,7 +827,7 @@ function renderBinder(soft){
   const bars=[["Toutes",CARDS],...CATS.map(k=>[k,CARDS.filter(c=>c.cat===k)])].map(([k,l])=>{const n=l.filter(c=>nOwned(c.id)).length;
     return `<div class="pc-bar"><span>${k==="Toutes"?"<b>Total</b>":CAT_ICO[k]+" "+esc(k)}</span><i><s style="width:${l.length?n/l.length*100:0}%"></s></i><span>${n}/${l.length}</span></div>`;}).join("");
   const list=CARDS.filter(c=>!catF||c.cat===catF);
-  let html=`<div class="pc-head"><img src="packs/pop-cover.webp" alt="Couverture du classeur ${EXT_NAME}"><div><p class="pc-big">${owned.length} / ${CARDS.length}</p><p class="ph-note">cartes de l'extension dans ta collection de test</p><div class="pc-bars">${bars}</div></div></div>
+  let html=`<div class="pc-head"><img src="packs/pop-cover.webp" alt="Couverture du classeur ${EXT_NAME}"><div><p class="pc-big">${owned.length} / ${CARDS.length}</p><p class="ph-note">cartes de l'extension dans ta collection</p><div class="pc-bars">${bars}</div></div></div>
     <div class="pc-chips">${[["","Tout"],...CATS.map(k=>[k,CAT_ICO[k]+" "+k])].map(([k,l])=>`<button type="button" data-cat="${esc(k)}" aria-pressed="${catF===k}">${esc(l)}</button>`).join("")}</div>
     <div class="pc-grid">`;
   let last="";
@@ -800,14 +835,22 @@ function renderBinder(soft){
     const n=nOwned(c.id);
     html+=n?`<button class="pc-cell" type="button" data-z="${c.id}" aria-label="${esc(c.name)}"><img data-id="${c.id}" alt="">${n>1?`<span class="cnt">×${n}</span>`:""}</button>`
            :`<div class="pc-cell" aria-label="Carte ${c.id} non obtenue"><div class="lock"><b>?</b>${c.id}</div></div>`;});
-  html+=`</div><div class="ph-row"><button class="ph-btn" type="button" id="pcAll">Tout débloquer (test)</button><button class="ph-btn" type="button" id="pcReset">Vider ma collection Pop-Culture</button></div>
-    <p class="ph-note">Le classeur de l'extension est séparé du classeur du jeu de base.</p>`;
+  const dbl=RAR.map(R=>{let n=0;CARDS.forEach(c=>{if(c.rarity===R.key&&nOwned(c.id)>1)n+=nOwned(c.id)-1;});return {R,n,v:n*POPVAL[R.key]};}).filter(x=>x.n);
+  const tot=dbl.reduce((a,x)=>a+x.v,0),totN=dbl.reduce((a,x)=>a+x.n,0);
+  html+=`</div><section class="pc-rec"><h3>Doubles</h3>${totN?`<p class="ph-note">Tu as ${totN} carte${totN>1?"s":""} en double. Recycle-les en bananes (tu gardes toujours un exemplaire de chaque carte) ou mets-les aux enchères.</p>
+    <div class="ph-row">${dbl.map(x=>`<button class="ph-btn" type="button" data-rec="${x.R.key}">${esc(x.R.name)} ×${x.n} · +${x.v} 🍌</button>`).join("")}<button class="ph-btn primary" type="button" data-rec="">Tout recycler · +${tot} 🍌</button></div>`
+    :`<p class="ph-note">Pas de double pour l'instant. Valeur d'un double : ${RAR.map(R=>`${esc(R.name)} ${POPVAL[R.key]} 🍌`).join(" · ")}.</p>`}<p class="ph-note" id="pcRecMsg" role="status"></p></section>
+    <p class="ph-note">Le classeur de l'extension est séparé du classeur classique.</p>`;
   pane.innerHTML=html;
   $$(".pc-chips button",pane).forEach(b=>b.addEventListener("click",()=>{catF=b.dataset.cat;renderBinder();}));
   $$("img[data-id]",pane).forEach(im=>lazy(im,cardById(im.dataset.id)));
   $$("[data-z]",pane).forEach(b=>b.addEventListener("click",()=>{const l=list.filter(c=>nOwned(c.id));zoomOpen(l,l.findIndex(c=>c.id===b.dataset.z));}));
-  $("#pcAll",pane).addEventListener("click",()=>{CARDS.forEach(c=>{if(!nOwned(c.id))COL.owned[c.id]=1;});saveCol();renderBinder();});
-  const rs=$("#pcReset",pane);rs.addEventListener("click",()=>{if(rs.dataset.sure){COL={owned:{},opened:0,t:0};saveCol();renderBinder();return;}rs.dataset.sure=1;rs.textContent="Confirmer : tout vider ?";setTimeout(()=>{if(rs.isConnected){delete rs.dataset.sure;rs.textContent="Vider ma collection Pop-Culture";}},4000);});
+  $$("[data-rec]",pane).forEach(b=>b.addEventListener("click",async()=>{
+    if(b.dataset.sure!=="1"){b.dataset.sure="1";const t=b.textContent;b.textContent="Confirmer ?";setTimeout(()=>{if(b.isConnected&&b.dataset.sure==="1"){b.dataset.sure="";b.textContent=t;}},4000);return;}
+    $$("[data-rec]",pane).forEach(x=>x.disabled=true);
+    try{const res=await rpc("mf_pop_recycle",{p_rarity:b.dataset.rec||null});if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);
+      binderSig="";renderBinder();const m=$("#pcRecMsg",pane);if(m)m.textContent=`Doubles recyclés : +${+res.gain||0} 🍌`;}
+    catch(e){const m=$("#pcRecMsg",pane);if(m)m.textContent=errMsg(e);$$("[data-rec]",pane).forEach(x=>x.disabled=false);}}));
 }
 
 /* ----- zoom ----- */
@@ -996,20 +1039,34 @@ async function boot(){
   if(!window.claude||!window.claude.use)return;
   let user=null;try{user=await window.claude.use("user");}catch(e){}
   let admin=false;try{admin=user?await user.isOwner():false;}catch(e){}
-  if(!admin)return;
+  ADMIN=admin;
   try{ASSETS=await window.claude.use("assets");}catch(e){}
   try{DB=await window.claude.use("db");}catch(e){}
   try{UID=user?await user.id():null;}catch(e){}
   rebuild();loadStatic();
   // bouton d'accès dans la barre admin
   const bar=document.querySelector(".adminbar");
-  if(bar&&!document.getElementById("popBtn")){const b=document.createElement("button");b.className="btn";b.id="popBtn";b.type="button";b.textContent="🍿 Extension Pop-Culture";b.addEventListener("click",open);bar.appendChild(b);}
+  if(admin&&bar&&!document.getElementById("popBtn")){const b=document.createElement("button");b.className="btn";b.id="popBtn";b.type="button";b.textContent="🍿 Extension Pop-Culture";b.addEventListener("click",()=>open());bar.appendChild(b);}
   if(!DB)return;
   DB.collection("popcards").onSnapshot(snap=>{const e={};snap.docs.forEach(d=>{const v=d.data();if(v&&typeof v==="object")e[d.id]=v;});EDITS=e;rebuild();THUMBS.clear();
-    if(hub&&!hub.hidden){if(tab==="studio")renderList();else if(tab==="binder")renderBinder();}},()=>{});
+    if(hub&&!hub.hidden){if(tab==="studio")renderList();else if(tab==="binder")renderBinder();}LISTEN.forEach(f=>{try{f();}catch(e){}});},()=>{});
   try{const s=await DB.doc("popconfig/rates").get();const v=s.exists&&s.data();if(v&&v.s12&&v.s3&&v.s45&&!lsGet(LS_RATES,null)){RATES={s12:v.s12,s3:v.s3,s45:v.s45};lsSet(LS_RATES,RATES);}}catch(e){}
-  if(UID){try{const s=await DB.doc(`data/users/${UID}/pop`).get();const v=s.exists&&s.data();if(v&&v.owned&&(+v.t||0)>(+COL.t||0)){COL={owned:v.owned,opened:+v.opened||0,t:+v.t||0};lsSet(LS_COL,COL);}}catch(e){}}
 }
-window.MF_POP={open,draw:(cv,id,o)=>{const c=cardById(id);if(c)draw(cv,c,o);},cards:()=>CARDS,seed:SEED};
+/* ce que le reste du jeu utilise (écran principal, classeur, enchères, fil d'actu) */
+const rpillOf=c=>`<span class="rpill" style="background:${c.R.rainbow?"linear-gradient(90deg,#f55,#fd5,#5f8,#5cf,#a6f)":c.R.b}">${esc(c.R.name)}</span><span class="popbadge">Pop-Culture</span>`;
+window.MF_POP={open,reveal,applyState,
+  enabled:()=>ENABLED&&CARDS.length>0,admin:()=>ADMIN,
+  onChange:f=>{LISTEN.push(f);},
+  isKey:k=>/^PC-\d+$/.test(String(k||"")),
+  card:k=>cardById(k)||null,
+  owned:k=>nOwned(k),
+  value:k=>{const c=cardById(k);return c?POPVAL[c.rarity]||1:1;},
+  pill:k=>{const c=cardById(k);return c?rpillOf(c):"";},
+  rarityName:r=>{const R=RAR[RI[r]];return R?R.name:String(r||"");},
+  rarityPill:r=>{const R=RAR[RI[r]];return R?`<span class="rpill" style="background:${R.rainbow?"linear-gradient(90deg,#f55,#fd5,#5f8,#5cf,#a6f)":R.b}">${esc(R.name)}</span><span class="popbadge">Pop-Culture</span>`:"";},
+  rarities:()=>RAR.map(R=>({key:R.key,name:R.name,color:R.rainbow?"#c06bff":R.b})),
+  draw:(cv,id,o)=>{const c=cardById(id);if(c)draw(cv,c,o||{});},
+  zoom:id=>{const c=cardById(id);if(!c)return;if(!hub)build();zoomOpen([c],0);},
+  cards:()=>CARDS,seed:SEED};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 })();
