@@ -96,6 +96,7 @@ const CSS=`
 .du-hist .v.w{color:#8ff0a8}.du-hist .v.l{color:#ffab98}
 .du-hist small{display:block;font-size:11.5px;color:#d8b0a0}
 .du-eye{margin:0;padding:6px 10px;border-radius:10px;background:rgba(90,40,160,.45);border:1px dashed #c9a6ff;font-size:13.5px;color:#f1e6ff}
+.du-god{display:block;margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid rgba(255,210,63,.45);color:#ffd23f;font:400 15px/1.35 "Titan One",sans-serif;letter-spacing:.2px}
 /* classement */
 .du-rank{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .du-rank li{border-radius:12px;background:rgba(0,0,0,.25);border:1px solid transparent}
@@ -256,6 +257,12 @@ function render(){if(!root||!S)return;
   $("#duState").textContent=S.open?"Le Duel est ouvert à tous les joueurs (jeu de l'Arène, toujours là).":"Le Duel est visible par toi seulement.";}
  if((S.results||[]).length&&!$(".du-ov"))showResult(S.results[0]);}
 
+/* défaite contre l'admin : une phrase au hasard (choix de Kévin le 01/12), jamais deux fois de suite la même sur un appareil */
+const GOD=["On ne défie pas l'Admin. L'Admin te défie.","Tu as joué ta main. L'Admin, lui, a joué le destin.",
+ "Pierre, feuille, ciseaux… l'Admin, lui, joue avec les lois de l'univers.","Tu croyais défier un joueur ? Tu as défié le code source."];
+function godLine(){let last=-1;try{last=+(localStorage.getItem("mf-duel-god")??-1);}catch(e){}
+ let i=Math.floor(Math.random()*GOD.length);if(GOD.length>1&&i===last)i=(i+1+Math.floor(Math.random()*(GOD.length-1)))%GOD.length;
+ try{localStorage.setItem("mf-duel-god",String(i));}catch(e){}return GOD[i];}
 /* ---------- résultat (animation « pierre… feuille… ciseaux ! ») ---------- */
 function showResult(d){
  panel(false);   // le résultat passe devant les règles
@@ -267,12 +274,13 @@ function showResult(d){
   body=`<div class="du-vs"><div class="du-p"><span class="du-h shake" id="duMe" aria-hidden="true">${handArt(1)}</span><span>Toi</span></div><span class="du-x">VS</span>
    <div class="du-p"><span class="du-h r shake" id="duHim" aria-hidden="true">${handArt(1)}</span><span>${esc(d.name)}</span></div></div>
    <p class="du-say" id="duSay" aria-live="polite">Pierre…</p><p id="duRes" hidden></p>`;}
- const resTxt=d.status==="done"?(d.forfeit?(win?`${esc(d.name)} n'a pas rejoué à temps : <b>victoire par forfait</b> !<br><b>+${esc(2*d.stake)} 🍌</b>`:`Tu n'as pas rejoué à temps contre ${esc(d.name)} : <b>défaite par forfait</b>.<br>−${esc(d.stake)} 🍌`)
+ let resTxt=d.status==="done"?(d.forfeit?(win?`${esc(d.name)} n'a pas rejoué à temps : <b>victoire par forfait</b> !<br><b>+${esc(2*d.stake)} 🍌</b>`:`Tu n'as pas rejoué à temps contre ${esc(d.name)} : <b>défaite par forfait</b>.<br>−${esc(d.stake)} 🍌`)
    :(win?`${MV[mine].n} bat ${MV[his].n.toLowerCase()}${ties>0?` (après ${ties} égalité${ties>1?"s":""})`:""} !<br><b>+${esc(2*d.stake)} 🍌</b>`:`${MV[his].n} bat ${MV[mine].n.toLowerCase()}${ties>0?` (après ${ties} égalité${ties>1?"s":""})`:""}…<br>−${esc(d.stake)} 🍌`))
   :d.status==="declined"?`${esc(d.name)} a refusé ton duel. Tes ${esc(d.stake)} 🍌 te sont rendues.`
   :d.status==="cancelled"?`${esc(d.name)} a retiré son duel.`
   :d.status==="expired"&&(d.rounds||[]).length?`Personne n'a rejoué à temps contre ${esc(d.name)} : duel annulé, ta mise t'est rendue.`
   :d.me_a?`${esc(d.name)} n'a pas répondu à temps. Tes ${esc(d.stake)} 🍌 te sont rendues.`:`Le duel de ${esc(d.name)} a expiré.`;
+ if(d.status==="done"&&!win&&d.oa)resTxt+=`<span class="du-god">« ${esc(godLine())} »</span>`;   // défaite contre l'admin
  const title=d.status==="done"?(win?"Victoire !":"Défaite…"):"Duel annulé";
  o.innerHTML=`<div class="du-card"><h3 id="duT">${anim?"Duel !":esc(title)}</h3>${anim?body:`${artImg(d.status==="done"?(win?"gagne":"perdu"):"vide","du-char",`<div class="du-h" aria-hidden="true">${d.status==="done"?(win?"🏆":"💥"):"↩️"}</div>`)}<p>${resTxt}</p>`}
   <button type="button" class="du-big" id="duOk"${anim?" hidden":""}>Continuer</button></div>`;
