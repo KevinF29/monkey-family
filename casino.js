@@ -264,7 +264,9 @@ function openHub(){
   if(!hub)build();paint();
   if(hub.hidden){hub.hidden=false;opener=document.activeElement;prevOverflow=document.body.style.overflow;document.body.style.overflow="hidden";}
   hub.querySelector(".cs-x").focus({preventScroll:true});
-  refresh();
+  // l'écran s'affiche tout de suite avec le dernier état connu ; on ne recharge que s'il date de plus de 20 s
+  // (fermer un jeu, revenir dans l'appli ou l'admin qui change la rotation forcent toujours un rechargement)
+  fresh(FRESH);
 }
 function closeHub(){
   if(!hub||hub.hidden)return;hub.hidden=true;document.body.style.overflow=prevOverflow;clearInterval(watch);watch=null;
@@ -284,6 +286,7 @@ async function one(g){
   try{const s=await g.status();if(s){g.line=s.line;g.hot=!!s.hot;g.n=s.n||0;g.until=s.in!=null?Date.now()+s.in:0;g.pre=s.pre||"";}}catch(e){}
 }
 let busy=null,at=0,again=false;
+const FRESH=20000;
 // un appel pendant un rafraîchissement en relance un juste après (pour ne pas garder un état dépassé)
 function refresh(){
   if(busy){again=true;return busy;}
@@ -332,7 +335,7 @@ const ROOMS={
 function addRoom(k){
   const R=ROOMS[k];if(R.added)return;R.added=true;
   MAIN.add({id:"room-"+k,room:true,name:R.name,order:R.order,root:R.root,logo:R.logo,icon:"",open:R.hub.open,
-    status:async()=>{await R.hub.fresh(5000);const {week,fixed}=R.hub.names(),all=fixed.concat(week);
+    status:async()=>{await R.hub.fresh(20000);const {week,fixed}=R.hub.names(),all=fixed.concat(week);
       // « Cette semaine : Flying Monkey + L'Expédition » (jeux qui tournent d'abord, puis ceux toujours là)
       const line=rotOn()&&week.length?`Cette semaine : ${andList(week)}${fixed.length?" + "+andList(fixed):""}`:all.length<=4?andList(all):`${all.length} jeux ouverts`;
       return {line,hot:R.hub.hotCount()>0,n:R.hub.hotCount()};}});

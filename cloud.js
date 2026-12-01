@@ -275,12 +275,42 @@
   }};
   window.MF_READY = ready;
   /* fonctions côté serveur (boosters, bananes, achats) : le résultat fait foi */
-  window.MF_RPC = async (name, args) => {
+  const rpcOne = async (name, args) => {
     await ready;
     let t; const late = new Promise((_, no) => t = setTimeout(() => no(new Error("timeout")), 20000));
     const {data, error} = await Promise.race([sb.rpc(name, args || {}), late]).finally(() => clearTimeout(t));
     if (error) throw new Error(error.message || String(error));
     return data;
+  };
+  /* Lectures d'état sans argument (mf_<jeu>_status…) : celles lancées dans les mêmes 25 ms partent
+     en un seul appel mf_batch (supabase-v20-batch-status.sql) au lieu d'une requête par jeu.
+     Deux demandes identiques en cours partagent la même réponse. Si mf_batch échoue, on repasse
+     aux appels un par un. */
+  const BATCHABLE = n => /^mf_[a-z0-9]+_status$/.test(n) || n === "mf_state" || n === "mf_auctions" || n === "mf_notif_get";
+  let queue = null; const pending = new Map();
+  const flush = async () => {
+    const q = queue; queue = null;
+    const names = [...q.keys()];
+    const one = n => rpcOne(n, {}).then(q.get(n).ok, q.get(n).no);
+    if (names.length === 1) return one(names[0]);
+    let res = null;
+    try { res = await rpcOne("mf_batch", {p_calls: names}); } catch (e) { res = null; }
+    for (const n of names) {
+      const r = res && res[n], w = q.get(n);
+      if (!r) one(n);
+      else if ("err" in r) w.no(new Error(r.err));
+      else w.ok(r.ok);
+    }
+  };
+  window.MF_RPC = (name, args) => {
+    if (!BATCHABLE(name) || (args && Object.keys(args).length)) return rpcOne(name, args);
+    if (pending.has(name)) return pending.get(name);
+    const p = new Promise((ok, no) => {
+      if (!queue) { queue = new Map(); setTimeout(flush, 25); }
+      queue.set(name, {ok, no});
+    }).finally(() => pending.delete(name));
+    pending.set(name, p);
+    return p;
   };
 
   /* ---------- notifications (booster prêt, événements) ---------- */
