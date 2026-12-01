@@ -512,6 +512,12 @@ body.popsel{--psh:54px}
 .mktag.mkall{background:rgba(255,255,255,.07);color:#a89fbd}
 .afilt{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-bottom:10px}.afilt::-webkit-scrollbar{display:none}
 .afilt button{flex:none;appearance:none;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#e9e4f2;border-radius:999px;padding:7px 12px;font:700 13px var(--ui);cursor:pointer;border-left:4px solid var(--rc,rgba(255,255,255,.22))}
+.anew{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 10px;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#e9e4f2;font:700 14px var(--ui);text-align:left;cursor:pointer}
+.anew i{flex:none;position:relative;width:38px;height:22px;border-radius:11px;background:rgba(255,255,255,.2);transition:background .15s}
+.anew i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.anew[aria-pressed="true"]{border-color:#7ee2a8;background:rgba(126,226,168,.1)}
+.anew[aria-pressed="true"] i{background:#3fbf7f}.anew[aria-pressed="true"] i::after{transform:translateX(16px)}
+.anew small{margin-left:auto;font-weight:600;color:#a89fbd}
 .afilt button[aria-pressed="true"]{background:#ffd98a;color:#241a05;border-color:#ffd98a;border-left-color:var(--rc,#ffd98a)}
 .seg.adur{justify-self:start;grid-template-columns:repeat(3,1fr);width:210px;background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.2)}.seg.adur button{color:#e9e4f2}.seg.adur button[aria-pressed="true"]{background:#ffd98a;color:#241a05}
 .abid{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.abid input{width:96px;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font:700 15px var(--ui)}
@@ -4752,6 +4758,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function fmtLeft(ms){const s=Math.ceil(ms/1000);if(s<=0)return "terminée";const h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=s%60;
       return h?`${h} h ${String(m).padStart(2,"0")}`:m?`${m} min ${String(z).padStart(2,"0")}`:`${z} s`;}
     const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+    let newOnly=!!lsGet("mf-auc-newonly",false);  // filtre « seulement les cartes que je n'ai pas » (gardé sur le téléphone)
     let seenT=+lsGet("mf-auc-seen",0)||0;
     function badge(){const others=data.open.filter(x=>!mine(x)&&card(x.card));
       const n=others.filter(outbid).length+others.filter(x=>x.t>seenT&&!outbid(x)&&!lead(x)).length,b=$("mkBadge");b.hidden=!n;b.textContent=n;}
@@ -4796,7 +4803,9 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function priceLine(x){return x.top==null?`Mise de départ : <b>${ban(x.start)}</b> · aucune offre`
       :`Meilleure offre : <b>${ban(x.top)}</b> par <b>${lead(x)?"toi":who(x.topUid,x.topPseudo)}</b> · ${x.bids} enchère${x.bids>1?"s":""}`;}
     function renderAll(){
-      const all=data.open.filter(x=>!mine(x)&&card(x.card)).sort((a,b)=>(outbid(b)-outbid(a))||(a.ends-b.ends));
+      const every=data.open.filter(x=>!mine(x)&&card(x.card)).sort((a,b)=>(outbid(b)-outbid(a))||(a.ends-b.ends));
+      const nNew=every.filter(x=>!nOf(card(x.card))).length,all=newOnly?every.filter(x=>!nOf(card(x.card))):every;
+      const tog=every.length?`<button type="button" class="anew" id="mkNewOnly" aria-pressed="${newOnly}"><i aria-hidden="true"></i>Seulement les cartes que je n'ai pas<small>${nNew}/${every.length}</small></button>`:"";
       const cnt={};all.forEach(x=>{const r=card(x.card).rarity;cnt[r]=(cnt[r]||0)+1;});
       if(rarF&&!cnt[rarF])rarF="";
       const list=rarF?all.filter(x=>card(x.card).rarity===rarF):all;
@@ -4804,7 +4813,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       const chips=all.length>1&&Object.keys(cnt).length>1?`<div class="afilt" role="group" aria-label="Filtrer par rareté"><button type="button" data-rf="" aria-pressed="${!rarF}">Toutes · ${all.length}</button>${RARITIES.filter(R=>cnt[R.name]).map(R=>`<button type="button" data-rf="${esc(R.name)}" aria-pressed="${rarF===R.name}" style="--rc:${R.rainbow?"#c06bff":R.a}">${esc(R.name)} · ${cnt[R.name]}</button>`).join("")}${(window.MF_POP?MF_POP.rarities():[]).filter(R=>cnt[R.name+" Pop"]).map(R=>`<button type="button" data-rf="${esc(R.name+" Pop")}" aria-pressed="${rarF===R.name+" Pop"}" style="--rc:${R.color}">${esc(R.name)} Pop · ${cnt[R.name+" Pop"]}</button>`).join("")}</div>`:"";
       seenT=Math.max(seenT,...data.open.map(x=>+x.t||0));lsSet("mf-auc-seen",seenT);badge();
       body.innerHTML=`<p class="shint">Chaque vente dure 6, 12 ou 24 h, au choix du vendeur. Enchéris d'au moins 1 banane de plus que la meilleure offre : tes bananes sont mises de côté, et rendues si quelqu'un te dépasse. À la fin, la carte part au meilleur enchérisseur.</p>
-        ${chips}<div class="slist">${list.map(x=>{const c=card(x.card),missing=!nOf(c),n=need(x),me=lead(x),ob=outbid(x);
+        ${tog}${chips}<div class="slist">${list.map(x=>{const c=card(x.card),missing=!nOf(c),n=need(x),me=lead(x),ob=outbid(x);
           return `<div class="mkitem${ob?" can":""}">${thumb(c)}<div class="mkmain">
             <p><b>${who(x.uid,x.pseudo)}</b> vend ${label(c)} ${pill(c)}${missing?`<span class="mktag mknew">Tu ne l'as pas</span>`:`<span class="mktag">Tu l'as ×${nOf(c)}</span>`}</p>
             <p><small>${priceLine(x)}</small></p>
@@ -4812,10 +4821,12 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
             ${me?`<p class="amine">Tu mènes l'enchère avec ${ban(x.top)}.</p>`
               :`<div class="abid"><input type="number" inputmode="numeric" min="${n}" step="1" value="${n}" aria-label="Ton offre en bananes" data-amt="${x.id}"><span>🍌</span><button class="sbtn" data-bid="${x.id}">Enchérir</button></div>`}
             </div></div>`;}).join("")
-          ||`<p class="shint">Aucune vente en cours. Mets un de tes doubles aux enchères dans « Vendre » !</p>`}</div>`;
+          ||(newOnly&&every.length?`<p class="shint">Aucune vente d'une carte qui te manque pour le moment. Les ${every.length} vente${every.length>1?"s":""} en cours ${every.length>1?"concernent":"concerne"} des cartes que tu as déjà.</p>`
+            :`<p class="shint">Aucune vente en cours. Mets un de tes doubles aux enchères dans « Vendre » !</p>`)}</div>`;
       {const f=body.querySelector(".afilt");if(f){f.scrollLeft=keepX;const on=f.querySelector('[aria-pressed="true"]');
         if(on){const l=on.offsetLeft-f.offsetLeft,r=l+on.offsetWidth;if(l<f.scrollLeft)f.scrollLeft=l-8;else if(r>f.scrollLeft+f.clientWidth)f.scrollLeft=r-f.clientWidth+8;}}}
       body.querySelectorAll("[data-rf]").forEach(b=>b.addEventListener("click",()=>{rarF=b.dataset.rf;render();}));
+      {const t=$("mkNewOnly");if(t)t.addEventListener("click",()=>{newOnly=!newOnly;lsSet("mf-auc-newonly",newOnly);render();});}
       body.querySelectorAll("[data-bid]").forEach(b=>b.addEventListener("click",()=>bid(+b.dataset.bid,b)));
       body.querySelectorAll("[data-amt]").forEach(i=>i.addEventListener("input",()=>{const b=body.querySelector(`[data-bid="${i.dataset.amt}"]`);if(b){b.dataset.sure="";b.textContent="Enchérir";}}));}
     async function bid(id,b){if(busyMk)return;const x=data.open.find(o=>o.id===id),c=x&&card(x.card);if(!c)return;
