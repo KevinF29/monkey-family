@@ -723,6 +723,9 @@ body.popsel{--psh:54px}
 .slot.got{cursor:zoom-in;box-shadow:0 2px 5px rgba(0,0,0,.35)}
 .slot.got canvas{width:100%;height:100%;display:block;border-radius:inherit}
 .slot.got::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(125deg,rgba(255,255,255,.35),transparent 30%,transparent 70%,rgba(255,255,255,.18))}
+.slot.pop.got{box-shadow:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.slot.pop.got canvas{border-radius:0}
+.slot.pop.got::after{-webkit-mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;border-radius:0}
 .slot.foil::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;mix-blend-mode:color-dodge;opacity:.55;
   background:linear-gradient(115deg,transparent 25%,rgba(255,80,160,.6) 38%,rgba(255,220,90,.6) 45%,rgba(90,255,170,.6) 52%,rgba(80,190,255,.6) 59%,transparent 72%);background-size:300% 300%;animation:bfoil 4s linear infinite}
 @keyframes bfoil{from{background-position:100% 100%}to{background-position:0% 0%}}
@@ -3225,7 +3228,7 @@ body.popsel{--psh:54px}
       if(f.type==="page"){const p=PAGES[f.i];
         const slots=p.cards.map(c=>{if(!c)return `<div class="slot none"></div>`;const n=own(c),R=RofC(c);
           if(!n)return `<div class="slot empty${c.excl?" excl":""}"><span class="snum">${c.num}</span><span class="sq">${c.excl?"🏆":"?"}</span><span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</div>`;
-          return `<button type="button" class="slot got${R.foil?" foil":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${isFresh(c)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
+          return `<button type="button" class="slot got${c.pop?" pop":R.foil?" foil":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${isFresh(c)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
         const pad=Array.from({length:9-p.cards.length},()=>`<div class="slot none"></div>`).join("");
         return `<div class="sheet"><div class="phead"><span>${p.cat}${p.parts>1?` <small>${p.part}/${p.parts}</small>`:""}</span><span>p. ${f.i+1}</span></div><div class="pgrid">${slots}${pad}</div></div>`;}
       if(f.type==="inside")return `<div class="lining"><canvas class="medal sm" width="200" height="200"></canvas><span>${setName()}</span></div>`;
@@ -3512,17 +3515,24 @@ body.popsel{--psh:54px}
               if(c.excl){x.font=`400 ${W*.07}px ${F_U}`;x.globalAlpha=.75;x.fillText("🏆",sx+sw/2,sy+sh*.56);x.globalAlpha=1;x.font=`700 ${W*.022}px ${F_L}`;x.fillStyle="#8a6a12";x.fillText("RÉCOMPENSE",sx+sw/2,sy+sh*.72);}
               else{x.font=`400 ${W*.08}px ${F_D}`;x.fillStyle="rgba(43,36,51,.22)";x.fillText("?",sx+sw/2,sy+sh*.58);}
               x.beginPath();x.arc(sx+sw/2,sy+sh*.9,W*.011,0,PI*2);x.globalAlpha=.85;x.fillStyle=fillColorC(x,c,sx+sw/2,sy+sh*.9);x.fill();x.globalAlpha=1;WHO.draw(x,c,sx+sw/2,sy+sh*.78,W);continue;}
+            if(c.pop){popSlot(x,thumb(c,tw),sx,sy,sw,sh,W);}else{
             x.save();x.shadowColor="rgba(0,0,0,.35)";x.shadowBlur=W*.012;x.shadowOffsetY=W*.004;rr(x,sx,sy,sw,sh,rad);x.fillStyle="#222";x.fill();x.restore();
             x.save();rr(x,sx,sy,sw,sh,rad);x.clip();x.drawImage(thumb(c,tw),sx,sy,sw,sh);
-            const gl=x.createLinearGradient(sx,sy,sx+sw,sy+sh);gl.addColorStop(0,"rgba(255,255,255,.3)");gl.addColorStop(.3,"rgba(255,255,255,0)");gl.addColorStop(.7,"rgba(255,255,255,0)");gl.addColorStop(1,"rgba(255,255,255,.15)");x.fillStyle=gl;x.fillRect(sx,sy,sw,sh);x.restore();
+            const gl=x.createLinearGradient(sx,sy,sx+sw,sy+sh);gl.addColorStop(0,"rgba(255,255,255,.3)");gl.addColorStop(.3,"rgba(255,255,255,0)");gl.addColorStop(.7,"rgba(255,255,255,0)");gl.addColorStop(1,"rgba(255,255,255,.15)");x.fillStyle=gl;x.fillRect(sx,sy,sw,sh);x.restore();}
             if(hasForms(c))out.anim.push({c,sx,sy,sw,sh,rad,tw,W,nOwn,fresh:isFresh(c),sig:null});
             if(nOwn>1)pill(x,sx+sw+W*.008,sy+W*.004,"×"+nOwn,"#2b2433",W*.026,"right");
             if(isFresh(c))pill(x,sx+sw/2,sy+sh+W*.004,"NOUVEAU","#ff4f7a",W*.024);
             WHO.draw(x,c,sx+sw/2,sy+sh-W*.024,W);
-            if(R0.foil)out.foil.push(new T.Vector4(sx/W,1-(sy+sh)/H,sw/W,sh/H));
+            if(R0.foil&&!c.pop)out.foil.push(new T.Vector4(sx/W,1-(sy+sh)/H,sw/W,sh/H));
             out.regions.push({x:sx/W,y:sy/H,w:sw/W,h:sh/H,act:"card",id:c.id});}
           return out;}
         return out;}
+      /* carte Pop-Culture : ombre et reflet qui suivent la forme du cadre (pas de rectangle qui dépasse) */
+      let pscv=null;
+      function popSlot(x,img,sx,sy,sw,sh,W){const w=Math.max(2,Math.round(sw)),h=Math.max(2,Math.round(sh));
+        if(!pscv)pscv=document.createElement("canvas");pscv.width=w;pscv.height=h;const p=pscv.getContext("2d");p.clearRect(0,0,w,h);p.drawImage(img,0,0,w,h);
+        p.globalCompositeOperation="source-atop";const gl=p.createLinearGradient(0,0,w,h);gl.addColorStop(0,"rgba(255,255,255,.3)");gl.addColorStop(.3,"rgba(255,255,255,0)");gl.addColorStop(.7,"rgba(255,255,255,0)");gl.addColorStop(1,"rgba(255,255,255,.15)");p.fillStyle=gl;p.fillRect(0,0,w,h);p.globalCompositeOperation="source-over";
+        x.save();x.shadowColor="rgba(0,0,0,.35)";x.shadowBlur=W*.012;x.shadowOffsetY=W*.004;x.drawImage(pscv,sx,sy,sw,sh);x.restore();}
       function face(leaf,side){
         const key=leaf+":"+side+":"+st.TW;let e=st.cache.get(key);if(e)return e;
         const f=leaf==="lining"?{type:"lining"}:st.F[leaf]&&st.F[leaf][side==="f"?0:1];if(!f)return null;
