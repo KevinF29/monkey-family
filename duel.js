@@ -95,6 +95,20 @@ const CSS=`
 .du-hist .v{font-weight:700;white-space:nowrap}
 .du-hist .v.w{color:#8ff0a8}.du-hist .v.l{color:#ffab98}
 .du-hist small{display:block;font-size:11.5px;color:#d8b0a0}
+/* classement */
+.du-rank{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.du-rank li{border-radius:12px;background:rgba(0,0,0,.25);border:1px solid transparent}
+.du-rank li.me{border-color:rgba(255,210,63,.45);background:rgba(255,210,63,.08)}
+.du-rank li.open{background:rgba(0,0,0,.4)}
+.du-rank li>button{width:100%;display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:48px}
+.du-rk{font:400 18px "Titan One",sans-serif;text-align:center;color:#ffd23f}
+.du-nm{font-size:14.5px;line-height:1.3}
+.du-nm small{display:block;font-size:12px;font-weight:700;color:#d8b0a0}
+.du-rank .v{font-weight:700;white-space:nowrap}.du-rank .v.w{color:#8ff0a8}.du-rank .v.l{color:#ffab98}
+.du-tag{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:#5a1a12;color:#ffd23f;font-size:11px;font-weight:700;vertical-align:1px}
+.du-tag.k{background:#ffd23f;color:#3b1408}.du-tag.p{background:#7a2a1a;color:#ffd8c8}
+.du-bd{padding:0 12px 10px 12px;font-size:13.5px}
+.du-bd p{margin:2px 0}
 /* résultat */
 .du-ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,4,2,.82)}
 .du-card{width:min(400px,100%);background:#3a0e0a;border:2px solid #ffd23f;border-radius:20px;padding:18px 16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.5);animation:duPop .4s both}
@@ -174,8 +188,9 @@ function waitHTML(){const L=(S.live||[]).filter(d=>!myTurn(d));if(!L.length)retu
   return `<div class="du-d"><div class="du-dh"><b>${inv?`En attente de ${esc(d.name)}`:`${esc(d.name)} doit rejouer`}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
    <div class="du-row"><span class="du-sub">Ton coup secret : ${hand(d.mine)} ${MV[d.mine]?MV[d.mine].n:""}${inv?"":` · manche ${esc(d.round)}`}<br><span class="du-tm">${inv?"Invitation valable encore":"Forfait pour lui dans"} ${esc(dur(+d.dueAt-nowS()))}</span></span>
    ${inv?`<button type="button" class="du-lite" data-cancel="${d.id}"${busy?" disabled":""}>Retirer</button>`:""}</div></div>`;}).join("")}</div>`;}
-function friendLine(f){if(f.busy)return {t:online(f)?"en ligne · duel en cours":"duel en cours",live:false};if(online(f))return {t:"en ligne",live:true};
- return {t:f.seen?`vu ${ago(nowS()-+f.seen)}`:"pas encore vu",live:false};}
+function friendLine(f){const h=(+f.w||0)+(+f.l||0)?` · toi ${+f.w||0}-${+f.l||0}`:"";   // face-à-face : mes victoires - mes défaites
+ if(f.busy)return {t:(online(f)?"en ligne · duel en cours":"duel en cours")+h,live:false};if(online(f))return {t:"en ligne"+h,live:true};
+ return {t:(f.seen?`vu ${ago(nowS()-+f.seen)}`:"pas encore vu")+h,live:false};}
 function launchHTML(){const F=S.friends||[],left=(+S.perDay||3)-(+S.today||0),ban=bananas();
  if(pick.to&&!F.some(f=>f.uid===pick.to&&!f.busy))pick.to=null;
  if(pick.stake&&pick.stake>ban)pick.stake=null;
@@ -200,6 +215,31 @@ function histLine(d){const me=S.me_uid,win=d.winner===me,ties=(d.rounds||[]).len
   return `<li><span aria-hidden="true">${win?"🏆":"💥"}</span><span>${win?"Victoire":"Défaite"} contre <b>${esc(d.name)}</b><small>${how}${ties>0&&!d.forfeit?` · après ${ties} égalité${ties>1?"s":""}`:""} · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v ${win?"w":"l"}">${win?"+":"−"}${esc(win?2*d.stake:d.stake)} 🍌</span></li>`;}
  const t=d.status==="declined"?(d.me_a?`${esc(d.name)} a refusé`:`Tu as refusé ${esc(d.name)}`):d.status==="cancelled"?(d.me_a?`Duel retiré (${esc(d.name)})`:`${esc(d.name)} a retiré son duel`):`Expiré avec ${esc(d.name)}`;
  return `<li><span aria-hidden="true">${d.status==="expired"?"⌛":"↩️"}</span><span>${t}<small>mise rendue · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v">0 🍌</span></li>`;}
+/* ---------- classement des duellistes (mf_duel_board) ---------- */
+let BOARD=null,boardAt=0,boardKey="",openRow=null;
+async function loadBoard(force){const k=JSON.stringify(S&&S.stats||{});
+ if(!force&&BOARD&&k===boardKey&&Date.now()-boardAt<60000)return;
+ try{const r=await rpc("mf_duel_board");BOARD=r.board||[];boardAt=Date.now();boardKey=k;if(root&&!root.hidden&&!busy)render();}catch(e){}}
+function boardHTML(){if(!BOARD)return `<div class="du-box"><h3>Classement des duellistes</h3><p class="du-empty">Chargement…</p></div>`;
+ const me=S.me_uid,P=BOARD.filter(x=>+x.played>0),Z=BOARD.filter(x=>!+x.played),tot=P.reduce((n,x)=>n+ +x.played,0)/2;
+ if(!P.length)return `<div class="du-box"><h3>Classement des duellistes</h3><p class="du-empty">Personne n'a encore terminé de duel. Le premier vainqueur prendra la tête !</p></div>`;
+ const last=P[P.length-1],med=["🥇","🥈","🥉"];
+ const row=(x,i)=>{const isMe=x.uid===me,o=openRow===x.uid,st=+x.streak,f=(S.friends||[]).find(y=>y.uid===x.uid);
+  const badge=i===0&&+x.net>0?`<span class="du-tag k">👑 Roi du duel</span>`:(P.length>2&&x===last&&+x.net<0?`<span class="du-tag p">🐔 Pigeon</span>`:"");
+  const fire=st>=3?` <span title="${st} victoires de suite">🔥${st}</span>`:st<=-3?` <span title="${-st} défaites de suite">🥶${-st}</span>`:"";
+  const det=o?`<div class="du-bd">
+    <p>${st>0?`Série en cours : <b>${st} victoire${st>1?"s":""}</b>${st>=3?" 🔥":""}`:st<0?`Série en cours : <b>${-st} défaite${st<-1?"s":""}</b>${st<=-3?" 🥶":""}`:"Pas de série en cours"} · meilleure série : <b>${esc(x.best)}</b></p>
+    <p>Plus gros gain : <b>${esc(x.big)} 🍌</b>${+x.ff?` · forfaits : <b>${esc(x.ff)}</b>`:""}</p>
+    ${!isMe&&f?`<div class="du-row" style="margin-top:8px"><span>Toi contre ${esc(x.name)} : <b>${+f.w||0} V · ${+f.l||0} D</b></span>${!f.busy&&(S.open||ADMIN)&&(+S.perDay||3)>(+S.today||0)?`<button type="button" class="du-lite" data-dare="${esc(x.uid)}">Le défier ⚔️</button>`:""}</div>`:""}
+   </div>`:"";
+  return `<li class="${isMe?"me":""}${o?" open":""}"><button type="button" data-row="${esc(x.uid)}" aria-expanded="${o}">
+   <span class="du-rk">${i<3?med[i]:i+1}</span><span class="du-nm"><b>${esc(x.name)}</b>${isMe?' <span class="du-tag">toi</span>':""}${badge}${fire}<small>${esc(x.w)} V · ${esc(x.l)} D · ${esc(x.pct)} % de victoires</small></span>
+   <span class="v ${+x.net>0?"w":+x.net<0?"l":""}">${+x.net>0?"+":+x.net<0?"−":""}${esc(Math.abs(+x.net))} 🍌</span></button>${det}</li>`;};
+ return `<div class="du-box"><h3>Classement des duellistes<small>${tot} duel${tot>1?"s":""} joué${tot>1?"s":""}</small></h3>
+  <ol class="du-rank">${P.map(row).join("")}</ol>
+  ${Z.length?`<p class="du-sub" style="margin:8px 0 0">Pas encore de duel : ${Z.map(x=>esc(x.name)).join(", ")}</p>`:""}
+  <p class="du-sub" style="margin:6px 0 0;opacity:.8">Classés selon les bananes gagnées ou perdues en duel. Touche un joueur pour voir ses stats.</p></div>`;}
+
 function histHTML(){const H=S.hist||[],st=S.stats||{};
  return `<div class="du-box"><h3>Mes derniers duels<small>${esc(st.w||0)} V · ${esc(st.l||0)} D · ${+st.net>0?"+":+st.net<0?"−":""}${esc(Math.abs(+st.net||0))} 🍌</small></h3>
   ${H.length?`<ul class="du-hist">${H.map(histLine).join("")}</ul>`:`<p class="du-empty">Aucun duel pour l'instant. Lance le premier !</p>`}</div>`;}
@@ -207,7 +247,7 @@ function histHTML(){const H=S.hist||[],st=S.stats||{};
 function render(){if(!root||!S)return;
  $("#duBan").textContent=S.state?S.state.bananas:"…";$("#duDay").textContent=`${S.today||0}/${S.perDay||3}`;
  const y=$("#duMain").scrollTop;
- $("#duMain").innerHTML=turnHTML()+launchHTML()+waitHTML()+histHTML();
+ $("#duMain").innerHTML=turnHTML()+launchHTML()+waitHTML()+boardHTML()+histHTML();
  $("#duMain").scrollTop=y;
  if(ADMIN){const o=$("#duOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
   $("#duState").textContent=S.open?"Le Duel est ouvert à tous les joueurs (jeu de l'Arène, toujours là).":"Le Duel est visible par toi seulement.";}
@@ -253,12 +293,12 @@ function showResult(d){
 }
 
 /* ---------- actions ---------- */
-async function refresh(){try{take(await rpc("mf_duel_status"));render();}catch(e){toast(errText(e));}schedule();}
+async function refresh(){try{take(await rpc("mf_duel_status"));render();loadBoard();}catch(e){toast(errText(e));}schedule();}
 function schedule(){clearTimeout(poll);if(!root||root.hidden)return;
  const waiting=(S&&S.live||[]).some(d=>!myTurn(d));poll=setTimeout(refresh,waiting?10000:20000);}
 async function act(fn,args,msg){if(busy)return;busy=true;render();
  try{take(await rpc(fn,args));if(msg)toast(typeof msg==="function"?msg():msg);}catch(e){toast(errText(e));try{take(await rpc("mf_duel_status"));}catch(_){}}
- busy=false;render();schedule();ping();}
+ busy=false;render();schedule();ping();loadBoard();}
 function challenge(){const f=(S.friends||[]).find(x=>x.uid===pick.to);if(!f||!pick.stake||!pick.move)return;
  const n=f.name,st=pick.stake;
  act("mf_duel_challenge",{p_to:pick.to,p_stake:pick.stake,p_move:pick.move},()=>{pick.to=null;pick.move=null;return `Défi envoyé à ${n} pour ${st} 🍌 !`;});}
@@ -288,6 +328,7 @@ function build(){
    <li><b>Une seule manche</b> : ✊ bat ✌️, ✌️ bat ✋, ✋ bat ✊. Le gagnant <b>rafle les deux mises</b>.</li>
    <li><b>Égalité</b> : on rejoue, chacun a de nouveau 6 h. Celui qui ne rejoue pas à temps perd par <b>forfait</b> ; si aucun ne rejoue, le duel est annulé et chacun récupère sa mise.</li>
    <li><b>3 duels lancés par jour</b>, un seul duel à la fois entre deux mêmes potes. Relever un défi ne compte pas.</li>
+   <li><b>Classement</b> : les duellistes sont classés selon les bananes gagnées ou perdues en duel. Touche un joueur pour voir ses séries, son plus gros gain et ton bilan contre lui. Ses coups, eux, restent secrets.</li>
    <li>Le point vert 🟢 : ce pote a l'appli ouverte en ce moment (vu il y a moins de 2 min). Les notifications de duel suivent le réglage « enchères ».</li>
   </ul>
   <div id="duAdm" hidden><h3>Réglages admin</h3><p id="duState"></p>
@@ -315,6 +356,8 @@ function build(){
   else if(D.ans){ans[+D.ans]=+D.m;vib(10);render();}
   else if(D.go)play(+D.go);
   else if(D.no){const d=(S.live||[]).find(x=>x.id===+D.no);if(d&&window.confirm(`Refuser le duel de ${d.name} ?`))act("mf_duel_decline",{p_id:+D.no},"Duel refusé.");}
+  else if(D.row){openRow=openRow===D.row?null:D.row;render();}
+  else if(D.dare){pick.to=D.dare;openRow=null;render();const g=root.querySelector(`[data-to="${window.CSS&&window.CSS.escape?window.CSS.escape(D.dare):D.dare}"]`);if(g)g.scrollIntoView({block:"center",behavior:"smooth"});toast("Choisis ta mise et ton coup !");}
   else if(D.cancel)act("mf_duel_cancel",{p_id:+D.cancel},"Duel retiré : ta mise t'est rendue.");});
  setInterval(()=>{if(root&&!root.hidden&&S&&!busy&&!$(".du-ov"))render();},30000);
 }

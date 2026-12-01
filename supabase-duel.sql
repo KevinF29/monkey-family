@@ -559,3 +559,83 @@ end $$;
 
 revoke execute on function public._duel_can(uuid), public._duel_expire(bigint), public._duel_tick(), public._duel_tick_safe(),
   public._duel_end(bigint, uuid, boolean, text) from public, anon, authenticated;
+
+-- 01/12/2026 vers 15 h : statistiques des duellistes (demande de Kévin : « voir qui est fort et qui est nul »)
+--  - mf_duel_board() : classement de tous les potes (admin compris : il joue de vrais duels) à partir des duels terminés :
+--    victoires, défaites, % de victoires, bilan en bananes, plus gros gain, série en cours, meilleure série de victoires,
+--    forfaits (pas la répartition des coups : à la demande de Kévin, ce que chacun joue reste secret) ;
+--    tri : bilan en bananes, puis % de victoires, puis nombre de victoires ; ceux qui n'ont pas encore joué à la fin ;
+--  - _duel_info : chaque pote de la liste porte aussi le face-à-face avec moi (w = mes victoires contre lui, l = mes défaites).
+
+create or replace function public._duel_board()
+returns jsonb language sql stable security definer set search_path = public as $$
+  with p as (select uid from public._duel_people()),
+  res as (   -- un résultat par joueur et par duel terminé
+    select d.id, d.ended_at, x.uid, d.winner = x.uid as won, d.stake, d.forfeit, d.winner <> x.uid and d.forfeit as ff
+    from public.mf_duels d cross join lateral (values (d.a), (d.b)) x(uid)
+    where d.status = 'done'),
+  ord as (select r.*, row_number() over (partition by uid order by ended_at desc, id desc) rn,
+      row_number() over (partition by uid order by ended_at, id) - row_number() over (partition by uid, won order by ended_at, id) grp from res r),
+  cur as (   -- série en cours : nombre de résultats identiques au plus récent
+    select f.uid, f.won as last_won,
+      coalesce((select min(y.rn) from ord y where y.uid = f.uid and y.won <> f.won), (select max(z.rn) + 1 from ord z where z.uid = f.uid)) - 1 as streak
+    from ord f where f.rn = 1),
+  best as (select uid, max(n) as best from (select uid, grp, count(*) n from ord where won group by uid, grp) z group by uid)
+  select coalesce(jsonb_agg(row order by (row->>'played')::int = 0, (row->>'net')::int desc, (row->>'pct')::numeric desc, (row->>'w')::int desc, row->>'name'), '[]'::jsonb)
+  from (
+    select jsonb_build_object('uid', p.uid, 'name', public._duel_name(p.uid),
+      'played', count(r.id), 'w', count(r.id) filter (where r.won), 'l', count(r.id) filter (where not r.won),
+      'pct', case when count(r.id) > 0 then round(100.0 * count(r.id) filter (where r.won) / count(r.id)) else 0 end,
+      'net', coalesce(sum(case when r.won then r.stake else -r.stake end), 0),
+      'big', coalesce(max(case when r.won then 2 * r.stake end), 0),
+      'ff', count(r.id) filter (where r.ff),
+      'streak', coalesce((select case when c.last_won then c.streak else -c.streak end from cur c where c.uid = p.uid), 0),
+      'best', coalesce((select b.best from best b where b.uid = p.uid), 0)) as row
+    from p left join res r on r.uid = p.uid
+    group by p.uid) t $$;
+
+create or replace function public.mf_duel_board()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check();
+begin
+  if not public._duel_can(u) then raise exception 'duel_closed'; end if;
+  return jsonb_build_object('board', public._duel_board(), 'me_uid', u);
+end $$;
+
+create or replace function public._duel_info(p_uid uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare c public.mf_duel_cfg; t date := public._duel_today(); res jsonb;
+begin
+  select * into c from public.mf_duel_cfg where id = 1;
+  select jsonb_agg(public._duel_pub(d, p_uid) order by d.ended_at) into res
+    from public.mf_duels d where d.status <> 'invite' and d.status <> 'play'
+      and ((d.a = p_uid and not d.seen_a) or (d.b = p_uid and not d.seen_b));
+  return jsonb_build_object(
+    'open', coalesce(c.open, false), 'tiers', to_jsonb(c.tiers), 'waitMin', c.wait_min, 'perDay', c.per_day, 'onlineS', c.online_s,
+    'today', (select count(*) from public.mf_duels where a = p_uid and day = t and status not in ('declined', 'expired', 'cancelled')),
+    'friends', (select coalesce(jsonb_agg(jsonb_build_object('uid', p.uid, 'name', public._duel_name(p.uid),
+        'seen', (select (extract(epoch from s.at) * 1000)::bigint from public.mf_seen s where s.uid = p.uid),
+        'busy', exists(select 1 from public.mf_duels x where x.status in ('invite', 'play')
+          and ((x.a = p_uid and x.b = p.uid) or (x.a = p.uid and x.b = p_uid))),
+        'w', (select count(*) from public.mf_duels x where x.status = 'done' and x.winner = p_uid
+          and ((x.a = p_uid and x.b = p.uid) or (x.a = p.uid and x.b = p_uid))),
+        'l', (select count(*) from public.mf_duels x where x.status = 'done' and x.winner = p.uid
+          and ((x.a = p_uid and x.b = p.uid) or (x.a = p.uid and x.b = p_uid))))
+        order by (select s.at from public.mf_seen s where s.uid = p.uid) desc nulls last, public._duel_name(p.uid)), '[]'::jsonb)
+      from public._duel_people() p where p.uid <> p_uid),
+    'live', (select coalesce(jsonb_agg(public._duel_pub(d, p_uid) order by d.due_at), '[]'::jsonb)
+      from public.mf_duels d where d.status in ('invite', 'play') and (d.a = p_uid or d.b = p_uid)),
+    'hist', (select coalesce(jsonb_agg(public._duel_pub(d, p_uid) order by d.ended_at desc), '[]'::jsonb)
+      from (select * from public.mf_duels where status not in ('invite', 'play') and (a = p_uid or b = p_uid) order by ended_at desc limit 15) d),
+    'stats', (select jsonb_build_object('w', count(*) filter (where winner = p_uid), 'l', count(*) filter (where winner is not null and winner <> p_uid),
+        'net', coalesce(sum(case when winner = p_uid then stake when winner is not null then -stake else 0 end), 0))
+      from public.mf_duels where status = 'done' and (a = p_uid or b = p_uid)),
+    'results', coalesce(res, '[]'::jsonb),
+    'me_uid', p_uid,
+    'now', (extract(epoch from now()) * 1000)::bigint,
+    'state', public._state(p_uid));
+end $$;
+
+revoke execute on function public._duel_board(), public._duel_info(uuid) from public, anon, authenticated;
+revoke execute on function public.mf_duel_board() from public, anon;
+grant execute on function public.mf_duel_board() to authenticated;
