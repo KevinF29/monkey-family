@@ -4307,9 +4307,11 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     const ls=k=>{try{return +localStorage.getItem(k)||0;}catch(e){return 0;}};
     const seen={feed:ls("mf-seen-feed"),chat:ls("mf-seen-chat")};
     const mark=k=>{const arr=k==="feed"?feed:chat;const m=arr.reduce((a,x)=>Math.max(a,+x.t||0),seen[k]);seen[k]=m;try{localStorage.setItem("mf-seen-"+k,String(m));}catch(e){}};
-    const nameOf=u=>(players[u]&&players[u].pseudo)||(prof[u]&&prof[u].name)||"Un pote";
+    /* pseudo choisi + (vrai pseudo du compte) quand il est différent ; pas de parenthèses s'il contient déjà le vrai pseudo */
+    const nameOf=u=>{const d=String((players[u]&&players[u].pseudo)||"").trim(),r=String((prof[u]&&prof[u].name)||"").trim();
+      if(!d)return r||"Un pote";return r&&!d.toLowerCase().includes(r.toLowerCase())?`${d} (${r})`:d;};
     async function resolve(){if(!USER)return;const ids=[...new Set([...feed,...chat].map(x=>x.uid).concat(Object.keys(players)))].filter(i=>typeof i==="string"&&!(i in prof));
-      if(!ids.length)return;ids.forEach(i=>prof[i]=null);try{const ps=await USER.profiles(ids);Object.entries(ps||{}).forEach(([i,p])=>prof[i]=p);}catch(e){}render();}
+      if(!ids.length)return;ids.forEach(i=>prof[i]=null);try{const ps=await USER.profiles(ids);Object.entries(ps||{}).forEach(([i,p])=>prof[i]=p);}catch(e){}render();try{BOARD.update(players);}catch(e){}}
     function unread(k){const arr=k==="feed"?feed:chat;return arr.filter(x=>(+x.t||0)>seen[k]&&x.uid!==UID).length;}
     function badge(){const f=unread("feed"),c=unread("chat"),n=f+c,b=$("socialBadge");b.hidden=!n||!root.hidden;b.textContent=n>99?"99+":String(n);
       $("feedN").hidden=!f||tab==="feed";$("feedN").textContent=f;$("chatN").hidden=!c||tab==="chat";$("chatN").textContent=c;}
