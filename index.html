@@ -770,6 +770,7 @@ button.slot.pick{cursor:pointer;font:inherit;color:inherit;border-color:rgba(43,
 button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 .slot .spk{position:absolute;left:4%;right:4%;bottom:24%;font:700 clamp(8px,1.9vw,11px)/1.15 var(--ui);color:#6a6274;text-align:center}
 .slot.ok .spk{color:#1f7a4a}
+.binder:has(.bpick:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
 .bpick{display:flex;align-items:center;gap:10px;margin:6px auto 0;max-width:560px;width:calc(100% - 16px);padding:8px 8px 8px 14px;border-radius:12px;background:#ffd98a;color:#241a05;font:700 14px/1.3 var(--ui)}
 .bpick span{flex:1}.bpick button{flex:none;appearance:none;border:0;border-radius:999px;background:#241a05;color:#ffd98a;padding:7px 12px;font:700 13px var(--ui);cursor:pointer}
 .slot.none{background:rgba(43,36,51,.03);border:1px solid rgba(43,36,51,.08)}
@@ -3305,7 +3306,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       return L;
     }
     function layout(){
-      const vw=root.clientWidth,vh=root.clientHeight-(window.innerWidth<600?118:132);
+      const bp=$("bpick"),vw=root.clientWidth,vh=root.clientHeight-(window.innerWidth<600?118:132)-(bp&&!bp.hidden?bp.offsetHeight+6:0);  // bandeau du mode choix
       B.spread=vw>=820;
       const pw=Math.floor(Math.min(B.spread?(vw-32)/2:vw-(vw<600?8:32),vh/1.47,B.spread?520:560));B.pw=pw;
       book.style.setProperty("--pw",pw+"px");book.style.setProperty("--ph",Math.round(pw*1.47)+"px");
