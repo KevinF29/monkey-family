@@ -22,7 +22,8 @@
   const css=document.createElement("style");
   css.textContent=`
 .socialbtn.cofbtn{padding:0;overflow:visible}
-.cofbtn svg{width:36px;height:34px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.cofbtn svg,.cofbtn img{width:36px;height:34px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.cofbtn img,.cwd img{object-fit:cover;object-position:50% 88%}
 .cofbtn .cofdot{position:absolute;top:-2px;right:-2px;width:14px;height:14px;border-radius:50%;background:#ff4b45;border:2px solid #fff;animation:advping 1.8s ease-out infinite}
 .cofbtn[hidden],.cofdot[hidden]{display:none!important}
 .cof{position:fixed;inset:0;z-index:150;overflow-y:auto;overscroll-behavior:contain;color:#f3efe2;font-family:Barlow,var(--ui),sans-serif;
@@ -30,18 +31,21 @@
 .cof::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.25;
   background:repeating-linear-gradient(0deg,transparent 0 46px,rgba(0,0,0,.35) 46px 48px),repeating-linear-gradient(90deg,transparent 0 94px,rgba(0,0,0,.3) 94px 96px)}
 .cof[hidden]{display:none}
+.cof.bg{background:linear-gradient(180deg,rgba(10,14,8,.45) 0%,rgba(10,14,8,.35) 30%,rgba(8,10,6,.7) 60%,rgba(6,8,4,.92) 100%),url(packs/coffre-fond.webp) center top/cover no-repeat,#141c12}
+.cof.bg::before{display:none}
+.cofh img{display:block;width:min(100%,440px);height:auto;margin:0 auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
+.cofh.ti{font-size:0;margin:0 0 2px}
 body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{display:none}
 .cofwrap{position:relative;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 14px calc(env(safe-area-inset-bottom,0px) + 28px);text-align:center}
 .cofx{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:3;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(16,24,14,.75);color:#fff;font-size:18px;cursor:pointer}
-.cofkick{margin:6px 0 0;padding:0 50px;line-height:1.3!important;font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#d9c48a}
+.cofkick{margin:6px 0 0;padding:0 50px;line-height:1.3!important;font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ffe3a0;text-shadow:0 1px 2px #000,0 0 10px rgba(0,0,0,.8)}
 .cofh{margin:6px 0 4px;font:400 clamp(28px,8vw,40px)/1.05 "Titan One",cursive;color:#ffe08a;text-shadow:0 3px 0 #6b4a12,0 8px 18px rgba(0,0,0,.5)}
-.cofsub{margin:0 0 14px;color:#e8dfc4;font-weight:600}
-.cofweek{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 0 18px;padding:10px 8px;border-radius:16px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.cofsub{margin:0 0 14px;color:#fff6e0;font-weight:700;text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.85)}
+.cofweek{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 0 18px;padding:10px 8px;border-radius:16px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .cwd{display:grid;justify-items:center;gap:3px;font:700 12px/1 "Barlow Condensed",sans-serif;letter-spacing:.05em;color:#bfb79c;position:relative}
-.cwd svg{width:min(40px,100%);height:34px}
+.cwd svg,.cwd img{width:min(40px,100%);height:34px}
 .cwd small{font:600 11px/1 Barlow,sans-serif;color:#9d977f;letter-spacing:0}
-.cwd.future svg{opacity:.45;filter:grayscale(.3)}
-.cwd.missed svg{opacity:.35;filter:grayscale(1)}
+.cwd.future svg,.cwd.future img{opacity:.45;filter:grayscale(.3)}
 .cwd.today{color:#ffe08a}.cwd.today small{color:#ffe08a}
 .cwd.today::before{content:"";position:absolute;inset:-6px -2px;border-radius:12px;box-shadow:0 0 0 2px #ffd447,0 0 16px rgba(255,212,71,.45)}
 .cwd .mk{position:absolute;top:12px;font:800 15px/1 Barlow,sans-serif;text-shadow:0 1px 2px #000}
@@ -49,6 +53,14 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 .cofrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end;margin:0 0 6px;min-height:200px}
 .cch{position:relative;border:0;background:transparent;padding:104px 0 0;cursor:pointer;color:inherit;font:inherit;-webkit-tap-highlight-color:transparent}
 .cch:disabled{cursor:default}
+.cch.im{padding-top:84px}
+.cch .cimg{position:relative;display:block;width:100%;aspect-ratio:1;filter:drop-shadow(0 10px 10px rgba(0,0,0,.5))}
+.cch .cimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .22s}
+.cch .cimg .c1{opacity:0}
+.cch.open .cimg .c0{opacity:0}.cch.open .cimg .c1{opacity:1}
+.cch.open.mine .cimg{filter:drop-shadow(0 0 16px rgba(255,214,90,.75)) drop-shadow(0 10px 10px rgba(0,0,0,.5))}
+.cch.opening .cimg{animation:cofpop .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes cofpop{40%{transform:scale(1.1) translateY(-6px)}}
 .cch svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 10px 10px rgba(0,0,0,.5))}
 .cch .lid{transform-box:fill-box;transform-origin:85% 100%;transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
 .cch .shine{opacity:0;transition:opacity .4s}
@@ -65,9 +77,15 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 .cch.other{opacity:.55;filter:saturate(.6)}
 .cch.mine .prz b{color:#ffe08a}
 .cch.mine::after{content:"Ton choix";position:absolute;left:50%;bottom:-18px;translate:-50% 0;font:700 12px/1 "Barlow Condensed",sans-serif;letter-spacing:.06em;color:#ffe08a;white-space:nowrap}
-.coflots{margin:22px 0 4px;color:#d8cfb2;font-size:14px}
+.coflots{margin:22px 0 4px;color:#efe6c8;font-size:14px;text-shadow:0 1px 3px #000}
 .coflots b{color:#fff}
 .cofnote{margin:8px 4px 0;color:#c9c1a6;font-size:14px;min-height:1.3em}
+.cofguide{display:flex;align-items:flex-end;gap:6px;max-width:460px;margin:14px auto 0}
+.cofguide img{width:86px;height:auto;flex:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+.cofguide img[hidden]{display:none}
+.cofguide .cofnote{position:relative;flex:1;margin:0 0 18px;padding:10px 12px;border-radius:14px;background:rgba(255,246,222,.95);color:#3b2a12;font-weight:600;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.cofguide img:not([hidden])+.cofnote::before{content:"";position:absolute;left:-8px;bottom:14px;border:8px solid transparent;border-right-color:rgba(255,246,222,.95);border-left:0}
+@media (max-height:600px){.cofguide img{display:none}}
 .cofbtnok{appearance:none;border:0;border-radius:14px;padding:13px 26px;margin-top:14px;font:700 17px Barlow,sans-serif;cursor:pointer;min-height:48px;background:#ffd447;color:#2e1d00;box-shadow:0 6px 0 #b8860b}
 .cofbtnok[hidden]{display:none}
 .cofadm{margin:22px auto 0;padding:10px;border-radius:12px;border:1px dashed rgba(255,255,255,.3);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;font-size:13px;color:#ddd}
@@ -75,7 +93,7 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 .cofadm[hidden]{display:none}
 .cwheel{display:block;width:54px;height:54px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.6);animation:cofspin 3s linear infinite}
 @keyframes cofspin{to{rotate:360deg}}
-.cofrw{position:fixed;inset:0;z-index:5;display:grid;place-items:center;align-content:center;gap:16px;padding:20px;text-align:center;background:radial-gradient(circle at 50% 45%,rgba(120,200,255,.35),rgba(6,12,20,.95) 70%)}
+.cofrw{position:fixed;inset:0;z-index:5;display:grid;place-items:center;align-content:center;gap:16px;padding:20px;text-align:center;background:radial-gradient(circle at 50% 45%,rgba(34,64,104,.96),rgba(5,10,18,.98) 70%)}
 .cofrw[hidden]{display:none}
 .cofrw h3{margin:0;font:400 clamp(24px,7vw,44px)/1.05 "Titan One",cursive;color:#ffe08a;text-shadow:0 4px 0 #6b3f1d,0 0 24px rgba(0,0,0,.6);transform:rotate(-3deg)}
 .cofrw .wh{position:relative;width:min(78vw,320px);aspect-ratio:1}
@@ -86,7 +104,7 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 @keyframes cofpack{from{transform:scale(.2) rotate(-200deg);opacity:0}}
 .cofrw p{margin:0;font-weight:700;font-size:17px;text-shadow:0 1px 3px #000;max-width:32ch}
 @media (prefers-reduced-motion:reduce){.cwheel,.cofrw .bo{animation:none}}
-@media (prefers-reduced-motion:reduce){.cofrow.pick .cch,.cofbtn .cofdot{animation:none}.cch .lid,.cch .prz{transition:none}}
+@media (prefers-reduced-motion:reduce){.cofrow.pick .cch,.cofbtn .cofdot,.cch.opening .cimg{animation:none}.cch .lid,.cch .prz,.cch .cimg img{transition:none}}
 `;
   document.head.appendChild(css);
 
@@ -112,6 +130,20 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
         <rect x="10" y="44" width="100" height="6" fill="${T.dark}" opacity=".35"/>
       </g>${sparkle}</svg>`;}
 
+  /* ---------- images de Kévin (packs/coffre-*.webp) ; tant qu'une image manque, le dessin SVG la remplace ---------- */
+  const P="packs/",SHUT=new Set(),OPEN=new Set();let imgsAsked=false,TITLE_OK=false;
+  function load(src){return new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth>0);i.onerror=()=>r(false);i.src=src;});}
+  function preload(){if(imgsAsked)return;imgsAsked=true;
+    const again=()=>{if(!root.hidden&&!busy&&ST)render();};
+    for(let t=1;t<=7;t++){load(`${P}coffre-${t}.webp`).then(ok=>{if(!ok)return;SHUT.add(t);if(t===5)btnIcon();
+        load(`${P}coffre-${t}-ouvert.webp`).then(o=>{if(o){OPEN.add(t);again();}});});}
+    load(P+"coffre-titre.webp").then(ok=>{TITLE_OK=ok;if(ok){const h=$("cofH");h.classList.add("ti");h.innerHTML=`<img src="${P}coffre-titre.webp" alt="Le Coffre du Temple">`;}});
+    load(P+"coffre-fond.webp").then(ok=>{if(ok)root.classList.add("bg");});
+    load(P+"coffre-singe.webp").then(ok=>{if(ok){const g=$("cofSinge");g.src=P+"coffre-singe.webp";g.hidden=false;}});}
+  const miniArt=t=>SHUT.has(t)?`<img src="${P}coffre-${t}.webp" alt="">`:chestSVG(t,true);
+  const bigArt=t=>SHUT.has(t)&&OPEN.has(t)?`<span class="cimg"><img class="c0" src="${P}coffre-${t}.webp" alt=""><img class="c1" src="${P}coffre-${t}-ouvert.webp" alt=""></span>`:chestSVG(t);
+  function btnIcon(){const s=btn.querySelector("svg");if(s)s.outerHTML=`<img src="${P}coffre-5.webp" alt="">`;}
+
   /* ---------- page ---------- */
   const btn=document.createElement("button");btn.type="button";btn.className="socialbtn gearbtn cofbtn";btn.id="cofBtn";btn.hidden=true;
   btn.setAttribute("aria-label","Coffre du Temple");btn.innerHTML=chestSVG(5,true)+`<span class="cofdot" id="cofDot" hidden></span>`;
@@ -119,13 +151,13 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
   root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");root.setAttribute("aria-label","Coffre du Temple");
   root.innerHTML=`<button type="button" class="cofx" id="cofClose" aria-label="Fermer le coffre">✕</button>
     <div class="cofwrap">
+      <h2 class="cofh" id="cofH">Le Coffre du Temple</h2>
       <p class="cofkick" id="cofKick"></p>
-      <h2 class="cofh">Le Coffre du Temple</h2>
       <p class="cofsub" id="cofSub"></p>
       <div class="cofweek" id="cofWeek"></div>
       <div class="cofrow" id="cofRow"></div>
       <p class="coflots" id="cofLots"></p>
-      <p class="cofnote" id="cofNote" aria-live="polite"></p>
+      <div class="cofguide"><img id="cofSinge" alt="" hidden><p class="cofnote" id="cofNote" aria-live="polite"></p></div>
       <button type="button" class="cofbtnok" id="cofOk" hidden>Super !</button>
       <div class="cofadm" id="cofAdm" hidden></div>
     </div>
@@ -147,16 +179,16 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
   const nextName=t=>TIERS[Math.min(7,t+1)].name.toLowerCase();
 
   function renderWeek(){const w=ST.track||[];
-    $("cofWeek").innerHTML=w.map(x=>`<div class="cwd ${x.s}">J${x.t}${chestSVG(x.t,true)}<span class="mk">${x.s==="done"?"✓":""}</span><small>${TIERS[x.t].short}</small></div>`).join("");}
+    $("cofWeek").innerHTML=w.map(x=>`<div class="cwd ${x.s}">J${x.t}${miniArt(x.t)}<span class="mk">${x.s==="done"?"✓":""}</span><small>${TIERS[x.t].short}</small></div>`).join("");}
   function render(){if(!ST)return;const t=+ST.tier||1,T=TIERS[t],c=ST.claimed;
     const sk=+ST.streak||0;
     $("cofKick").textContent=`Jour ${t} · ${T.name}${sk>=7?` · Série de ${sk+(c?0:1)} jours`:""}`;
     $("cofSub").textContent=c?"Coffre du jour ouvert !":"Choisis un coffre : un seul s'ouvre aujourd'hui.";
     renderWeek();
-    const row=$("cofRow");row.className="cofrow"+(c?"":" pick");
+    const row=$("cofRow");row.className="cofrow"+(c?"":" pick");const bigOk=SHUT.has(t)&&OPEN.has(t);
     row.innerHTML=[0,1,2].map(i=>{const p=c&&c.lots?c.lots[i]:null;
-      return `<button type="button" class="cch${c?" open "+(i===c.slot?"mine":"other"):""}" data-i="${i}" ${c?"disabled":""} aria-label="${c?(i===c.slot?"Ton coffre : ":"Contenait : ")+label(p):"Ouvrir le coffre "+(i+1)}">
-        <span class="prz">${p?prizeArt(p)+`<b>${short(p)}</b>`:""}</span>${chestSVG(t)}</button>`;}).join("");
+      return `<button type="button" class="cch${bigOk?" im":""}${c?" open "+(i===c.slot?"mine":"other"):""}" data-i="${i}" ${c?"disabled":""} aria-label="${c?(i===c.slot?"Ton coffre : ":"Contenait : ")+label(p):"Ouvrir le coffre "+(i+1)}">
+        <span class="prz">${p?prizeArt(p)+`<b>${short(p)}</b>`:""}</span>${bigArt(t)}</button>`;}).join("");
     const lots=(ST.lots||[]).map(p=>`<b>${short(p)}</b>`).join(" · ");
     $("cofLots").innerHTML=c?"":`Dans ces coffres : ${lots}`;
     $("cofNote").textContent=c?(t>=7?"Tour complet ! Reviens demain : un nouveau tour commence avec un coffre en bois.":`Reviens demain pour un ${nextName(t)} ! Si tu rates un jour, tu repars du bois.`)
@@ -197,14 +229,14 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
     if(!reduce)await el.animate([{rotate:"0deg"},{rotate:"-6deg"},{rotate:"6deg"},{rotate:"-4deg"},{rotate:"0deg"}],{duration:450}).finished.catch(()=>{});
     let res;
     try{res=await window.MF_RPC("mf_chest_claim",{p_slot:i});}
-    catch(e){busy=false;const m=String(e&&e.message||e);
+    catch(e){busy=false;const m=String(e&&e.message||e);render();
       $("cofNote").textContent=/already/.test(m)?"Tu as déjà ouvert le coffre du jour.":/closed/.test(m)?"Le Coffre du Temple est fermé pour le moment.":"Connexion impossible : réessaie dans un instant.";
-      refresh();return;}
+      if(/already|closed/.test(m))refresh();return;}  // coupure réseau : on garde le message et les coffres restent cliquables
     try{window.MF_APPLY&&window.MF_APPLY(res.state);}catch(e){}
     const p=res.prize,lots=res.lots||[];
-    if(p[0]==="rwheel"){el.querySelector(".prz").innerHTML=prizeArt(["rwheel"])+`<b>Roulette !</b>`;el.classList.add("open","mine");burst(el);
+    if(p[0]==="rwheel"){el.querySelector(".prz").innerHTML=prizeArt(["rwheel"])+`<b>Roulette !</b>`;el.classList.add("open","mine","opening");burst(el);
       await new Promise(r=>setTimeout(r,reduce?0:900));await roulette(p[1]);}
-    el.querySelector(".prz").innerHTML=prizeArt(p)+`<b>${short(p)}</b>`;el.classList.add("open","mine");burst(el);
+    el.querySelector(".prz").innerHTML=prizeArt(p)+`<b>${short(p)}</b>`;el.classList.add("open","mine","opening");burst(el);
     $("cofSub").textContent=`Tu gagnes ${label(p)} !`;
     $("cofNote").textContent=p[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":p[0]==="pack"?(p[1]>1?"Ils t'attendent dans ton stock de boosters.":"Il t'attend dans ton stock de boosters."):`Il t'attend dans l'onglet Booster : 1 carte ${p[1]} garantie !`;
     $("cofLots").innerHTML="";
@@ -230,7 +262,7 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 
   async function refresh(){if(typeof window.MF_RPC!=="function")return;let s;
     try{s=await window.MF_RPC("mf_chest_status");}catch(e){return;}
-    const newDay=ST&&s&&ST.day!==s.day;ST=s;if(newDay)autoTried=false;
+    const newDay=ST&&s&&ST.day!==s.day;ST=s;if(newDay)autoTried=false;if(ST&&ST.active)preload();
     badge();if(!root.hidden&&!busy)render();setTimeout(autoOpen,1200);}
   function show(){if(!ST||!ST.active)return;render();root.hidden=false;root.scrollTop=0;$("cofClose").focus();}
   function hide(){root.hidden=true;try{btn.focus();}catch(e){}}

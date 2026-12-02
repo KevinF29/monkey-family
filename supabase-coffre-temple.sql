@@ -149,3 +149,7 @@ revoke execute on function public.mf_chest_admin(text, int) from public, anon;
 grant execute on function public.mf_chest_status() to authenticated;
 grant execute on function public.mf_chest_claim(int) to authenticated;
 grant execute on function public.mf_chest_admin(text, int) to authenticated;
+
+-- chemin de recherche fixé (avis de sécurité Supabase)
+alter function public._chest_lots(int) set search_path = public;
+alter function public._chest_today() set search_path = public;
