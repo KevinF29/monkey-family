@@ -4356,7 +4356,9 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
           L=a=>{a=a.map(k=>`<b>${esc(N[k]||k)}</b>`);return a.length>1?a.slice(0,-1).join(", ")+" et "+a[a.length-1]:a[0]||"surprise";},
           all=Array.isArray(x.games)?x.games:[],ar=Array.isArray(x.arena)?x.arena:null;
         // depuis le 30/11/2026 : jeux du Casino et jeu de l'Arène dans la même annonce
-        const t=ar?`Nouveaux jeux de la semaine ! Au Casino : ${L(all.filter(k=>!ar.includes(k)))}${ar.length?` · dans l'Arène : ${L(ar)}`:""}`:`Nouveaux jeux de la semaine au Casino : ${L(all)} !`;
+        // depuis le 02/12/2026 : jeux du jour, changement à 18 h (x.day)
+        const per=x.day?"du jour":"de la semaine";
+        const t=ar?`Nouveaux jeux ${per} ! Au Casino : ${L(all.filter(k=>!ar.includes(k)))}${ar.length?` · dans l'Arène : ${L(ar)}`:""}`:`Nouveaux jeux ${per} au Casino : ${L(all)} !`;
         return `<div class="fitem"><span class="fi" aria-hidden="true">🎰</span><p>${t}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
       if(x.kind==="bj"){const v=+x.v||0,t=x.r==="monkey"?`${who} a sorti un <b>MONKEY BLACKJACK</b> à MonkeyJack 21 : +${fmt(v)} 🍌 !`:x.r==="bj"?`${who} a fait <b>blackjack</b> à MonkeyJack 21 : +${fmt(v)} 🍌`:`${who} a battu le singe croupier${x.dbl?" en doublant sa mise":""} : +${fmt(v)} 🍌`;
         return `<div class="fitem"><span class="fi" aria-hidden="true">🃏</span><p>${t}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}

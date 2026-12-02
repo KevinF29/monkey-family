@@ -215,7 +215,7 @@ function render(){if(!root)return;
  $("#vpHelp").textContent=phase==="hold"?"Touche les cartes à garder, puis échange.":"";
  $("#vpHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(h)}</li>`).join("");
  if(ADMIN){const o=$("#vpOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
-  $("#vpState").textContent=S.open?"Le poker est ouvert aux joueurs (s'il est dans les jeux de la semaine).":"Le poker est visible par toi seulement.";}}
+  $("#vpState").textContent=S.open?"Le poker est ouvert aux joueurs (s'il est dans les jeux du jour).":"Le poker est visible par toi seulement.";}}
 function msg(t,w){const m=$(".vp-msg");m.textContent=t;m.classList.toggle("win",!!w);}
 let tt=0;function toast(t){const e=$(".vp-toast");e.textContent=t;e.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("on"),3500);}
 function showHand(h){C=h.c.slice();held=[false,false,false,false,false];phase="hold";

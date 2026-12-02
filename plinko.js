@@ -223,7 +223,7 @@ function render(){if(!root)return;const st=S&&S.state;
  $("#pkHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(h)}</li>`).join("");
  odds();
  if(ADMIN){const o=$("#pkOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
-  $("#pkState").textContent=S.open?"Le Plinko est ouvert aux joueurs (s'il est dans les jeux de la semaine).":"Le Plinko est visible par toi seulement.";
+  $("#pkState").textContent=S.open?"Le Plinko est ouvert aux joueurs (s'il est dans les jeux du jour).":"Le Plinko est visible par toi seulement.";
   const f=$("#pkF");if(document.activeElement!==f)f.value=S.force==null?"":String(S.force);
   const fr=$("#pkFR");if(document.activeElement!==fr)fr.value=S.forceR||"";}}
 function binom(n,k){let c=1;for(let i=1;i<=k;i++)c=c*(n-k+i)/i;return c;}

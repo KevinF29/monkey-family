@@ -1,8 +1,10 @@
 /* Monkey Family — Salle de jeux (Casino et Arène)
    Un seul bouton rond sous le Classement ouvre la salle de jeux, avec deux sous-menus :
-     - « Casino » : les jeux contre la banque, 3 tirés au hasard chaque lundi (liste pool du serveur) ;
-     - « L'Arène » : la Monkey Run (toujours là) et un jeu compétitif par semaine (arena_pool : Flying, Coco Ninja, Rush, Jump) ; L'Expédition et La Criée retirées le 01/12 (arena_alt vide)
-       et 1 jeu compétitif qui tourne chaque lundi (liste arena_pool) ; bouton 🏆 en haut à droite = classement du jeu compétitif.
+     - « Casino » : les jeux contre la banque, 3 tirés au hasard chaque jour à 18 h (liste pool du serveur) ;
+     - « L'Arène » : la Monkey Run (toujours là) et UN jeu compétitif par jour, chacun son tour, changement à 18 h
+       (arena_pool : Flying, Coco Ninja, Rush, Jump) ; L'Expédition et La Criée retirées le 01/12 (arena_alt vide) ;
+       bouton 🏆 en haut à droite = classement du jeu compétitif.
+   « Jeux du jour » depuis le 02/12/2026 (avant : jeux de la semaine, changement le lundi).
    Chaque jeu s'inscrit lui-même avec MF_CASINO.add({...}) une fois ses droits vérifiés : la liste HUB_OF l'envoie dans la bonne salle.
    La rotation est décidée par le serveur (mf_casino_status) ; l'admin la règle avec le ⚙ de la salle de jeux.
    La pastille rouge du bouton compte les jeux qui ont quelque chose pour le joueur (ticket gratuit, résultat de course non vu…). */
@@ -156,7 +158,7 @@ function badge(){
 function build(){
   ensureCss();
   hub=document.createElement("div");hub.id=K.rootId;hub.className="cs-hub"+(K.cls?" "+K.cls:"");hub.hidden=true;hub.setAttribute("role","dialog");hub.setAttribute("aria-modal","true");hub.setAttribute("aria-label",K.name);
-  hub.innerHTML=`<div class="cs-top"><h2>${K.logo?`<img src="${K.logo}" alt="${esc(K.alt)}">`:`<span class="cs-title">${esc(K.name)}<span class="cs-sub">${esc(K.sub||"")}</span></span>`}</h2>${K.admin?`<button type="button" class="cs-adm" id="csAdm" aria-label="Réglages de la rotation" hidden>⚙</button>`:""}<button type="button" class="cs-x${K.parent?" back":""}" aria-label="${K.parent?"Retour à la salle de jeux":"Fermer"}">${K.parent?"‹":"✕"}</button>${K.rank?`<button type="button" class="cs-rank" aria-label="Classement du jeu de la semaine" title="Classement">${CUP}</button>`:""}</div>
+  hub.innerHTML=`<div class="cs-top"><h2>${K.logo?`<img src="${K.logo}" alt="${esc(K.alt)}">`:`<span class="cs-title">${esc(K.name)}<span class="cs-sub">${esc(K.sub||"")}</span></span>`}</h2>${K.admin?`<button type="button" class="cs-adm" id="csAdm" aria-label="Réglages de la rotation" hidden>⚙</button>`:""}<button type="button" class="cs-x${K.parent?" back":""}" aria-label="${K.parent?"Retour à la salle de jeux":"Fermer"}">${K.parent?"‹":"✕"}</button>${K.rank?`<button type="button" class="cs-rank" aria-label="Classement du jeu du jour" title="Classement">${CUP}</button>`:""}</div>
     <div class="cs-list"></div>${K.rank?`<div class="cs-panel cs-rpanel" hidden role="dialog" aria-label="Classement"><div class="cs-pbox"></div></div>`:""}${K.admin?`<div class="cs-panel" id="csPanel" hidden role="dialog" aria-label="Rotation des jeux"><div class="cs-pbox" id="csPbox"></div></div>`:""}<p class="cs-note">${esc(K.note)}</p>`;
   document.body.appendChild(hub);
   hub.querySelector(".cs-x").addEventListener("click",closeHub);
@@ -167,10 +169,10 @@ function build(){
 }
 const when=g=>g.pre+dur(g.until-Date.now());
 const card=(g,off)=>`<button type="button" class="cs-card${g.hot&&!off?" hot":""}${off?" off":""}" data-id="${g.id}"><span class="cs-ic">${g.icon}</span>
-    <span class="cs-tx"><b>${esc(g.name)}</b><span>${esc(off?"Hors rotation cette semaine (visible par toi seul)":g.line||"…")}</span>${g.until&&!off?`<span class="cs-when">${CLOCK}<i>${esc(when(g))}</i></span>`:""}</span><span class="cs-go" aria-hidden="true">›</span><i class="cs-dot"></i></button>`;
+    <span class="cs-tx"><b>${esc(g.name)}</b><span>${esc(off?"Hors rotation aujourd'hui (visible par toi seul)":g.line||"…")}</span>${g.until&&!off?`<span class="cs-when">${CLOCK}<i>${esc(when(g))}</i></span>`:""}</span><span class="cs-go" aria-hidden="true">›</span><i class="cs-dot"></i></button>`;
 const room=g=>`<button type="button" class="cs-room${g.n?" hot":""}" data-id="${g.id}" aria-label="${esc(g.name+(g.n?` : ${g.n} jeu${g.n>1?"x":""} t'attend${g.n>1?"ent":""}`:""))}">
     <img src="${g.logo}" alt=""><span class="cs-rl">${esc(g.line||"…")}</span><span class="cs-go" aria-hidden="true">›</span>${g.n?`<i class="cs-num">${g.n}</i>`:""}</button>`;
-const weekSec=()=>`<div class="cs-sec">Jeux de la semaine<small>${CLOCK}<i class="cs-next">Changement dans ${esc(durLong(nextIn()))}</i></small></div>`;
+const weekSec=()=>`<div class="cs-sec">Jeux du jour<small>${CLOCK}<i class="cs-next">Changement dans ${esc(durLong(nextIn()))}</i></small></div>`;
 function paint(){
   if(!hub)return;const list=hub.querySelector(".cs-list"),rot=rotOn();
   hub.classList.toggle("admin",!!ADMIN);
@@ -202,17 +204,17 @@ function panel(o){
   const pool=c.pool||[],apool=c.arena_pool||[],fe=c.featured||[];
   const opts=(n,v)=>Array.from({length:Math.max(1,n)},(_,i)=>`<option${i+1===v?" selected":""}>${i+1}</option>`).join("");
   const pick=ids=>`<div class="cs-pick">${ids.map(id=>`<label><input type="checkbox" value="${esc(id)}"${man.includes(id)?" checked":""}> ${esc(nm(id))}</label>`).join("")}</div>`;
-  hub.querySelector("#csPbox").innerHTML=`<h3>Jeux de la semaine</h3>
-    <p>La Monkey Run reste toujours dans l'Arène. Chaque lundi à 0 h : des jeux du Casino tirés au hasard (jamais les mêmes que la semaine d'avant), un jeu compétitif de l'Arène chacun son tour, et L'Expédition / La Criée aux bananes une semaine sur deux.</p>
+  hub.querySelector("#csPbox").innerHTML=`<h3>Jeux du jour</h3>
+    <p>La Monkey Run reste toujours dans l'Arène. Chaque jour à 18 h : des jeux du Casino tirés au hasard (jamais les mêmes que la veille) et un seul jeu compétitif dans l'Arène, chacun son tour.</p>
     <label class="cs-row"><input type="checkbox" id="csOn"${c.enabled?" checked":""}> Rotation activée</label>${!c.enabled&&c.from?`<div class="cs-row" style="color:#8fe3a8">Tous les jeux sont ouverts ; la rotation démarre toute seule le ${esc(new Date(c.from).toLocaleString("fr-FR",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}))}.</div>`:""}
-    <label class="cs-row">Jeux du Casino par semaine<select id="csSlots">${opts(pool.length,c.slots)}</select></label>
-    <label class="cs-row">Jeux de l'Arène par semaine<select id="csASlots">${opts(apool.length,c.arena_slots)}</select></label>
-    <div class="cs-row">Cette semaine : ${c.enabled?esc(fe.map(nm).join(", ")||"aucun"):"tous (rotation coupée)"}</div>
+    <label class="cs-row">Jeux du Casino par jour<select id="csSlots">${opts(pool.length,c.slots)}</select></label>
+    <label class="cs-row">Jeux de l'Arène par jour<select id="csASlots">${opts(apool.length,c.arena_slots)}</select></label>
+    <div class="cs-row">Aujourd'hui : ${c.enabled?esc(fe.map(nm).join(", ")||"aucun"):"tous (rotation coupée)"}</div>
     ${c.enabled&&c.alt_next?`<div class="cs-row" style="color:#8fd3ff">Semaine prochaine dans l'Arène : ${esc(nm(c.alt_next))}${c.alt?"":" (L'Expédition et La Criée restent ouvertes toutes les deux jusque-là)"}</div>`:""}
-    <div class="cs-row">Choisir les jeux de la semaine prochaine (sinon tirage automatique)</div>
+    <div class="cs-row">Choisir les jeux du prochain changement à 18 h (sinon tirage automatique)</div>
     <div class="cs-row" style="margin:4px 0 0;color:#ffd23f">Casino</div>${pick(pool)}
     <div class="cs-row" style="margin:4px 0 0;color:#8fd3ff">Arène</div>${pick(apool)}
-    <div class="cs-btns"><button type="button" class="cs-main" id="csSave">Enregistrer (lundi prochain)</button><button type="button" id="csNow">Appliquer tout de suite</button><button type="button" id="csPx">Fermer</button></div>
+    <div class="cs-btns"><button type="button" class="cs-main" id="csSave">Enregistrer (à 18 h)</button><button type="button" id="csNow">Appliquer tout de suite</button><button type="button" id="csPx">Fermer</button></div>
     <p class="cs-msg" id="csMsg" role="status"></p>`;
   const $p=q=>hub.querySelector(q);
   const send=async now=>{
@@ -227,7 +229,7 @@ function panel(o){
   $p("#csPx").addEventListener("click",()=>panel(false));
   $p("#csOn").focus({preventScroll:true});
 }
-/* ---------- classement du jeu compétitif de la semaine (Arène) ---------- */
+/* ---------- classement du jeu compétitif du jour (Arène) ---------- */
 let rk=null,rkT=0;
 async function ranks(o){
   const p=hub.querySelector(".cs-rpanel");clearInterval(rkT);p.hidden=!o;
@@ -245,7 +247,7 @@ async function ranks(o){
   const id=rk;let s=null,err="";
   try{s=await window.MF_RPC(`mf_${id}_status`,{});}catch(e){err=String(e&&e.message||e);}
   if(p.hidden||rk!==id)return;
-  if(!s){box.innerHTML=`<h3>Classement · ${esc(K.nameOf(id))}</h3>${tabs()}<p class="cs-empty">Classement indisponible pour l'instant${/closed/.test(err)?" : le jeu n'est pas ouvert cette semaine":""}.</p>${foot}`;wire();return;}
+  if(!s){box.innerHTML=`<h3>Classement · ${esc(K.nameOf(id))}</h3>${tabs()}<p class="cs-empty">Classement indisponible pour l'instant${/closed/.test(err)?" : ce n'est pas le jeu du jour":""}.</p>${foot}`;wire();return;}
   const me=s.me,list=s.board||[],top=list.slice(0,10),mine=list.find(x=>x.uid===me);
   const row=x=>`<li class="${x.uid===me?"me":""}"><span class="rk">${MED[x.rank-1]||esc(x.rank)}</span><span class="nm">${esc(x.name||"?")}${x.uid===me?" (toi)":""}</span><span class="sc">${esc(x.best)}</span>${rew(x)?`<span class="rw">${esc(rew(x))}</span>`:""}</li>`;
   const sk=s.now?+s.now-Date.now():0,left=()=>`Manche du jour · résultats à 18 h (dans ${dur(+s.endsAt-(Date.now()+sk))})`;
@@ -256,7 +258,10 @@ async function ranks(o){
   rkT=setInterval(()=>{const e=box.querySelector(".cs-left");if(!e||p.hidden){clearInterval(rkT);return;}e.textContent=left();},15000);
 }
 // le compte à rebours avance tout seul tant que la salle est ouverte
-function tick(){if(!hub||hub.hidden)return;const nx=hub.querySelector(".cs-next");if(nx)nx.textContent="Changement dans "+durLong(nextIn());GAMES.forEach(g=>{const el=g.until&&hub.querySelector(`.cs-card[data-id="${g.id}"] .cs-when i`);if(el)el.textContent=when(g);});}
+let rolling=false;
+function tick(){if(!hub||hub.hidden)return;
+  // 18 h passé pendant que la salle est ouverte : on recharge les jeux du jour
+  if(CFG&&CFG.next&&nextIn()<-2000&&!rolling){rolling=true;loadCfg(true).then(()=>refresh()).finally(()=>{rolling=false;});}const nx=hub.querySelector(".cs-next");if(nx)nx.textContent="Changement dans "+durLong(nextIn());GAMES.forEach(g=>{const el=g.until&&hub.querySelector(`.cs-card[data-id="${g.id}"] .cs-when i`);if(el)el.textContent=when(g);});}
 setInterval(tick,15000);
 const gameOpen=()=>GAMES.some(g=>{const r=document.getElementById(g.root);return r&&!r.hidden;});
 let opener=null,prevOverflow="";
@@ -320,7 +325,7 @@ const nameOf=id=>{for(const h of [MAIN,CASINO,ARENA_HUB]){const g=h&&h.find(id);
 const refreshAll=()=>Promise.all([CASINO.refresh(),ARENA_HUB.refresh()]);   // chaque sous-salle met ensuite à jour la salle de jeux
 
 const MAIN=makeHub({name:"Salle de jeux",btnId:"gamesBtn",rootId:"mfGames",cls:"games",main:true,admin:true,nameOf,refreshAll:()=>refreshAll(),
-  sub:"Monkey Family",note:"Nouveaux jeux chaque lundi : reviens voir ce qui a changé 🐒",
+  sub:"Monkey Family",note:"Nouveaux jeux chaque jour à 18 h : reviens voir ce qui a changé 🐒",
   // manette de jeu
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.3a2.4 2.4 0 0 1-4.2 1l-1.9-2.3h-3.8l-1.9 2.3a2.4 2.4 0 0 1-4.2-1l-.9-4.3A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="15.5" cy="10.6" r=".6" fill="currentColor"/><circle cx="17.2" cy="12.4" r=".6" fill="currentColor"/></svg>`});
 const CASINO=makeHub({name:"Casino",rootId:"mfCasino",parent:true,pool:"pool",logo:"packs/casino-titre.webp",alt:"Monkey Family Casino",
@@ -336,8 +341,8 @@ function addRoom(k){
   const R=ROOMS[k];if(R.added)return;R.added=true;
   MAIN.add({id:"room-"+k,room:true,name:R.name,order:R.order,root:R.root,logo:R.logo,icon:"",open:R.hub.open,
     status:async()=>{await R.hub.fresh(20000);const {week,fixed}=R.hub.names(),all=fixed.concat(week);
-      // « Cette semaine : Flying Monkey + L'Expédition » (jeux qui tournent d'abord, puis ceux toujours là)
-      const line=rotOn()&&week.length?`Cette semaine : ${andList(week)}${fixed.length?" + "+andList(fixed):""}`:all.length<=4?andList(all):`${all.length} jeux ouverts`;
+      // « Aujourd'hui : Monkey Rush + Monkey Run » (jeux qui tournent d'abord, puis ceux toujours là)
+      const line=rotOn()&&week.length?`Aujourd'hui : ${andList(week)}${fixed.length?" + "+andList(fixed):""}`:all.length<=4?andList(all):`${all.length} jeux ouverts`;
       return {line,hot:R.hub.hotCount()>0,n:R.hub.hotCount()};}});
 }
 
