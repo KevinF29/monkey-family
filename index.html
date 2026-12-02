@@ -5062,7 +5062,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       const pdbl=(window.MF_POP&&MF_POP.enabled())?MF_POP.cards().filter(p=>MF_POP.owned(p.id)>=2).map(p=>card(p.id)).filter(Boolean):[];
       const dbl=cdbl.concat(pdbl);
       const mineN=data.open.filter(mine).length;
-      if(mineN>=5){body.innerHTML=`<p class="shint">Tu as déjà 5 ventes en cours : attends qu'une se termine, ou retires-en une sans enchère dans « Mes ventes ».</p>`;return;}
+      if(mineN>=3){body.innerHTML=`<p class="shint">Tu as déjà 3 ventes en cours : attends qu'une se termine, ou retires-en une sans enchère dans « Mes ventes ».</p>`;return;}
       if(!dbl.length){body.innerHTML=`<p class="shint">Tu n'as pas encore de double à vendre. Ouvre des boosters !</p>`;return;}
       const groups=RARITIES.map(R=>({R,l:cdbl.filter(c=>c.rarity===R.name)})).filter(g=>g.l.length).reverse()
         .concat((window.MF_POP?MF_POP.rarities():[]).map(R=>({R:{name:"Pop-Culture · "+R.name},l:pdbl.filter(c=>c.rk===R.key)})).filter(g=>g.l.length).reverse());
@@ -5085,7 +5085,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         if(allHave&&!warn){warnKey=offerKey;renderNew();thumbs();mkSay("Tous tes potes ont déjà cette carte. Touche encore le bouton pour la mettre en vente quand même.");return;}
         busyMk=true;warnKey="";$("mkPost").disabled=true;
         try{const res=await window.MF_RPC("mf_auction_post",{p_key:offerKey,p_hours:hours});applyServer(res.state);tab="mine";mkSay(`Vente lancée : tes potes ont ${hours} h pour enchérir.`);}
-        catch(e){const m=String(e&&e.message||e);mkSay(/too_many/.test(m)?"Tu as déjà 5 ventes en cours.":/no_double/.test(m)?"Il te faut un double de cette carte.":/PGRST202|p_hours|Could not find/.test(m)?"Le choix de la durée n'est pas encore installé sur le serveur.":"Mise en vente impossible pour l'instant, réessaie.");}
+        catch(e){const m=String(e&&e.message||e);mkSay(/too_many/.test(m)?"Tu as déjà 3 ventes en cours.":/no_double/.test(m)?"Il te faut un double de cette carte.":/PGRST202|p_hours|Could not find/.test(m)?"Le choix de la durée n'est pas encore installé sur le serveur.":"Mise en vente impossible pour l'instant, réessaie.");}
         busyMk=false;load();});}
     function show(t){if(t)tab=t;if(open){render();return;}closeOthers("market");open=true;root.hidden=false;document.querySelector(".wrap").style.display="none";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);cancelAnimationFrame(foilRaf);
       render();load();clearInterval(tickI);tickI=setInterval(tick,1000);gsap.fromTo(root.querySelector(".shopbox"),{y:30,opacity:0},{y:0,opacity:1,duration:.35,ease:"power2.out"});$("mkClose").focus();}
