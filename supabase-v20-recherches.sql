@@ -186,3 +186,11 @@ revoke execute on function public.mf_want_post(text, int), public.mf_want_offer(
   public.mf_want_cancel(bigint), public.mf_want_accept(bigint), public.mf_wants() from public, anon;
 grant execute on function public.mf_want_post(text, int), public.mf_want_offer(bigint, int), public.mf_want_withdraw(bigint),
   public.mf_want_cancel(bigint), public.mf_want_accept(bigint), public.mf_wants() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 02/12/2026, migration recherches_annulation_auto : si l'acheteur obtient la carte autrement,
+-- la recherche se ferme toute seule (statut 'obtained', offres perdues, offrants prévenus).
+--  * déclencheur inv_want_obtained (after insert or update of n on inv) → _want_obtained()
+--  * _want_expire ferme aussi, par sécurité, les recherches dont l'acheteur a déjà la carte
+--  * mf_want_accept ferme la recherche (done) AVANT de donner la carte à l'acheteur
+-- Texte complet dans la migration Supabase.

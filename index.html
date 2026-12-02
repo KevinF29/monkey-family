@@ -4918,6 +4918,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
           :`<b>${who(x.uid,x.pseudo)}</b> a choisi l'offre de <b>${who(x.seller,x.sellerPseudo)}</b> pour ${label(c)}`;
         else if(x.status==="expired")t=me?`Ta recherche de ${label(c)} est terminée sans accord`:`La recherche de ${label(c)} par <b>${who(x.uid,x.pseudo)}</b> est terminée sans accord`;
         else if(x.status==="cancelled")t=me?`Tu as annulé ta recherche de ${label(c)}`:`<b>${who(x.uid,x.pseudo)}</b> a annulé sa recherche de ${label(c)}`;
+        else if(x.status==="obtained")t=me?`Tu as obtenu ${label(c)} autrement : ta recherche s'est fermée toute seule`:`<b>${who(x.uid,x.pseudo)}</b> a obtenu ${label(c)} autrement : ton offre est annulée`;
         return t?`<div class="sitem" style="grid-template-columns:minmax(0,1fr)"><span class="sname">${t}<small>${ago(x.t)}</small></span></div>`:"";}).join("");
       body.innerHTML=`<p class="shint">Tu cherches une carte ? Publie une recherche : les potes qui l'ont en double te proposent leur prix, au moins 10 fois sa valeur de recyclage. Tu choisis l'offre qui te va et l'échange se fait tout de suite.</p>
         ${mineHtml?`<p class="mkh">Mes recherches</p><div class="slist">${mineHtml}</div>`:""}
