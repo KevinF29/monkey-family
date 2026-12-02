@@ -269,6 +269,11 @@ body:not(.admin) #status{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-or
   body:not(.admin) .tab .ti .ic,body.preview .tab .ti .ic{width:30px;height:30px}
   body:not(.admin) .tabbar,body.preview .tabbar{padding-inline:max(0px,calc((100% - 760px)/2))}
 }
+/* foldables unfolded and tablets (screen almost square or portrait, e.g. Honor Magic V2, Galaxy Z Fold): the "computer" sizes are made for wide screens and would make the cards smaller than on the folded phone */
+@media (min-width:701px) and (max-aspect-ratio:4/3){
+  body:not(.admin) .pack,body.preview .pack{width:clamp(220px,min(calc((100svh - 200px)*.46),40vw),460px)}
+  body:not(.admin) .card,body.preview .card{width:clamp(240px,min(46vw,calc((100svh - 260px)*.68)),440px)}
+}
 .bigopen{width:min(100%,420px);font-size:19px!important;padding:16px 22px!important;border-radius:14px!important;box-shadow:0 10px 26px rgba(75,63,184,.35)}
 .bigopen:disabled{opacity:1;background:var(--field)!important;color:var(--muted)!important;border-color:var(--line)!important;box-shadow:none}
 .tabbar{--panel:#28184a;--line:#3d2a63;--muted:#b3a7cc;--accent:#ffd98a;position:fixed;left:0;right:0;bottom:0;z-index:150;height:var(--tabh);padding-bottom:env(safe-area-inset-bottom,0px);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
