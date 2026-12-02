@@ -1043,6 +1043,7 @@ body.popsel{--psh:54px}
 <script src="ninja.js"></script>
 <script src="duel.js"></script>
 <script src="degaine.js"></script>
+<script src="coffre.js"></script>
 <script>
 (function(){
   const W=750,H=1050;
@@ -1994,7 +1995,7 @@ body.popsel{--psh:54px}
   function serverDo(name,args){if(!SRV)return Promise.resolve(null);
     return window.MF_RPC(name,args||{}).then(r=>{applyServer(r);return r;},e=>{const m=String(e&&e.message||e);
       const k=Object.keys(SRV_MSG).find(x=>m.includes(x));say(k?SRV_MSG[k]:"Connexion impossible : réessaie dans un instant.");srvRefresh();throw e;});}
-  if(SRV){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&CLOUD){srvRefresh();try{ADVENT.refresh();}catch(e){}}});setInterval(()=>{if(!document.hidden&&CLOUD)srvRefresh();},5*60*1000);}
+  if(SRV){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&CLOUD){srvRefresh();try{ADVENT.refresh();}catch(e){}try{window.MF_CHEST&&MF_CHEST.refresh();}catch(e){}}});setInterval(()=>{if(!document.hidden&&CLOUD)srvRefresh();},5*60*1000);}
   /* per-device preferences */
   const PREFS={snd:true,vib:true,pseudo:""};try{Object.assign(PREFS,JSON.parse(localStorage.getItem("mf-prefs")||"{}"));}catch(e){}
   const savePrefs=()=>{try{localStorage.setItem("mf-prefs",JSON.stringify(PREFS));}catch(e){}};
@@ -4275,7 +4276,7 @@ body.popsel{--psh:54px}
       if(!st.pseudo){let p=PREFS.pseudo;if(!p&&USER){try{const me=await USER.me();p=me&&me.name;}catch(e){}}
         if(p){try{applyServer(await window.MF_RPC("mf_pseudo",{p_pseudo:p}));}catch(e){applyServer(st);}}else applyServer(st);}
       else applyServer(st);
-      try{ADVENT.refresh();}catch(e){}
+      try{ADVENT.refresh();}catch(e){}try{window.MF_CHEST&&MF_CHEST.refresh();}catch(e){}
       $("pseudoIn").value=PREFS.pseudo||"";setSaveState("ok");
       let joined=false;try{joined=localStorage.getItem("mf-joined-"+UID)==="1";localStorage.setItem("mf-joined-"+UID,"1");}catch(e){}
       if(!joined&&!(+st.opened))postFeed({kind:"join"});
@@ -4485,7 +4486,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function badge(){const on=!!(ST&&ST.active);btn.hidden=!on;dot.hidden=!on||!pending();if(on)place();}
     /* the gift sits under the lowest round button of the right column (Classement, then Casino or the game buttons) */
     function place(){if(btn.hidden)return;let low=0;
-      document.querySelectorAll(".socialbtn").forEach(b=>{if(b===btn||b.hidden||!b.getClientRects().length)return;const r=b.getBoundingClientRect();if(r.left<innerWidth/2)return;low=Math.max(low,r.bottom);});
+      document.querySelectorAll(".socialbtn").forEach(b=>{if(b===btn||b.id==="cofBtn"||b.hidden||!b.getClientRects().length)return;const r=b.getBoundingClientRect();if(r.left<innerWidth/2)return;low=Math.max(low,r.bottom);});
       if(low)btn.style.top=Math.round(low+10)+"px";}
     let pq=0;new MutationObserver(()=>{if(!pq)pq=requestAnimationFrame(()=>{pq=0;place();});}).observe(document.body,{childList:true,attributes:true,attributeFilter:["hidden"],subtree:true});
     addEventListener("resize",place);
@@ -4536,6 +4537,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     setInterval(()=>{if(!document.hidden)refresh();},10*60*1000);
     setTimeout(()=>{if(CLOUD)refresh();},0);
     return {refresh,show,hide,status:()=>ST};})();
+  window.MF_PACK_IMG=()=>SEASON&&SKINS[SEASON]?SKINS[SEASON].src[0]:PACK_SRC[0];  // image du booster normal (Coffre du Temple, coffre.js)
   const BOARD=(function(){const root=$("rank");let open=false,players={};
     function update(p){players=p;if(open)render();}
     function render(){
