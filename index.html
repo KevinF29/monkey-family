@@ -4827,9 +4827,10 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     let seenT=+lsGet("mf-auc-seen",0)||0;
     function badge(){const others=data.open.filter(x=>!mine(x)&&card(x.card));
       const n=others.filter(outbid).length+others.filter(x=>x.t>seenT&&!outbid(x)&&!lead(x)).length,b=$("mkBadge");b.hidden=!n;b.textContent=n;}
-    let lastLoad=0;
-    async function load(){lastLoad=Date.now();if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
-      try{const [d]=await Promise.all([window.MF_RPC("mf_auctions"),open?window.MF_RPC("mf_card_owners").then(o=>{OWN=o;},()=>{}):null,window.MF_RPC("mf_wants").then(w=>{WANTS={open:w.open||[],done:w.done||[]};},()=>{}),open?window.MF_RPC("mf_want_sellers").then(o=>{WSELL=o||{};},()=>{}):null]);off=(+d.now||Date.now())-Date.now();
+    let lastLoad=0,lastFull=0;
+    // light=true : seulement les ventes (fin de vente imminente) ; les doubles et les recherches changent rarement
+    async function load(light){light=light===true;lastLoad=Date.now();if(!light)lastFull=lastLoad;if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
+      try{const [d]=await Promise.all([window.MF_RPC("mf_auctions"),open&&!light?window.MF_RPC("mf_card_owners").then(o=>{OWN=o;},()=>{}):null,light?null:window.MF_RPC("mf_wants").then(w=>{WANTS={open:w.open||[],done:w.done||[]};},()=>{}),open&&!light?window.MF_RPC("mf_want_sellers").then(o=>{WSELL=o||{};},()=>{}):null]);off=(+d.now||Date.now())-Date.now();
         const before=new Map(data.open.map(x=>[x.id,x.ends]));
         data={open:(d&&d.open)||[],done:(d&&d.done)||[],mybids:(d&&d.mybids)||[]};err="";
         const ext=data.open.find(x=>before.has(x.id)&&x.ends>before.get(x.id)+1000&&before.get(x.id)-now()<60e3);
@@ -5114,9 +5115,10 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       root.addEventListener("touchcancel",()=>{y0=null;reset();});}
     document.addEventListener("keydown",e=>{if(open&&e.key==="Escape"){const pop=root.querySelector(".spop");if(pop)pop.click();else hide();}});
     setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV)load();},120000);
-    // écran ouvert : toutes les 45 s, mais toutes les 4 s quand une vente finit dans moins de 3 min (prolongations de 45 s)
-    setInterval(()=>{if(!open||document.hidden||!CLOUD||!SRV||busyMk)return;const soon=data.open.some(x=>x.ends-now()<180e3);
-      if(Date.now()-lastLoad>(soon?4000:45000))load();},2000);
+    // écran ouvert : tout recharger toutes les 45 s ; quand une vente finit dans moins de 3 min (prolongations de 45 s),
+    // seulement les ventes toutes les 6 s
+    setInterval(()=>{if(!open||document.hidden||!CLOUD||!SRV||busyMk)return;const soon=data.open.some(x=>x.ends-now()<180e3),t=Date.now();
+      if(t-lastFull>45000)load();else if(soon&&t-lastLoad>6000)load(true);},2000);
     return {show,hide,refresh,badge};
   })();
   $("marketBtn").addEventListener("click",()=>MARKET.show());

@@ -143,7 +143,7 @@
           .on("postgres_changes", {event:"*", schema:"public", table:"docs", filter:"coll=eq." + coll}, later)
           .subscribe(st => { if (st === "SUBSCRIBED") later(); });
         // filet de sécurité si le temps réel est coupé (mise en veille du téléphone…)
-        const poll = setInterval(() => { if (!document.hidden) run(); }, 60000);
+        const poll = setInterval(() => { if (!document.hidden) run(); }, 300000);
         document.addEventListener("visibilitychange", () => { if (!document.hidden && alive) later(); });
         return () => { alive = false; clearInterval(poll); sb.removeChannel(ch); };
       }
