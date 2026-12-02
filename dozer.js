@@ -19,16 +19,17 @@ const RAR={"Légendaire":{s:"legendaire",c:"#ffc21a"},"Mythique":{s:"mythique",c
 const RLIST=Object.keys(RAR),rimg=r=>`packs/r-${(RAR[r]||RAR.Originel).s}-front.webp`;
 const BOARD_KEY="mf_dozer_board_v1",CLAIM_KEY="mf_dozer_claims_v1";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ERR={no_bananas:"Pas assez de bananes.",dozer_closed:"Le Banana Dozer est fermé pour le moment.",dozer_has_jetons:"Tu as encore des jetons : joue-les d'abord !",not_member:"Ton accès est en pause."};
+const ERR={no_bananas:"Pas assez de bananes.",dozer_closed:"Le Banana Dozer est fermé pour le moment.",dozer_has_jetons:"Tu as encore des jetons : joue-les d'abord !",dozer_limit:"Tu as déjà utilisé ton entrée du jour : reviens demain !",not_member:"Ton accès est en pause."};
 const errText=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:"Connexion impossible : réessaie dans un instant.";};
 const rpc=(n,a)=>window.MF_RPC(n,a||{});
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 
 /* ---------- physique (les mêmes réglages que le prototype testé) ---------- */
-const DROPZ=-1.5,DROPY=2.2,FRONT=2.4,MAXC=260;
+const DROPZ=-1.5,DROPY=2.2,FRONT=2.4,MAXC=220;
 function createSim(R){
-  const world=new R.World({x:0,y:-9.81,z:0});world.timestep=1/60;
+  // réglages légers pour les téléphones : 2 itérations du solveur, pas de CCD, collision des pièces en pavé plat (3 à 4 fois plus rapide qu'en cylindre)
+  const world=new R.World({x:0,y:-9.81,z:0});world.timestep=1/60;try{world.integrationParameters.numSolverIterations=2;}catch(e){}
   const fixed=(hx,hy,hz,x,y,z,fr)=>{const b=world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(x,y,z));world.createCollider(R.ColliderDesc.cuboid(hx,hy,hz).setFriction(fr),b);};
   fixed(3.2,.25,3.8,0,-.25,-1.4,.4);          // plateau (dessus à y=0, bord avant à z=2.4)
   fixed(.1,1.5,3.2,-3.3,1.5,-2,.1);           // vitres (s'arrêtent à z=1.2 : pertes sur les côtés)
@@ -38,8 +39,8 @@ function createSim(R){
   world.createCollider(R.ColliderDesc.cuboid(3.18,.3,1.5).setFriction(.35),pusher);
   const coins=[],gifts=[];let t=0;
   const pz=tt=>-3+.75*Math.sin(tt*Math.PI*2/3.2);
-  const body=(x,y,z,q)=>world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q||{x:0,y:0,z:0,w:1}).setCcdEnabled(true).setLinearDamping(.05).setAngularDamping(.4));
-  function addCoin(x,y,z,q){const b=body(x,y,z,q);world.createCollider(R.ColliderDesc.cylinder(.045,.32).setDensity(8).setFriction(.45).setRestitution(.05),b);coins.push(b);return b;}
+  const body=(x,y,z,q)=>world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q||{x:0,y:0,z:0,w:1}).setLinearDamping(.05).setAngularDamping(.4));
+  function addCoin(x,y,z,q){const b=body(x,y,z,q);world.createCollider(R.ColliderDesc.cuboid(.285,.045,.285).setDensity(8).setFriction(.45).setRestitution(.05),b);coins.push(b);return b;}
   function addGift(id,type,x,y,z,q){const b=body(x,y,z,q);world.createCollider(R.ColliderDesc.cuboid(.3,.3,.3).setDensity(3).setFriction(.6).setRestitution(.05),b);const g={id,type,body:b};gifts.push(g);return g;}
   function removeGift(g){const i=gifts.indexOf(g);if(i<0)return;world.removeRigidBody(g.body);gifts.splice(i,1);}
   function setT(v){t=v;pusher.setTranslation({x:0,y:PY,z:pz(t)},true);}
@@ -121,9 +122,9 @@ const CSS=`
 
 /* ---------- état ---------- */
 let root=null,USER=null,ADMIN=false,S=null,R=null,sim=null,G=null,running=false,raf=0,loading=null;
-let pend={d:0,w:0},fly={d:0,w:0},syncing=false,claims=ls.get(CLAIM_KEY)||[],losts=[],aimX=0,lastDrop=0,hold=0,syncT=0;
+let skew=0,pend={d:0,w:0},fly={d:0,w:0},syncing=false,claims=ls.get(CLAIM_KEY)||[],losts=[],aimX=0,lastDrop=0,hold=0,syncT=0;
 const $=s=>root.querySelector(s);
-function take(info){if(!info)return;S=info;try{if(window.MF_APPLY&&info.state)window.MF_APPLY(info.state);}catch(e){}}
+function take(info){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();try{if(window.MF_APPLY&&info.state)window.MF_APPLY(info.state);}catch(e){}}
 const jetons=()=>S?Math.max(0,+S.jetons-pend.d-fly.d+pend.w+fly.w):0;
 const nextGift=()=>S?Math.max(0,+S.next-pend.d-fly.d):15;
 
@@ -137,15 +138,17 @@ const sWin=()=>{beep(1320,0,.08,.04);beep(1760,.06,.1,.035);};
 const sGift=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*.08,.16,.06));vib([40,30,80]);};
 
 /* ---------- affichage ---------- */
+const hhmm=ms=>{const m=Math.max(1,Math.round(ms/60000));return `${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")}`;};
 function render(){if(!root)return;const st=S&&S.state,j=jetons();
   $("#dzBan").textContent=st?st.bananas:"…";$("#dzJet").textContent=S?j:"…";$("#dzNext").textContent=S?nextGift():"…";
   const go=$("#dzGo"),price=S?+S.price:20;
   go.hidden=!S||j>0;$("#dzHint").hidden=!S||j<=0;
-  if(S&&j<=0){const ban=st?+st.bananas:0;go.disabled=ban<price||syncing||fly.d>0||pend.d>0||pend.w>0;go.textContent=ban<price?"Pas assez de bananes":`Entrer · ${price} 🍌 → ${S.start} jetons`;}
+  if(S&&j<=0){const ban=st?+st.bananas:0,used=+S.left<=0;go.disabled=used||ban<price||syncing||fly.d>0||pend.d>0||pend.w>0;
+    go.textContent=used?`Prochaine entrée dans ${hhmm(+S.nextDay-(Date.now()+skew))}`:ban<price?"Pas assez de bananes":`Entrée du jour · ${price} 🍌 → ${S.start} jetons`;}
   if(!S)return;
   const w=S.weights||{},tot=Object.keys(GIFT).reduce((n,k)=>n+(+w[k]||0),0)||1;
   $("#dzTab").innerHTML=Object.keys(GIFT).map(k=>`<tr><td>${esc(GIFT[k].l)}</td><td>${String(Math.round((+w[k]||0)/tot*1000)/10).replace(".",",")} %</td></tr>`).join("");
-  $("#dzRules").textContent=`Entrée : ${price} 🍌 pour ${S.start} jetons. Un cadeau toutes les ${S.every} pièces lâchées.`;
+  $("#dzRules").textContent=`Une entrée par jour : ${price} 🍌 pour ${S.start} jetons (les jetons qui restent sont gardés pour le lendemain). Un cadeau toutes les ${S.every} pièces lâchées.`;
   $("#dzHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(h)}</li>`).join("");
   if(ADMIN){const o=$("#dzOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
     $("#dzState").textContent=S.open?"Le Banana Dozer est ouvert à tous les joueurs.":"Le Banana Dozer est visible par toi seulement.";
@@ -204,14 +207,14 @@ async function build3d(){
   const T=window.THREE;if(!T)throw new Error("three");
   const mod=await import("./lib/rapier.es.js");R=mod.default||mod;await R.init();
   sim=createSim(R);
-  const stage=$(".dz-stage"),renderer=new T.WebGLRenderer({antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const stage=$(".dz-stage"),dpr=Math.min(devicePixelRatio||1,1.5),renderer=new T.WebGLRenderer({antialias:dpr<1.4,alpha:true,powerPreference:"high-performance"});
+  renderer.setPixelRatio(dpr);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
   stage.prepend(renderer.domElement);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,100);
   scene.add(new T.HemisphereLight(0xfff2cc,0x1d3b2a,.7));
   const amb=new T.AmbientLight(0xffffff,.15);scene.add(amb);
-  const sun=new T.DirectionalLight(0xfff0d0,1.2);sun.position.set(3,10,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;
+  const sun=new T.DirectionalLight(0xfff0d0,1.2);sun.position.set(3,10,5);sun.castShadow=true;sun.shadow.mapSize.set(768,768);sun.shadow.bias=-.0005;
   Object.assign(sun.shadow.camera,{left:-6,right:6,top:7,bottom:-6,near:1,far:25});scene.add(sun);
   const [coinImg,floorImg]=await Promise.all([loadTex(T,IMG.piece),loadTex(T,IMG.sol)]);
   const coinTex=coinImg||canvasTex(T,256,256,g=>{const gr=g.createRadialGradient(105,95,10,128,128,135);gr.addColorStop(0,"#fff0b0");gr.addColorStop(.65,"#f2b927");gr.addColorStop(1,"#a8720c");g.fillStyle=gr;g.fillRect(0,0,256,256);
@@ -235,7 +238,7 @@ async function build3d(){
   const pb=new T.Mesh(new T.BoxGeometry(6.36,.6,3),[side,side,std({map:wood,roughness:.6}),std({color:0x5a3a1c}),std({color:0x9a6a35,roughness:.6}),std({color:0x5a3a1c})]);
   pb.castShadow=pb.receiveShadow=true;pusherMesh.add(pb);
   const trim=new T.Mesh(new T.BoxGeometry(6.36,.07,.07),gold);trim.position.set(0,.29,1.5);pusherMesh.add(trim);scene.add(pusherMesh);
-  const coinGeo=new T.CylinderGeometry(.32,.32,.09,32),face=std({map:coinTex,metalness:.25,roughness:.4});
+  const coinGeo=new T.CylinderGeometry(.32,.32,.09,20),face=std({map:coinTex,metalness:.25,roughness:.4});
   const coinMesh=new T.InstancedMesh(coinGeo,[std({color:0xe8a91c,metalness:.5,roughness:.35}),face,face],MAXC);
   coinMesh.castShadow=coinMesh.receiveShadow=true;coinMesh.frustumCulled=false;coinMesh.count=0;scene.add(coinMesh);
   const ghost=new T.Mesh(coinGeo,lin(new T.MeshBasicMaterial({color:0xfff1a8,transparent:true,opacity:.55})));scene.add(ghost);
@@ -257,7 +260,9 @@ async function build3d(){
   ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>stage.addEventListener(ev,stop));
   function frame(now){if(!running)return;
     const dt=Math.min(.1,(now-G.prev)/1000);G.prev=now;G.acc+=dt;let n=0;
-    while(G.acc>=sim.world.timestep&&n<4){sim.step();G.acc-=sim.world.timestep;n++;}if(n===4)G.acc=0;
+    while(G.acc>=sim.world.timestep&&n<2){sim.step();G.acc-=sim.world.timestep;n++;}if(n===2)G.acc=0;
+    // téléphone trop lent : on coupe les ombres puis on baisse la définition (une fois chacun)
+    G.ft=G.ft*.95+dt*.05;if(++G.fc>120&&G.ft>.024&&G.lvl<2){G.fc=0;G.lvl++;if(G.lvl===1){renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true);});}else{renderer.setPixelRatio(1);G.resize();}}
     sim.collect().forEach(out);
     const p=sim.pusher.translation();pusherMesh.position.set(p.x,p.y,p.z);
     const nC=Math.min(sim.coins.length,MAXC);
@@ -266,7 +271,7 @@ async function build3d(){
     sim.gifts.forEach(g=>{const t=g.body.translation(),q=g.body.rotation();g.mesh.position.set(t.x,t.y,t.z);g.mesh.quaternion.set(q.x,q.y,q.z,q.w);});
     ghost.position.set(aimX,DROPY,DROPZ);ghost.rotation.y+=dt;guide.position.set(aimX,DROPY-.85,DROPZ);ghost.visible=guide.visible=jetons()>0;
     renderer.render(scene,camera);raf=requestAnimationFrame(frame);}
-  G={scene,giftMesh,frame,prev:0,acc:0,resize};
+  G={scene,giftMesh,frame,prev:0,acc:0,resize,ft:1/60,fc:0,lvl:0};
   // plateau gardé sur l'appareil, sinon plateau neuf
   if(!restore()){sim.prefill();for(let i=0;i<180;i++)sim.step();sim.collect();}
 }
@@ -335,7 +340,7 @@ function build(){
     <div class="dz-btns"><button type="button" id="dzOpen"></button></div>
     <label for="dzF">Prochain cadeau</label>
     <select id="dzF"><option value="">Au hasard</option>${Object.keys(GIFT).map(k=>`<option value="${k}">${esc(GIFT[k].l)}</option>`).join("")}</select>
-    <div class="dz-btns"><button type="button" id="dzJ">+20 jetons</button><button type="button" id="dzAdd">+50 🍌</button><button type="button" id="dzReset">Plateau neuf (jetons à 0)</button></div>
+    <div class="dz-btns"><button type="button" id="dzJ">+20 jetons</button><button type="button" id="dzE">Rendre mon entrée du jour</button><button type="button" id="dzAdd">+50 🍌</button><button type="button" id="dzReset">Plateau neuf (jetons à 0)</button></div>
    </div>
   </aside>`;
   document.body.appendChild(root);
@@ -349,6 +354,7 @@ function build(){
   $("#dzOpen").addEventListener("click",()=>adm(S&&S.open?"close":"open",null,S&&S.open?"Le Banana Dozer est de nouveau caché.":`${NAME} est ouvert à tous les joueurs !`));
   $("#dzF").addEventListener("change",e=>adm("force",e.target.value,e.target.value?"Prochain cadeau choisi.":"Prochain cadeau au hasard."));
   $("#dzJ").addEventListener("click",()=>adm("jetons",null,"+20 jetons."));
+  $("#dzE").addEventListener("click",()=>adm("entry",null,"Ton entrée du jour est rendue."));
   $("#dzAdd").addEventListener("click",()=>adm("bananas",null,"+50 🍌 sur ton compte."));
   $("#dzReset").addEventListener("click",()=>adm("reset",null,"Plateau neuf."));
   document.addEventListener("keydown",e=>{if(root.hidden)return;
@@ -356,6 +362,7 @@ function build(){
     if(e.target.closest&&e.target.closest("button,select"))return;
     if(e.key==="ArrowLeft")aimX=Math.max(-2.75,aimX-.25);else if(e.key==="ArrowRight")aimX=Math.min(2.75,aimX+.25);else if(e.key===" "){e.preventDefault();ac();drop();}});
   document.addEventListener("visibilitychange",()=>{if(document.hidden&&root&&!root.hidden){save();sync();}});
+  setInterval(()=>{if(root&&!root.hidden)render();},30000);
   addEventListener("pagehide",()=>{if(root&&!root.hidden)save();});
 }
 function panel(o){$("#dzPanel").classList.toggle("open",o);$("#dzTog").setAttribute("aria-expanded",String(o));}
@@ -395,7 +402,9 @@ async function boot(){
   window.MF_CASINO.add({id:"dozer",name:NAME,order:1,root:"mfDZ",open,
     icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20l2-7h12l2 7"/><ellipse cx="9" cy="11" rx="2.4" ry=".9"/><ellipse cx="14.5" cy="10.2" rx="2.4" ry=".9"/><path d="M12 3v4M10.5 5.5 12 7l1.5-1.5"/></svg>`,
     status:async()=>{if(!(root&&!root.hidden))take(await rpc("mf_dozer_status"));const I=S;if(!I)return null;const j=jetons();
-      return {line:j>0?`${j} jeton${j>1?"s":""} · cadeau dans ${nextGift()} pièce${nextGift()>1?"s":""}`:`Entrée ${I.price} 🍌 · ${I.start} jetons · cadeaux à gagner`,hot:false};}});
+      if(j>0)return {line:`${j} jeton${j>1?"s":""} · cadeau dans ${nextGift()} pièce${nextGift()>1?"s":""}`,hot:false};
+      if(+I.left>0)return {line:`Entrée du jour : ${I.price} 🍌 → ${I.start} jetons`,hot:false};
+      return {line:"Entrée du jour utilisée",pre:"Nouvelle entrée dans ",in:+I.nextDay-(Date.now()+skew),hot:false};}});
 }
 window.MF_DOZER={open,_t:()=>({sim,S,pend,fly,claims,losts,jetons:jetons(),next:nextGift()})};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();

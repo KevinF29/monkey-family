@@ -4,7 +4,7 @@
 -- Jeu fixe du Casino (hors rotation : 'dozer' n'est ni dans pool ni dans arena_pool).
 --
 -- Règles (réglables dans mf_dozer_cfg) :
---  - entrée : 20 🍌 → 20 jetons ; on ne peut racheter que quand on n'a plus de jeton
+--  - entrée : 20 🍌 → 20 jetons, UNE FOIS PAR JOUR (heure de Paris, depuis le 03/12) ; seulement quand on n'a plus de jeton
 --  - chaque pièce lâchée coûte 1 jeton ; chaque pièce qui tombe à l'avant rend 1 jeton
 --  - la physique tourne sur le téléphone : la page envoie par paquets les pièces lâchées et gagnées (mf_dozer_sync) ;
 --    le serveur refuse de lâcher plus de jetons qu'on n'en a, et plafonne les pièces gagnées
@@ -198,3 +198,63 @@ revoke execute on function public.mf_dozer_open(), public.mf_dozer_status(), pub
   public.mf_dozer_claim(text), public.mf_dozer_lost(text), public.mf_dozer_admin(text, text) from public, anon;
 grant execute on function public.mf_dozer_open(), public.mf_dozer_status(), public.mf_dozer_buy(), public.mf_dozer_sync(int, int),
   public.mf_dozer_claim(text), public.mf_dozer_lost(text), public.mf_dozer_admin(text, text) to authenticated;
+
+-- 03/12/2026 (migration banana_dozer_une_entree_par_jour) : une seule entrée par jour (heure de Paris), demande de Kévin
+alter table public.mf_dozer add column if not exists day date, add column if not exists nb int not null default 0;
+alter table public.mf_dozer_cfg add column if not exists per_day int not null default 1;
+-- _dozer_info renvoie en plus perDay, left (entrées restantes aujourd'hui), nextDay (minuit suivant, ms), now ;
+-- mf_dozer_buy refuse avec 'dozer_limit' quand l'entrée du jour est déjà prise ; mf_dozer_admin('entry') la rend à l'admin.
+
+create or replace function public._dozer_info(p_uid uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare c public.mf_dozer_cfg; t public.mf_dozer; d date := (now() at time zone 'Europe/Paris')::date;
+begin
+  select * into c from public.mf_dozer_cfg where id = 1;
+  select * into t from public.mf_dozer where uid = p_uid;
+  return jsonb_build_object(
+    'open', c.open, 'price', c.price, 'start', c.jetons, 'every', c.every, 'weights', c.weights, 'perDay', c.per_day,
+    'left', greatest(0, c.per_day - case when t.day = d then t.nb else 0 end),
+    'nextDay', (extract(epoch from ((d + 1)::timestamp at time zone 'Europe/Paris')) * 1000)::bigint,
+    'now', (extract(epoch from now()) * 1000)::bigint,
+    'jetons', t.jetons, 'dropped', t.dropped, 'won', t.won,
+    'next', c.every - (t.dropped % c.every),
+    'gifts', t.gifts, 'hist', t.hist,
+    'force', case when public.is_admin() then t.force end,
+    'state', public._state(p_uid));
+end $$;
+
+create or replace function public.mf_dozer_buy()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check(); c public.mf_dozer_cfg; t public.mf_dozer; s public.pstate; d date := (now() at time zone 'Europe/Paris')::date; played int;
+begin
+  if not public.mf_dozer_open() and not public.is_admin() then raise exception 'dozer_closed'; end if;
+  insert into public.mf_dozer(uid) values (u) on conflict do nothing;
+  select * into t from public.mf_dozer where uid = u for update;
+  select * into c from public.mf_dozer_cfg where id = 1;
+  if t.jetons > 0 then raise exception 'dozer_has_jetons'; end if;
+  played := case when t.day = d then t.nb else 0 end;
+  if played >= c.per_day then raise exception 'dozer_limit'; end if;
+  select * into s from public.pstate where uid = u for update;
+  if s.bananas < c.price then raise exception 'no_bananas'; end if;
+  update public.pstate set bananas = bananas - c.price where uid = u;
+  update public.mf_dozer set jetons = c.jetons, buys = buys + 1, day = d, nb = played + 1 where uid = u;
+  perform public._dozer_log(u, 'Entrée du jour : ' || c.price || ' 🍌 → ' || c.jetons || ' jetons');
+  return public._dozer_info(u);
+end $$;
+
+create or replace function public.mf_dozer_admin(p_action text, p_v text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check();
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  insert into public.mf_dozer(uid) values (u) on conflict do nothing;
+  if p_action = 'open' then update public.mf_dozer_cfg set open = true where id = 1;
+  elsif p_action = 'close' then update public.mf_dozer_cfg set open = false where id = 1;
+  elsif p_action = 'bananas' then update public.pstate set bananas = bananas + 50 where uid = u;
+  elsif p_action = 'jetons' then update public.mf_dozer set jetons = jetons + 20 where uid = u;
+  elsif p_action = 'force' then update public.mf_dozer set force = case when p_v in ('b10','b15','rain','pack','rwheel') then p_v end where uid = u;
+  elsif p_action = 'entry' then update public.mf_dozer set nb = 0 where uid = u;
+  elsif p_action = 'reset' then update public.mf_dozer set jetons = 0, gifts = '[]'::jsonb, force = null, nb = 0 where uid = u;
+  end if;
+  return public._dozer_info(u);
+end $$;
