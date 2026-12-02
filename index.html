@@ -539,6 +539,20 @@ body.popsel{--psh:54px}
 .buyrow p{margin:0 0 8px}
 .mkform{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 #mkPost,#mkWPost{white-space:normal}
+.pk{display:grid;gap:8px;min-width:0}
+.pkq{width:100%;background:#1b1826;color:#f3eee4;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px 12px;font:15px var(--ui)}
+.pkq::placeholder{color:#8f86a6}
+.pk .afilt,.pk .anew{margin:0}
+.pklist{display:grid;gap:6px;max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain;padding:2px;border-radius:12px}
+.pkrow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:6px 10px 6px 6px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#f3eee4;font:14px var(--ui);text-align:left;cursor:pointer}
+.pkrow[aria-selected="true"]{border-color:#ffd98a;background:rgba(255,217,138,.12);box-shadow:0 0 0 1px #ffd98a inset}
+.pkth{width:44px;aspect-ratio:750/1050;border-radius:4px;background:#222;display:block}
+.pkn{display:grid;gap:3px;min-width:0}.pkn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pkn span{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:#b9b1cc}
+.pkn .rpill{font-size:11px;padding:1px 7px}
+.pki{display:grid;justify-items:end;gap:3px;text-align:right}.pki .mktag{margin:0;font-size:11.5px;white-space:nowrap}
+.pki small{color:#d9cfee;font-weight:700;white-space:nowrap}
+.pkmore{appearance:none;border:1px dashed rgba(255,255,255,.25);background:none;color:#e9e4f2;border-radius:10px;padding:9px;font:700 14px var(--ui);cursor:pointer}
 .mkform select{width:100%;background:#1b1826;color:#f3eee4;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px 10px;font:15px var(--ui)}
 .mkpick{display:grid;gap:6px;max-height:46vh;overflow:auto;padding-right:4px}
 .mkpick label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);cursor:pointer}
@@ -4796,7 +4810,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         if(ext&&open){const c=card(ext.card);if(c)mkSay(`Nouvelle enchère sur ${c.name.trim()} : la vente est prolongée de 45 s.`);}
         if(d&&d.state)applyServer(d.state);wins();}
       catch(e){err=String(e&&e.message||e);}
-      loaded=true;badge();const typing=document.activeElement&&document.activeElement.matches&&document.activeElement.matches("[data-amt],#mkOffer");if(open&&!busyMk&&!typing)render();}
+      loaded=true;badge();const typing=document.activeElement&&document.activeElement.matches&&document.activeElement.matches("[data-amt],[data-wamt],.pkq");if(open&&!busyMk&&!typing)render();}
     /* a won auction pops up once */
     function wins(){const got=lsGet("mf-auc-won",[]);const fresh=data.done.filter(x=>x.status==="sold"&&x.topUid===UID&&!got.includes(x.id));if(!fresh.length)return;
       lsSet("mf-auc-won",[...got,...fresh.map(x=>x.id)].slice(-80));
@@ -4886,6 +4900,46 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirmer le retrait";return;}busyMk=true;b.disabled=true;
         try{const res=await window.MF_RPC("mf_auction_cancel",{p_id:+b.dataset.cancel});applyServer(res.state);mkSay("Vente retirée : ta carte est revenue dans ta collection.");}
         catch(e){const m=String(e&&e.message||e);mkSay(/has_bids/.test(m)?"Quelqu'un a déjà enchéri : la vente ne peut plus être retirée.":"Impossible de retirer la vente pour l'instant.");}busyMk=false;load();}));}
+    /* ---------- sélecteur de carte (Vendre, Recherches) : recherche, raretés, filtre, vignettes ---------- */
+    const PKS={new:{q:"",r:"",only:false,n:60,top:0},want:{q:"",r:"",only:true,n:60,top:0}};
+    const pkNorm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    const pkColor=name=>{const R=RARITIES[RIDX[name]];return R?(R.rainbow?"#c06bff":R.a):"#ff7ac8";};
+    function pickerHtml(id,label,toggle){const st=PKS[id];
+      return `<div class="pk"><span class="mkh">${label}</span>
+        <input type="search" class="pkq" id="pkq_${id}" placeholder="Chercher un nom ou un numéro…" value="${esc(st.q)}" autocomplete="off" aria-label="Chercher une carte">
+        <div class="afilt" id="pkr_${id}" role="group" aria-label="Filtrer par rareté"></div>
+        ${toggle?`<button type="button" class="anew" id="pkt_${id}" aria-pressed="${st.only}"><i aria-hidden="true"></i>${toggle}<small id="pktn_${id}"></small></button>`:""}
+        <div class="pklist" id="pkl_${id}" role="listbox" aria-label="${esc(label)}"></div></div>`;}
+    // o : {cards (déjà triées), sel, info:c=>html, side:c=>texte, only:c=>bool (filtre de l'interrupteur), onPick:clé}
+    function bindPicker(id,o){const st=PKS[id],L=$("pkl_"+id),Rr=$("pkr_"+id),Q=$("pkq_"+id),T=$("pkt_"+id);if(!L)return;
+      let io=null;
+      const paintOne=cv=>{const c=card(cv.dataset.pkey);if(!c)return;if(c.pop)MF_POP.draw(cv,c.key);else paint(cv,c,0);};
+      const draw=()=>{
+        const base=T&&o.only&&st.only?o.cards.filter(o.only):o.cards,q=pkNorm(st.q).trim();
+        const byQ=q?base.filter(c=>pkNorm(c.name).includes(q)||pkNorm(c.num).includes(q)):base;
+        const rs=[],cnt={};byQ.forEach(c=>{if(!cnt[c.rarity]){cnt[c.rarity]=0;rs.push(c.rarity);}cnt[c.rarity]++;});
+        if(st.r&&!cnt[st.r])st.r="";
+        Rr.hidden=rs.length<2;
+        Rr.innerHTML=rs.length<2?"":`<button type="button" data-pr="" aria-pressed="${!st.r}">Toutes · ${byQ.length}</button>`+rs.map(r=>`<button type="button" data-pr="${esc(r)}" aria-pressed="${st.r===r}" style="--rc:${pkColor(r)}">${esc(r.replace(/ Pop$/," · Pop"))} · ${cnt[r]}</button>`).join("");
+        if(T){$("pktn_"+id).textContent=`${o.cards.filter(o.only).length}/${o.cards.length}`;}
+        const list=st.r?byQ.filter(c=>c.rarity===st.r):byQ;
+        L.innerHTML=list.slice(0,st.n).map(c=>`<button type="button" class="pkrow" role="option" aria-selected="${c.key===o.sel}" data-pk="${c.key}">
+            <canvas class="pkth" width="90" height="126" data-pkey="${c.key}" aria-hidden="true"></canvas>
+            <span class="pkn"><b>${esc(c.name.trim())}</b><span>${esc(c.num)} ${pill(c)}</span></span>
+            <span class="pki">${o.info(c)||""}${o.side?`<small>${o.side(c)}</small>`:""}</span></button>`).join("")
+          +(list.length>st.n?`<button type="button" class="pkmore">Afficher ${Math.min(60,list.length-st.n)} de plus (${list.length-st.n} restantes)</button>`:"")
+          ||`<p class="shint">${T&&st.only&&o.cards.length?"Aucune carte avec ce filtre : désactive-le pour tout voir.":"Aucune carte ne correspond."}</p>`;
+        L.scrollTop=st.top;
+        if(io)io.disconnect();
+        io="IntersectionObserver" in window?new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;io.unobserve(e.target);const cv=e.target;paintOne(cv);setTimeout(()=>{if(cv.isConnected)paintOne(cv);},800);}),{root:L,rootMargin:"120px"}):null;
+        L.querySelectorAll("canvas[data-pkey]").forEach(cv=>io?io.observe(cv):paintOne(cv));
+        L.querySelectorAll("[data-pk]").forEach(b=>b.addEventListener("click",()=>{st.top=L.scrollTop;o.onPick(b.dataset.pk);}));
+        const more=L.querySelector(".pkmore");if(more)more.addEventListener("click",()=>{st.top=L.scrollTop;st.n+=60;draw();});
+        Rr.querySelectorAll("[data-pr]").forEach(b=>b.addEventListener("click",()=>{st.r=b.dataset.pr;st.n=60;st.top=0;draw();}));};
+      L.addEventListener("scroll",()=>{st.top=L.scrollTop;},{passive:true});
+      Q.addEventListener("input",()=>{st.q=Q.value;st.n=60;st.top=0;draw();});
+      if(T)T.addEventListener("click",()=>{st.only=!st.only;T.setAttribute("aria-pressed",st.only);st.n=60;st.top=0;draw();});
+      draw();}
     /* ---------- Recherches (vente directe) : je cherche une carte, les potes qui l'ont en double me font une offre ---------- */
     const wMine=w=>w.uid===UID,wMyOffer=w=>(w.offers||[]).find(o=>o.uid===UID);
     // à traiter : offres reçues sur mes recherches + recherches des potes auxquelles je peux répondre et pas encore répondu
@@ -4926,8 +4980,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         return t?`<div class="sitem" style="grid-template-columns:minmax(0,1fr)"><span class="sname">${t}<small>${ago(x.t)}</small></span></div>`:"";}).join("");
       body.innerHTML=`<p class="shint">Tu cherches une carte ? Publie une recherche : les potes qui l'ont en double te proposent leur prix, au moins 10 fois sa valeur de recyclage. Tu choisis l'offre qui te va et l'échange se fait tout de suite.</p>
         ${mineHtml?`<p class="mkh">Mes recherches</p><div class="slist">${mineHtml}</div>`:""}
-        ${canPost&&wc?`<div class="mkform"><label class="mkh" for="mkWant">Chercher une carte qui te manque</label>
-          <select id="mkWant">${groups.map(g=>`<optgroup label="${g.R.name}">${g.l.map(c=>`<option value="${c.key}" ${c.key===wantKey?"selected":""}>${c.num} · ${esc(c.name.trim())} · dès ${fmt(10*(RECYCLE[c.rarity]||1))} 🍌${selTxt(c)}</option>`).join("")}</optgroup>`).join("")}</select>
+        ${canPost&&wc?`<div class="mkform">${pickerHtml("want","Chercher une carte qui te manque",WSELL?"Seulement celles qu'un pote a en double":"")}
           <div class="mkitem">${thumb(wc)}<div class="mkmain"><p>${label(wc)} ${pill(wc)}${selTag(ws)}</p>${noOne?`<p><small>Pour l'instant, aucun pote ne peut te la vendre : ta recherche risque de rester sans offre.</small></p>`:""}<p><small>Prix minimum des offres : <b>${ban(wmin)}</b> (10 × le recyclage d'une carte ${esc(wc.rarity)}). Tu paies seulement si tu acceptes une offre.</small></p></div></div>
           <span class="mkh" id="mkWDurL">Durée de la recherche</span>
           <div class="seg adur" role="group" aria-labelledby="mkWDurL">${[24,48].map(h=>`<button type="button" data-wh="${h}" aria-pressed="${h===wantH}">${h} h</button>`).join("")}</div>
@@ -4935,7 +4988,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
           :canPost?"":`<p class="shint">Tu as déjà 3 recherches en cours : attends qu'une se termine pour en lancer une autre.</p>`}
         <p class="mkh">Recherches des potes</p><div class="slist">${othersHtml||`<p class="shint">Aucune recherche en cours chez tes potes.</p>`}</div>
         ${hist?`<p class="mkh">Historique (3 derniers jours)</p><div class="slist">${hist}</div>`:""}`;
-      const wsel=$("mkWant");if(wsel)wsel.addEventListener("change",e=>{wantKey=e.target.value;wantWarn="";renderWant();thumbs();setTimeout(thumbs,700);});
+      if(canPost&&wc)bindPicker("want",{cards:groups.flatMap(g=>g.l),sel:wantKey,info:c=>{const n=sel(c);return n===null?"":n?`<span class="mktag mkwant">${n} en double</span>`:`<span class="mktag mkall">Personne en double</span>`;},
+        side:c=>`dès ${ban(10*(RECYCLE[c.rarity]||1))}`,only:c=>sel(c)>0,onPick:k=>{wantKey=k;wantWarn="";renderWant();thumbs();setTimeout(thumbs,700);}});
       body.querySelectorAll("[data-wh]").forEach(b=>b.addEventListener("click",()=>{wantH=+b.dataset.wh;renderWant();thumbs();}));
       const go=async(fn,args,ok,errs)=>{if(busyMk)return;busyMk=true;
         try{const res=await window.MF_RPC(fn,args);if(res&&res.state){applyServer(res.state);syncBananas();}mkSay(ok);return true;}
@@ -4975,15 +5029,15 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       if(!dbl.some(c=>c.key===offerKey))offerKey=groups[0].l[0].key;
       const o=card(offerKey),p=o.pop?MF_POP.value(o.key):(RECYCLE[o.rarity]||1),allHave=miss(o)===0,warn=allHave&&warnKey===offerKey;
       body.innerHTML=`<div class="mkform">
-        <label class="mkh" for="mkOffer">La carte que tu mets aux enchères (un de tes doubles)</label>
-        <select id="mkOffer">${groups.map(g=>`<optgroup label="${g.R.name}">${g.l.map(c=>`<option value="${c.key}" ${c.key===offerKey?"selected":""}>${c.num} · ${esc(c.name.trim())} (×${nOf(c)})${missTxt(c)}</option>`).join("")}</optgroup>`).join("")}</select>
+        ${pickerHtml("new","La carte que tu mets aux enchères (un de tes doubles)",OWN?"Seulement celles qui manquent à des potes":"")}
         <div class="mkitem">${thumb(o)}<div class="mkmain"><p>${label(o)} ${pill(o)}${missTag(o)}</p>${allHave?`<p><small>Tous tes potes l'ont déjà : elle risque de ne pas trouver preneur.</small></p>`:""}<p><small>Mise de départ : <b>${ban(p)}</b> (le prix de recyclage d'une carte ${esc(o.rarity)}). Tu en gardes au moins une.</small></p></div></div>
         <span class="mkh" id="mkDurL">Durée de la vente</span>
         <div class="seg adur" role="group" aria-labelledby="mkDurL">${[6,12,24].map(h=>`<button type="button" data-h="${h}" aria-pressed="${h===hours}">${h} h</button>`).join("")}</div>
         <p class="shint">Si personne n'enchérit, la carte revient dans ta collection. Sinon, elle part au meilleur enchérisseur et tu reçois ses bananes.</p>
         <button class="sbtn big" id="mkPost">${warn?"Tout le monde l'a déjà : vendre quand même ?":`Mettre aux enchères ${hours} h · dès ${ban(p)}`}</button></div>`;
       body.querySelectorAll("[data-h]").forEach(b=>b.addEventListener("click",()=>{hours=+b.dataset.h;renderNew();thumbs();}));
-      $("mkOffer").addEventListener("change",e=>{offerKey=e.target.value;warnKey="";renderNew();thumbs();setTimeout(thumbs,700);});
+      bindPicker("new",{cards:groups.flatMap(g=>g.l),sel:offerKey,info:missTag,side:c=>`départ ${ban(c.pop?MF_POP.value(c.key):(RECYCLE[c.rarity]||1))}`,
+        only:c=>(miss(c)??1)>0,onPick:k=>{offerKey=k;warnKey="";renderNew();thumbs();setTimeout(thumbs,700);}});
       $("mkPost").addEventListener("click",async()=>{if(busyMk)return;
         if(allHave&&!warn){warnKey=offerKey;renderNew();thumbs();mkSay("Tous tes potes ont déjà cette carte. Touche encore le bouton pour la mettre en vente quand même.");return;}
         busyMk=true;warnKey="";$("mkPost").disabled=true;
