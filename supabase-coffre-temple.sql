@@ -27,17 +27,19 @@ create table if not exists public.mf_chest_cfg (
 alter table public.mf_chest_cfg enable row level security;
 insert into public.mf_chest_cfg (id) values (1) on conflict do nothing;
 
--- Lots de chaque niveau : ['ban', n] bananes, ['pack', n] boosters normaux, ['rpack', rareté] booster de rareté
+-- Lots de chaque niveau (choix de Kévin le 02/12) : ['ban', n] bananes, ['pack', n] boosters normaux,
+-- ['rwheel'] roulette des boosters de rareté (comme au Plinko Banana : Légendaire, Mythique, Secret ou Originel,
+-- 1 chance sur 4 chacun ; la rareté est tirée par le serveur à l'ouverture et enregistrée : ['rwheel', rareté])
 create or replace function public._chest_lots(p_tier int)
 returns jsonb language sql immutable as $$
   select (case p_tier
     when 1 then '[["ban",5],["ban",10],["ban",20]]'
     when 2 then '[["ban",10],["ban",20],["ban",30]]'
     when 3 then '[["ban",20],["ban",30],["pack",1]]'
-    when 4 then '[["ban",30],["pack",1],["pack",2]]'
-    when 5 then '[["pack",2],["ban",50],["rpack","Légendaire"]]'
-    when 6 then '[["pack",3],["ban",80],["rpack","Légendaire"]]'
-    else        '[["pack",3],["ban",100],["rpack","Mythique"]]' end)::jsonb
+    when 4 then '[["ban",30],["ban",40],["pack",1]]'
+    when 5 then '[["ban",40],["ban",50],["pack",1]]'
+    when 6 then '[["ban",50],["pack",1],["pack",2]]'
+    else        '[["ban",70],["pack",2],["rwheel"]]' end)::jsonb
 $$;
 
 create or replace function public._chest_today()
@@ -103,6 +105,10 @@ begin
   if public.is_admin() and c.force_tier is not null then t := c.force_tier; end if;
   select jsonb_agg(x order by random()) into lots from jsonb_array_elements(public._chest_lots(t)) x;
   pz := lots -> p_slot;
+  if pz ->> 0 = 'rwheel' then
+    pz := jsonb_build_array('rwheel', (array['Légendaire','Mythique','Secret','Originel'])[1 + floor(random() * 4)::int]);
+    lots := jsonb_set(lots, array[p_slot::text], pz);
+  end if;
   begin
     insert into public.mf_chest_claims (uid, day, tier, slot, prize, lots) values (u, d, t, p_slot, pz, lots);
   exception when unique_violation then
@@ -114,7 +120,7 @@ begin
   elsif k = 'pack' then
     update public.pstate set stock = least(99, stock + (pz ->> 1)::int),
            next_at = case when stock + (pz ->> 1)::int >= 3 then null else next_at end, updated_at = now() where uid = u;
-  elsif k = 'rpack' then
+  elsif k in ('rpack', 'rwheel') then
     perform public._give_rpack(u, pz ->> 1);
   end if;
   return jsonb_build_object('prize', pz, 'slot', p_slot, 'lots', lots, 'tier', t,

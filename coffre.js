@@ -73,6 +73,19 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 .cofadm{margin:22px auto 0;padding:10px;border-radius:12px;border:1px dashed rgba(255,255,255,.3);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;font-size:13px;color:#ddd}
 .cofadm button,.cofadm select{font:600 13px Barlow,sans-serif;padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);color:#fff;cursor:pointer}
 .cofadm[hidden]{display:none}
+.cwheel{display:block;width:54px;height:54px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.6);animation:cofspin 3s linear infinite}
+@keyframes cofspin{to{rotate:360deg}}
+.cofrw{position:fixed;inset:0;z-index:5;display:grid;place-items:center;align-content:center;gap:16px;padding:20px;text-align:center;background:radial-gradient(circle at 50% 45%,rgba(120,200,255,.35),rgba(6,12,20,.95) 70%)}
+.cofrw[hidden]{display:none}
+.cofrw h3{margin:0;font:400 clamp(24px,7vw,44px)/1.05 "Titan One",cursive;color:#ffe08a;text-shadow:0 4px 0 #6b3f1d,0 0 24px rgba(0,0,0,.6);transform:rotate(-3deg)}
+.cofrw .wh{position:relative;width:min(78vw,320px);aspect-ratio:1}
+.cofrw .whD{position:absolute;inset:0;border-radius:50%;border:6px solid #fff;box-shadow:0 0 0 4px #1d6aa3,0 16px 40px rgba(0,0,0,.6);overflow:hidden}
+.cofrw .whD img{position:absolute;left:50%;top:50%;height:34%;width:auto;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+.cofrw .whP{position:absolute;left:50%;top:-14px;translate:-50% 0;width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid #fff;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6));z-index:2}
+.cofrw .bo{height:min(40svh,300px);width:auto;filter:drop-shadow(0 0 24px rgba(255,255,255,.5)) drop-shadow(0 12px 20px rgba(0,0,0,.6));animation:cofpack .8s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes cofpack{from{transform:scale(.2) rotate(-200deg);opacity:0}}
+.cofrw p{margin:0;font-weight:700;font-size:17px;text-shadow:0 1px 3px #000;max-width:32ch}
+@media (prefers-reduced-motion:reduce){.cwheel,.cofrw .bo{animation:none}}
 @media (prefers-reduced-motion:reduce){.cofrow.pick .cch,.cofbtn .cofdot{animation:none}.cch .lid,.cch .prz{transition:none}}
 `;
   document.head.appendChild(css);
@@ -115,14 +128,21 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
       <p class="cofnote" id="cofNote" aria-live="polite"></p>
       <button type="button" class="cofbtnok" id="cofOk" hidden>Super !</button>
       <div class="cofadm" id="cofAdm" hidden></div>
-    </div>`;
+    </div>
+    <div class="cofrw" id="cofRw" hidden><h3 id="cofRwT">ROULETTE DES BOOSTERS !</h3>
+      <div class="wh" id="cofRwW"><span class="whP"></span><div class="whD" id="cofRwD"></div></div>
+      <img class="bo" id="cofRwB" alt="" hidden><p id="cofRwS" hidden></p><button type="button" class="cofbtnok" id="cofRwOk" hidden>Super !</button></div>`;
   function mount(){document.body.appendChild(btn);document.body.appendChild(root);}
   if(document.body)mount();else document.addEventListener("DOMContentLoaded",mount);
 
   let ST=null,busy=false,autoTried=false;
-  const label=p=>!p?"":p[0]==="ban"?`${p[1]} bananes`:p[0]==="pack"?(p[1]>1?`${p[1]} boosters`:"1 booster"):`1 booster ${p[1]}`;
-  const short=p=>!p?"":p[0]==="ban"?`${p[1]} 🍌`:p[0]==="pack"?(p[1]>1?`${p[1]} boosters`:"1 booster"):`Booster ${p[1]}`;
-  const prizeArt=p=>!p?"":p[0]==="ban"?`<img src="${BAN}" alt="">`:p[0]==="pack"?`<img src="${packImg()}" alt="">`:`<span class="leg${p[1]==="Mythique"?" myth":""}" data-r="${p[1]}"><img src="${packImg()}" alt="" style="filter:${p[1]==="Mythique"?"sepia(1) saturate(6) hue-rotate(-40deg) drop-shadow(0 0 12px #ff3b30)":"sepia(1) saturate(4) hue-rotate(-10deg) brightness(1.1) drop-shadow(0 0 10px #ffd75e)"}"></span>`;
+  /* roulette des boosters de rareté : mêmes cases, couleurs et images que celle du Plinko Banana */
+  const RAR={"Légendaire":{s:"legendaire",c:"#ffc21a"},"Mythique":{s:"mythique",c:"#e8352b"},"Secret":{s:"secret",c:"#ff8a1f"},"Originel":{s:"originel",c:"#a55bff"}};
+  const RLIST=Object.keys(RAR),rimg=r=>`packs/r-${(RAR[r]||RAR.Originel).s}-front.webp`;
+  const wheelBg="conic-gradient("+RLIST.map((r,i)=>`${RAR[r].c} ${i*25}% ${(i+1)*25}%`).join(",")+")";
+  const label=p=>!p?"":p[0]==="ban"?`${p[1]} bananes`:p[0]==="pack"?(p[1]>1?`${p[1]} boosters`:"1 booster"):p[1]?`1 booster ${p[1]}`:"la roulette des boosters de rareté";
+  const short=p=>!p?"":p[0]==="ban"?`${p[1]} 🍌`:p[0]==="pack"?(p[1]>1?`${p[1]} boosters`:"1 booster"):p[1]?`Booster ${p[1]}`:"Roulette rareté";
+  const prizeArt=p=>!p?"":p[0]==="ban"?`<img src="${BAN}" alt="">`:p[0]==="pack"?`<img src="${packImg()}" alt="">`:p[1]?`<img src="${rimg(p[1])}" alt="">`:`<span class="cwheel" style="background:${wheelBg}"></span>`;
   const pending=()=>!!(ST&&ST.active&&!ST.claimed);
   const nextName=t=>TIERS[Math.min(7,t+1)].name.toLowerCase();
 
@@ -158,6 +178,20 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
       const a=Math.random()*Math.PI*2,d=60+Math.random()*130;
       s.animate([{transform:"translate(-50%,-50%) scale(1)",opacity:1},{transform:`translate(calc(-50% + ${Math.cos(a)*d}px),calc(-50% + ${Math.sin(a)*d}px)) scale(.2)`,opacity:0}],{duration:700+Math.random()*500,easing:"cubic-bezier(.2,.8,.3,1)"}).onfinish=()=>s.remove();}}
 
+  /* la rareté vient du serveur : la roue tourne 5 tours puis s'arrête dessus, puis le booster gagné apparaît */
+  function roulette(rar){return new Promise(done=>{const o=$("cofRw"),D=$("cofRwD"),T=$("cofRwT"),B=$("cofRwB"),S=$("cofRwS"),ok=$("cofRwOk");
+    if(!RAR[rar])rar="Originel";
+    T.textContent="ROULETTE DES BOOSTERS\u00a0!";T.style.color="";$("cofRwW").hidden=false;B.hidden=S.hidden=ok.hidden=true;
+    D.style.background=wheelBg;D.innerHTML=RLIST.map((r,i)=>`<img src="${rimg(r)}" alt="${r}" style="transform:translate(-50%,-50%) rotate(${(i+.5)*90}deg) translateY(-92%)">`).join("");
+    D.style.transform="rotate(0deg)";o.hidden=false;
+    const k=RLIST.indexOf(rar),end=360*5+(360-(k+.5)*90)+(Math.random()-.5)*54,dur=reduce?900:4600,t0=performance.now();
+    const f=now=>{const t=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-t,3.2);D.style.transform=`rotate(${end*e}deg)`;
+      if(t<1)return requestAnimationFrame(f);
+      setTimeout(()=>{$("cofRwW").hidden=true;B.src=rimg(rar);B.alt="Booster "+rar;B.hidden=false;
+        T.textContent=`BOOSTER ${rar.toUpperCase()}\u00a0!`;T.style.color=RAR[rar].c;
+        S.textContent=`La roulette a parlé ! 1 carte ${rar} t'attend dans l'onglet Booster 🐒`;S.hidden=false;ok.hidden=false;ok.focus();burst(B);
+        ok.onclick=()=>{o.hidden=true;ok.onclick=null;done();};},500);};
+    requestAnimationFrame(f);});}
   async function pick(i,el){if(busy||!pending())return;busy=true;
     const row=$("cofRow");row.classList.remove("pick");row.querySelectorAll(".cch").forEach(b=>b.disabled=true);
     if(!reduce)await el.animate([{rotate:"0deg"},{rotate:"-6deg"},{rotate:"6deg"},{rotate:"-4deg"},{rotate:"0deg"}],{duration:450}).finished.catch(()=>{});
@@ -168,6 +202,8 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
       refresh();return;}
     try{window.MF_APPLY&&window.MF_APPLY(res.state);}catch(e){}
     const p=res.prize,lots=res.lots||[];
+    if(p[0]==="rwheel"){el.querySelector(".prz").innerHTML=prizeArt(["rwheel"])+`<b>Roulette !</b>`;el.classList.add("open","mine");burst(el);
+      await new Promise(r=>setTimeout(r,reduce?0:900));await roulette(p[1]);}
     el.querySelector(".prz").innerHTML=prizeArt(p)+`<b>${short(p)}</b>`;el.classList.add("open","mine");burst(el);
     $("cofSub").textContent=`Tu gagnes ${label(p)} !`;
     $("cofNote").textContent=p[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":p[0]==="pack"?(p[1]>1?"Ils t'attendent dans ton stock de boosters.":"Il t'attend dans ton stock de boosters."):`Il t'attend dans l'onglet Booster : 1 carte ${p[1]} garantie !`;
@@ -198,8 +234,8 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
     badge();if(!root.hidden&&!busy)render();setTimeout(autoOpen,1200);}
   function show(){if(!ST||!ST.active)return;render();root.hidden=false;root.scrollTop=0;$("cofClose").focus();}
   function hide(){root.hidden=true;try{btn.focus();}catch(e){}}
-  document.addEventListener("click",e=>{if(e.target.closest("#cofBtn"))show();else if(e.target.closest("#cofClose,#cofOk"))hide();});
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!root.hidden)hide();});
+  document.addEventListener("click",e=>{if(e.target.closest("#cofBtn"))show();else if(e.target.closest("#cofClose,#cofOk")&&!busy)hide();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!root.hidden&&$("cofRw").hidden&&!busy)hide();});
   setInterval(()=>{if(!document.hidden)refresh();},10*60*1000);
   window.MF_CHEST={refresh,show,hide,status:()=>ST};
 })();
