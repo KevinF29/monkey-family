@@ -766,6 +766,12 @@ body.popsel{--psh:54px}
 @keyframes bfoil{from{background-position:100% 100%}to{background-position:0% 0%}}
 @media (prefers-reduced-motion: reduce){.slot.foil::before{animation:none}}
 .slot.empty{border:2px dashed rgba(43,36,51,.28);background:rgba(43,36,51,.05);display:grid;place-items:center;align-content:center}
+button.slot.pick{cursor:pointer;font:inherit;color:inherit;border-color:rgba(43,36,51,.4)}
+button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
+.slot .spk{position:absolute;left:4%;right:4%;bottom:24%;font:700 clamp(8px,1.9vw,11px)/1.15 var(--ui);color:#6a6274;text-align:center}
+.slot.ok .spk{color:#1f7a4a}
+.bpick{display:flex;align-items:center;gap:10px;margin:6px auto 0;max-width:560px;width:calc(100% - 16px);padding:8px 8px 8px 14px;border-radius:12px;background:#ffd98a;color:#241a05;font:700 14px/1.3 var(--ui)}
+.bpick span{flex:1}.bpick button{flex:none;appearance:none;border:0;border-radius:999px;background:#241a05;color:#ffd98a;padding:7px 12px;font:700 13px var(--ui);cursor:pointer}
 .slot.none{background:rgba(43,36,51,.03);border:1px solid rgba(43,36,51,.08)}
 .snum{position:absolute;top:6%;left:0;right:0;text-align:center;font:700 calc(var(--pw)*.034)/1 var(--label);letter-spacing:.06em;color:#6a6274}
 .sq{font:400 calc(var(--pw)*.08)/1 var(--display);color:rgba(43,36,51,.22)}
@@ -1033,6 +1039,7 @@ body.popsel{--psh:54px}
 
 <div id="binder" class="binder" role="dialog" aria-modal="true" aria-label="Classeur Monkey Family" hidden>
   <div class="btop"><b>Monkey Family</b><div class="bsw" id="bsw" role="group" aria-label="Choisir le classeur" hidden><button type="button" aria-pressed="true">Classique</button><button type="button" data-pop="1" aria-pressed="false">Pop-Culture</button></div><button class="bbtn bwho" id="bwho" type="button" aria-pressed="false" aria-label="Qui possède quoi (admin)" title="Qui possède quoi">👥</button><button class="bbtn" id="bclose" type="button" aria-label="Fermer le classeur">✕</button><div class="blegend" id="blegend" hidden></div></div>
+  <div class="bpick" id="bpick" role="status" hidden><span id="bpickT"></span><button type="button" id="bpickX">Annuler</button></div>
   <div class="bstage"><div class="book" id="book"><div class="rings" aria-hidden="true"><i></i><i></i><i></i></div><div class="board"></div><div id="leaves" class="leaves"></div></div></div>
   <div class="bnav"><button class="bbtn" id="bprev" type="button" aria-label="Page précédente">‹</button><span id="bpage" role="status"></span><button class="bbtn" id="bnext" type="button" aria-label="Page suivante">›</button></div>
 </div>
@@ -3214,6 +3221,8 @@ body.popsel{--psh:54px}
     const nat=s=>parseInt(String(s).replace(/\D/g,""),10)||0;
     /* deux classeurs dans le même livre : le classique et celui de l'extension Pop-Culture (bascule dans l'en-tête) */
     let SET="classic",BC=CARDS,POPB=[];
+    /* mode « choisir une carte manquante » (Recherches des enchères) : {info:c=>({t,ok,no}), onPick, onCancel} */
+    let PICK=null;const pickInfo=c=>PICK&&!c.excl&&!c.pop?PICK.info(c):null;
     const cardAt=i=>{i=+i;return i>=10000?POPB[i-10000]:CARDS[i];};
     const own=c=>c?(c.pop?(window.MF_POP?MF_POP.owned(c.key):0):(S.owned[c.id]||0)):0;
     const isFresh=c=>c.pop?(S.popFresh||[]).includes(c.key):(S.fresh||[]).includes(c.id);
@@ -3266,7 +3275,8 @@ body.popsel{--psh:54px}
           <div class="tocbody">${rows}<div class="rchips">${rar}</div><p class="tochint">Touche une catégorie pour y aller.</p></div></div>`;}
       if(f.type==="page"){const p=PAGES[f.i];
         const slots=p.cards.map(c=>{if(!c)return `<div class="slot none"></div>`;const n=own(c),R=RofC(c);
-          if(!n)return `<div class="slot empty${c.excl?" excl":""}"><span class="snum">${c.num}</span><span class="sq">${c.excl?"🏆":"?"}</span><span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</div>`;
+          if(!n){const pi=pickInfo(c);if(pi&&!pi.no)return `<button type="button" class="slot empty pick${pi.ok?" ok":""}" data-pick="${c.id}" aria-label="Chercher ${esc(c.num)}, ${esc(c.rarity)} : ${esc(pi.t)}"><span class="snum">${c.num}</span><span class="sq">?</span><span class="spk">${esc(pi.t)}</span><span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</button>`;
+            return `<div class="slot empty${c.excl?" excl":""}"><span class="snum">${c.num}</span><span class="sq">${c.excl?"🏆":"?"}</span>${pi?`<span class="spk">${esc(pi.t)}</span>`:""}<span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</div>`;}
           return `<button type="button" class="slot got${c.pop?" pop":R.foil?" foil":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${isFresh(c)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
         const pad=Array.from({length:9-p.cards.length},()=>`<div class="slot none"></div>`).join("");
         return `<div class="sheet"><div class="phead"><span>${p.cat}${p.parts>1?` <small>${p.part}/${p.parts}</small>`:""}</span><span>p. ${f.i+1}</span></div><div class="pgrid">${slots}${pad}</div></div>`;}
@@ -3309,7 +3319,8 @@ body.popsel{--psh:54px}
         lf.innerHTML=`<div class="lface f">${faceHTML(pair[0])}<div class="shade"></div></div><div class="lface b">${faceHTML(pair[1])}<div class="shade"></div></div>`;
         leavesEl.appendChild(lf);B.leaves.push(lf);
         lf.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();goToPage(+b.dataset.page);}));
-        lf.querySelectorAll(".slot.got").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();if(B.drag)return;bzoom(cardAt(b.dataset.id));}));});
+        lf.querySelectorAll(".slot.got").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();if(B.drag)return;bzoom(cardAt(b.dataset.id));}));
+        lf.querySelectorAll("[data-pick]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();if(B.drag)return;pickDone(cardAt(b.dataset.pick));}));});
       B.cur=Math.min(B.cur,B.leaves.length-(B.spread&&PAGES.length%2?1:0));
       B.leaves.forEach((lf,i)=>{const fl=i<B.cur;gsap.set(lf,{rotationY:fl?-180:0,zIndex:fl?i+1:B.leaves.length-i,autoAlpha:(!B.spread&&fl)?0:1});});
       place(0);refresh();
@@ -3555,6 +3566,10 @@ body.popsel{--psh:54px}
               x.textAlign="center";x.font=`700 ${W*.034}px ${F_L}`;x.fillStyle="#6a6274";x.fillText(c.num,sx+sw/2,sy+sh*.06+W*.03);
               if(c.excl){x.font=`400 ${W*.07}px ${F_U}`;x.globalAlpha=.75;x.fillText("🏆",sx+sw/2,sy+sh*.56);x.globalAlpha=1;x.font=`700 ${W*.022}px ${F_L}`;x.fillStyle="#8a6a12";x.fillText("RÉCOMPENSE",sx+sw/2,sy+sh*.72);}
               else{x.font=`400 ${W*.08}px ${F_D}`;x.fillStyle="rgba(43,36,51,.22)";x.fillText("?",sx+sw/2,sy+sh*.58);}
+              const pi=pickInfo(c);
+              if(pi){if(pi.ok&&!pi.no){rr(x,sx,sy,sw,sh,rad);x.fillStyle="rgba(63,191,127,.16)";x.fill();x.lineWidth=W*.004;x.strokeStyle="#2f9e63";x.stroke();}
+                x.font=`700 ${W*.022}px ${F_U}`;x.fillStyle=pi.ok?"#1f7a4a":"#6a6274";x.fillText(pi.t,sx+sw/2,sy+sh*.72);
+                if(!pi.no)out.regions.push({x:sx/W,y:sy/H,w:sw/W,h:sh/H,act:"pick",id:c.id});}
               x.beginPath();x.arc(sx+sw/2,sy+sh*.9,W*.011,0,PI*2);x.globalAlpha=.85;x.fillStyle=fillColorC(x,c,sx+sw/2,sy+sh*.9);x.fill();x.globalAlpha=1;WHO.draw(x,c,sx+sw/2,sy+sh*.78,W);continue;}
             if(c.pop){popSlot(x,thumb(c,tw),sx,sy,sw,sh,W);}else{
             x.save();x.shadowColor="rgba(0,0,0,.35)";x.shadowBlur=W*.012;x.shadowOffsetY=W*.004;rr(x,sx,sy,sw,sh,rad);x.fillStyle="#222";x.fill();x.restore();
@@ -3720,7 +3735,7 @@ body.popsel{--psh:54px}
       G3.busy=()=>B.anim;
       G3.onDragStart=()=>{B.anim=true;};
       G3.onDragEnd=()=>{B.anim=false;B.cur=G3.cur();refresh();};
-      G3.onTap=r=>{if(r.act==="open")go(1);else if(r.act==="page")goToPage(r.page);else if(r.act==="card")bzoom(cardAt(r.id));};}
+      G3.onTap=r=>{if(r.act==="open")go(1);else if(r.act==="page")goToPage(r.page);else if(r.act==="card")bzoom(cardAt(r.id));else if(r.act==="pick")pickDone(cardAt(r.id));};}
 
     /* zoom on a card: drawn once (no per-frame redraw), the shine is a GPU-moved layer, the binder behind is frozen */
     /* the unlocked cards, in binder order: the zoomed card can step to the previous / next one */
@@ -3806,7 +3821,17 @@ body.popsel{--psh:54px}
       gsap.fromTo(book,{scale:.7,y:40},{scale:1,y:0,duration:.6,ease:"back.out(1.4)"});
       $("bclose").focus();
     }
-    function closeBinder(){if(!B.open)return;B.open=false;VOICE.stopMusic(600);
+    function pickEnd(){if(!PICK)return null;const p=PICK;PICK=null;$("bpick").hidden=true;try{if(use3)G3.invalidate(true);}catch(e){}return p;}
+    function pickDone(c){if(!c||!PICK)return;const p=pickEnd();closeBinder(true);p.onPick(c.key);}
+    // ouvre le classeur classique pour choisir une carte manquante
+    function pick(o){PICK=o;$("bpickT").textContent=o.title||"Touche une carte qui te manque";$("bpick").hidden=false;
+      const bs=$("bsw");if(bs)bs.hidden=true;
+      if(SET!=="classic")setupSet("classic");B.cur=0;try{if(use3)G3.invalidate(true);}catch(e){}
+      if(B.open){build();return;}openBinder("classic");}
+    $("bpickX").addEventListener("click",()=>closeBinder("cancel"));
+    function closeBinder(picked){if(!B.open)return;B.open=false;VOICE.stopMusic(600);
+      if(picked!==true){const p=pickEnd();if(p&&p.onCancel&&picked==="cancel")setTimeout(p.onCancel,0);}  // retour aux Recherches seulement si on annule (✕, Annuler, Échap)
+      {const bs=$("bsw");if(bs)bs.hidden=!popBinder();}
       document.querySelector(".wrap").style.display="";window.scrollTo(0,B.scrollY||0);
       window.dispatchEvent(new Event("resize"));P3.pause&&P3.pause(false);
       if(shown.some(s=>s.el.dataset.open))foilLoop();
@@ -3817,7 +3842,7 @@ body.popsel{--psh:54px}
     [[prevB,-1],[nextB,1]].forEach(([b,d])=>{b.addEventListener("pointerdown",e=>{if(e.button>0||b.disabled)return;e.preventDefault();b.classList.add("press");go(d);});
       ["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,()=>b.classList.remove("press")));
       b.addEventListener("click",e=>{if(e.detail===0)go(d);});});
-    $("bclose").addEventListener("click",closeBinder);
+    $("bclose").addEventListener("click",()=>closeBinder("cancel"));
     book.addEventListener("click",e=>{if(B.cur===0&&!B.drag)go(1);});
     let px=null,py=0;B.drag=false;
     book.addEventListener("pointerdown",e=>{px=e.clientX;py=e.clientY;B.drag=false;});
@@ -3826,10 +3851,10 @@ body.popsel{--psh:54px}
       if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))go(dx<0?1:-1);setTimeout(()=>{B.drag=false;},0);});
     document.addEventListener("keydown",e=>{if(!B.open)return;
       const zz=[...root.querySelectorAll(".bzoom")].pop();if(zz&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){const nb=zz.querySelector(e.key==="ArrowLeft"?".bznav.prev":".bznav.next");if(nb){e.preventDefault();e.stopImmediatePropagation();nb.click();}return;}
-      if(e.key==="Escape"){if(zz)zz.__close(false);else closeBinder();}
+      if(e.key==="Escape"){if(zz)zz.__close(false);else closeBinder("cancel");}
       else if(e.key==="ArrowRight"){e.preventDefault();go(1);}else if(e.key==="ArrowLeft"){e.preventDefault();go(-1);}});
     let rT=0;window.addEventListener("resize",()=>{if(!B.open)return;clearTimeout(rT);rT=setTimeout(()=>{const was=B.spread;layout();if(was!==B.spread){B.cur=0;}build();},150);});
-    return {open:openBinder,close:closeBinder,switchSet,set:()=>SET,pages:PAGES,rebuild(){if(!B.open)return;if(use3)G3.invalidate(true);else build();},repaint(){if(!B.open)return;if(use3){G3.invalidate(true);return;}[B.cur-1,B.cur,B.cur+1].forEach(i=>{if(B.leaves[i])hydrate(B.leaves[i]);});}};
+    return {open:openBinder,close:()=>closeBinder(),pick,switchSet,set:()=>SET,pages:PAGES,rebuild(){if(!B.open)return;if(use3)G3.invalidate(true);else build();},repaint(){if(!B.open)return;if(use3){G3.invalidate(true);return;}[B.cur-1,B.cur,B.cur+1].forEach(i=>{if(B.leaves[i])hydrate(B.leaves[i]);});}};
   })();
   /* admin: the 👥 button of the binder shows who owns each card */
   (function(){const btn=$("bwho"),leg=$("blegend");if(!btn||!leg)return;
@@ -4819,7 +4844,17 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         const old=x.ends&&now()-x.ends>3*86400e3;
         if(old||c.pop)say(`Enchère remportée : ${c.name.trim()} pour ${ban(x.top)} ! Elle est dans ton classeur${c.pop?" Pop-Culture":""}.`);else ADJ.win(c,x.top,x.uid?who(x.uid,x.pseudo):"");});}
     let lt=0;function refresh(){clearTimeout(lt);lt=setTimeout(load,400);}
-    function thumbs(){body.querySelectorAll("canvas[data-key]").forEach(cv=>{const c=card(cv.dataset.key);if(!c)return;if(c.pop)MF_POP.draw(cv,c.key);else paint(cv,c,0);});}
+    /* carte qu'on n'a pas : dos neutre (numéro, ?, rareté) pour ne pas gâcher la surprise de l'illustration */
+    const HF='"Barlow","Segoe UI",system-ui,sans-serif';
+    function paintHidden(cv,c){const x=cv.getContext("2d"),W=cv.width,H=cv.height,r=W*.07,col=pkColor(c.rarity);x.clearRect(0,0,W,H);
+      const path=()=>{x.beginPath();x.moveTo(r,0);x.arcTo(W,0,W,H,r);x.arcTo(W,H,0,H,r);x.arcTo(0,H,0,0,r);x.arcTo(0,0,W,0,r);x.closePath();};
+      const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"#3b2a62");g.addColorStop(1,"#1a1230");path();x.fillStyle=g;x.fill();
+      x.save();x.setLineDash([W*.06,W*.04]);x.lineWidth=W*.025;x.strokeStyle=col;x.globalAlpha=.8;path();x.stroke();x.restore();
+      x.textAlign="center";x.textBaseline="middle";x.fillStyle="#d9cfee";x.font=`700 ${W*.12}px ${HF}`;x.fillText(c.num,W/2,H*.13);
+      x.fillStyle="rgba(255,255,255,.28)";x.font=`700 ${W*.42}px ${HF}`;x.fillText("?",W/2,H*.52);
+      x.fillStyle=col;x.font=`700 ${W*.095}px ${HF}`;x.fillText(String(c.rarity).replace(/ Pop$/,""),W/2,H*.86,W*.86);}
+    const hideArt=c=>!nOf(c);
+    function thumbs(){body.querySelectorAll("canvas[data-key]").forEach(cv=>{const c=card(cv.dataset.key);if(!c)return;if(hideArt(c)){paintHidden(cv,c);return;}if(c.pop)MF_POP.draw(cv,c.key);else paint(cv,c,0);});}
     function zoom(c,txt){const z=document.createElement("div");z.className="spop";
       z.innerHTML=`<div class="spcard"><canvas width="${750*ZOOM_K}" height="${1050*ZOOM_K}"></canvas></div><p>${esc(txt||c.name.trim()+" · "+c.rarity)}</p>`;paint(z.querySelector("canvas"),c,0);root.appendChild(z);
       gsap.fromTo(z.querySelector(".spcard"),{scale:.4,rotationY:180,opacity:0},{scale:1,rotationY:0,opacity:1,duration:.6,ease:"back.out(1.4)"});
@@ -4839,7 +4874,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       if(err){body.innerHTML=`<p class="shint mferr">${/PGRST202|Could not find|does not exist/i.test(err)?"Les enchères ne sont pas encore installées sur le serveur.":"Enchères indisponibles pour l'instant."}</p><button class="sbtn" id="mkRetry">Réessayer</button>`;$("mkRetry").addEventListener("click",()=>{loaded=false;render();load();});return;}
       if(tab==="all")renderAll();else if(tab==="mine")renderMine();else if(tab==="want")renderWant();else renderNew();
       thumbs();setTimeout(thumbs,700);setTimeout(thumbs,2200);
-      body.querySelectorAll("canvas[data-key]").forEach(cv=>{const go=()=>{const c=card(cv.dataset.key);if(!c)return;if(c.pop)MF_POP.zoom(c.key);else zoom(c);};cv.addEventListener("click",go);cv.addEventListener("keydown",e=>{if(e.key==="Enter")go();});});}
+      body.querySelectorAll("canvas[data-key]").forEach(cv=>{const go=()=>{const c=card(cv.dataset.key);if(!c)return;if(hideArt(c)){mkSay("Illustration cachée : tu la découvriras quand tu auras la carte.");return;}if(c.pop)MF_POP.zoom(c.key);else zoom(c);};cv.addEventListener("click",go);cv.addEventListener("keydown",e=>{if(e.key==="Enter")go();});});}
     function priceLine(x){return x.top==null?`Mise de départ : <b>${ban(x.start)}</b> · aucune offre`
       :`Meilleure offre : <b>${ban(x.top)}</b> par <b>${lead(x)?"toi":who(x.topUid,x.topPseudo)}</b> · ${x.bids} enchère${x.bids>1?"s":""}`;}
     function renderAll(){
@@ -4913,7 +4948,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     // o : {cards (déjà triées), sel, info:c=>html, side:c=>texte, only:c=>bool (filtre de l'interrupteur), onPick:clé}
     function bindPicker(id,o){const st=PKS[id],L=$("pkl_"+id),Rr=$("pkr_"+id),Q=$("pkq_"+id),T=$("pkt_"+id);if(!L)return;
       let io=null;
-      const paintOne=cv=>{const c=card(cv.dataset.pkey);if(!c)return;if(c.pop)MF_POP.draw(cv,c.key);else paint(cv,c,0);};
+      const paintOne=cv=>{const c=card(cv.dataset.pkey);if(!c)return;if(hideArt(c)){paintHidden(cv,c);return;}if(c.pop)MF_POP.draw(cv,c.key);else paint(cv,c,0);};
       const draw=()=>{
         const base=T&&o.only&&st.only?o.cards.filter(o.only):o.cards,q=pkNorm(st.q).trim();
         const byQ=q?base.filter(c=>pkNorm(c.name).includes(q)||pkNorm(c.num).includes(q)):base;
@@ -4951,7 +4986,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       // combien de potes l'ont en double (null = inconnu) : d'abord les cartes qu'on peut vraiment t'acheter
       const sel=c=>WSELL?(+WSELL[c.key]||0):null;
       const miss=CARDS.filter(c=>!c.excl&&!nOf(c)&&!taken.has(c.key)).sort((a,b)=>b.r-a.r||((sel(b)||0)>0)-((sel(a)||0)>0)||(sel(b)||0)-(sel(a)||0)||a.num.localeCompare(b.num,"fr",{numeric:true}));
-      if(!miss.some(c=>c.key===wantKey)){const f=miss.find(c=>sel(c)>0)||miss[0];wantKey=f?f.key:"";}
+      if(!miss.some(c=>c.key===wantKey))wantKey="";
+      const nAvail=miss.filter(c=>sel(c)>0).length;
       const groups=RARITIES.map(R=>({R,l:miss.filter(c=>c.rarity===R.name)})).filter(g=>g.l.length).reverse();
       const wc=wantKey&&card(wantKey),wmin=wc?10*(RECYCLE[wc.rarity]||1):0,ws=wc?sel(wc):null,noOne=ws===0,wWarn=noOne&&wantWarn===wantKey;
       const selTxt=c=>{const n=sel(c);return n===null?"":n?` · ${n} en double`:" · personne en double";};
@@ -4980,16 +5016,20 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         return t?`<div class="sitem" style="grid-template-columns:minmax(0,1fr)"><span class="sname">${t}<small>${ago(x.t)}</small></span></div>`:"";}).join("");
       body.innerHTML=`<p class="shint">Tu cherches une carte ? Publie une recherche : les potes qui l'ont en double te proposent leur prix, au moins 10 fois sa valeur de recyclage. Tu choisis l'offre qui te va et l'échange se fait tout de suite.</p>
         ${mineHtml?`<p class="mkh">Mes recherches</p><div class="slist">${mineHtml}</div>`:""}
-        ${canPost&&wc?`<div class="mkform">${pickerHtml("want","Chercher une carte qui te manque",WSELL?"Seulement celles qu'un pote a en double":"")}
-          <div class="mkitem">${thumb(wc)}<div class="mkmain"><p>${label(wc)} ${pill(wc)}${selTag(ws)}</p>${noOne?`<p><small>Pour l'instant, aucun pote ne peut te la vendre : ta recherche risque de rester sans offre.</small></p>`:""}<p><small>Prix minimum des offres : <b>${ban(wmin)}</b> (10 × le recyclage d'une carte ${esc(wc.rarity)}). Tu paies seulement si tu acceptes une offre.</small></p></div></div>
+        ${canPost?`<div class="mkform"><span class="mkh">Chercher une carte qui te manque</span>
+          <p class="shint" style="margin:0">${WSELL?`${nAvail} carte${nAvail>1?"s":""} qui te manque${nAvail>1?"nt":""} ${nAvail>1?"sont":"est"} en double chez au moins un pote. `:""}Ouvre ton classeur et touche une case vide : les cartes qu'un pote peut te vendre sont en vert. Les illustrations restent cachées.</p>
+          <button type="button" class="sbtn big" id="mkWPick">📖 ${wc?"Choisir une autre carte":"Choisir dans le classeur"}</button>
+          ${wc?`<div class="mkitem">${thumb(wc)}<div class="mkmain"><p>${label(wc)} ${pill(wc)}${selTag(ws)}</p>${noOne?`<p><small>Pour l'instant, aucun pote ne peut te la vendre : ta recherche risque de rester sans offre.</small></p>`:""}<p><small>Prix minimum des offres : <b>${ban(wmin)}</b> (10 × le recyclage d'une carte ${esc(wc.rarity)}). Tu paies seulement si tu acceptes une offre.</small></p></div></div>
           <span class="mkh" id="mkWDurL">Durée de la recherche</span>
           <div class="seg adur" role="group" aria-labelledby="mkWDurL">${[24,48].map(h=>`<button type="button" data-wh="${h}" aria-pressed="${h===wantH}">${h} h</button>`).join("")}</div>
-          <button class="sbtn big" id="mkWPost">${wWarn?"Personne ne l'a en double : publier quand même ?":`Publier la recherche · ${wantH} h`}</button></div>`
+          <button class="sbtn big" id="mkWPost">${wWarn?"Personne ne l'a en double : publier quand même ?":`Publier la recherche · ${wantH} h`}</button>`:""}</div>`
           :canPost?"":`<p class="shint">Tu as déjà 3 recherches en cours : attends qu'une se termine pour en lancer une autre.</p>`}
         <p class="mkh">Recherches des potes</p><div class="slist">${othersHtml||`<p class="shint">Aucune recherche en cours chez tes potes.</p>`}</div>
         ${hist?`<p class="mkh">Historique (3 derniers jours)</p><div class="slist">${hist}</div>`:""}`;
-      if(canPost&&wc)bindPicker("want",{cards:groups.flatMap(g=>g.l),sel:wantKey,info:c=>{const n=sel(c);return n===null?"":n?`<span class="mktag mkwant">${n} en double</span>`:`<span class="mktag mkall">Personne en double</span>`;},
-        side:c=>`dès ${ban(10*(RECYCLE[c.rarity]||1))}`,only:c=>sel(c)>0,onPick:k=>{wantKey=k;wantWarn="";renderWant();thumbs();setTimeout(thumbs,700);}});
+      {const pk=$("mkWPick");if(pk)pk.addEventListener("click",()=>{
+        hide();BIND.pick({title:"Touche une carte qui te manque pour la chercher",
+          info:c=>{if(taken.has(c.key))return {t:"déjà cherchée",ok:false,no:true};const n=sel(c);return n===null?{t:"",ok:false}:n?{t:`${n} en double`,ok:true}:{t:"personne en double",ok:false};},
+          onPick:k=>{wantKey=k;wantWarn="";show("want");},onCancel:()=>show("want")});});}
       body.querySelectorAll("[data-wh]").forEach(b=>b.addEventListener("click",()=>{wantH=+b.dataset.wh;renderWant();thumbs();}));
       const go=async(fn,args,ok,errs)=>{if(busyMk)return;busyMk=true;
         try{const res=await window.MF_RPC(fn,args);if(res&&res.state){applyServer(res.state);syncBananas();}mkSay(ok);return true;}
