@@ -543,7 +543,7 @@ body.popsel{--psh:54px}
 .pkq{width:100%;background:#1b1826;color:#f3eee4;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px 12px;font:15px var(--ui)}
 .pkq::placeholder{color:#8f86a6}
 .pk .afilt,.pk .anew{margin:0}
-.pklist{display:grid;gap:6px;max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain;padding:2px;border-radius:12px}
+.pklist{display:grid;gap:6px;max-height:min(42vh,460px);overflow-y:auto;overscroll-behavior:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:2px;border-radius:12px}
 .pkrow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:6px 10px 6px 6px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#f3eee4;font:14px var(--ui);text-align:left;cursor:pointer}
 .pkrow[aria-selected="true"]{border-color:#ffd98a;background:rgba(255,217,138,.12);box-shadow:0 0 0 1px #ffd98a inset}
 .pkth{width:44px;aspect-ratio:750/1050;border-radius:4px;background:#222;display:block}
@@ -5078,7 +5078,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         <button class="sbtn big" id="mkPost">${warn?"Tout le monde l'a déjà : vendre quand même ?":`Mettre aux enchères ${hours} h · dès ${ban(p)}`}</button></div>`;
       body.querySelectorAll("[data-h]").forEach(b=>b.addEventListener("click",()=>{hours=+b.dataset.h;renderNew();thumbs();}));
       bindPicker("new",{cards:groups.flatMap(g=>g.l),sel:offerKey,info:missTag,side:c=>`départ ${ban(c.pop?MF_POP.value(c.key):(RECYCLE[c.rarity]||1))}`,
-        only:c=>(miss(c)??1)>0,onPick:k=>{offerKey=k;warnKey="";renderNew();thumbs();setTimeout(thumbs,700);}});
+        only:c=>(miss(c)??1)>0,onPick:k=>{offerKey=k;warnKey="";renderNew();thumbs();setTimeout(thumbs,700);
+          requestAnimationFrame(()=>{const b=$("mkPost");if(b)b.scrollIntoView({block:"nearest",behavior:"smooth"});});}});
       $("mkPost").addEventListener("click",async()=>{if(busyMk)return;
         if(allHave&&!warn){warnKey=offerKey;renderNew();thumbs();mkSay("Tous tes potes ont déjà cette carte. Touche encore le bouton pour la mettre en vente quand même.");return;}
         busyMk=true;warnKey="";$("mkPost").disabled=true;
@@ -5100,10 +5101,13 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     {const ind=$("mkPtr"),txt=$("mkPtrT"),ic=ind.querySelector("i"),MAX=80,GO=60;let y0=null,h=0;
       const set=v=>{h=v;ind.style.height=v+"px";ind.classList.toggle("mkgo",v>=GO);txt.textContent=v>=GO?"Relâche pour actualiser":"Tire pour actualiser";};
       const reset=()=>{ind.classList.add("mkanim");set(0);setTimeout(()=>{ind.classList.remove("mkanim","mkspin");ic.textContent="↓";},220);};
-      root.addEventListener("touchstart",e=>{y0=(open&&root.scrollTop<=0&&!manual&&!busyMk&&e.touches.length===1&&!root.querySelector(".spop"))?e.touches[0].clientY:null;},{passive:true});
+      // une liste qui défile à l'intérieur (sélecteur de carte…) garde son propre défilement : pas de « tirer pour actualiser » dessus
+      const inScroller=t=>{for(let el=t;el&&el!==root;el=el.parentElement){if(el.scrollHeight>el.clientHeight+1){const oy=getComputedStyle(el).overflowY;if(oy==="auto"||oy==="scroll")return true;}}return false;};
+      root.addEventListener("touchstart",e=>{y0=(open&&root.scrollTop<=0&&!manual&&!busyMk&&e.touches.length===1&&!root.querySelector(".spop")&&!inScroller(e.target))?e.touches[0].clientY:null;},{passive:true});
       root.addEventListener("touchmove",e=>{if(y0===null)return;const dy=e.touches[0].clientY-y0;
         if(dy<=0||root.scrollTop>0){if(h)set(0);if(dy<0)y0=null;return;}
-        if(e.cancelable)e.preventDefault();set(Math.min(MAX,dy*.5));},{passive:false});
+        if(dy<12)return; // petit tremblement du doigt (un simple appui) : on ne bloque rien
+        if(e.cancelable)e.preventDefault();set(Math.min(MAX,(dy-12)*.5));},{passive:false});
       root.addEventListener("touchend",async()=>{if(y0===null)return;y0=null;
         if(h>=GO){ind.classList.add("mkanim","mkspin");set(44);ind.classList.remove("mkgo");ic.textContent="↻";txt.textContent="Actualisation…";await reload();}
         reset();});
