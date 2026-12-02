@@ -203,42 +203,53 @@ async function reward(r){const k=r.t;if(!GIFT[k])return;sGift();
 }
 
 /* ---------- 3D ---------- */
-const quat=()=>{const T=window.THREE,q=new T.Quaternion().setFromEuler(new T.Euler((Math.random()-.5)*.25,Math.random()*6.3,(Math.random()-.5)*.25));return {x:q.x,y:q.y,z:q.z,w:q.w};};
-function canvasTex(T,w,h,draw){const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t;}
-function loadTex(T,src){return new Promise(res=>{new T.TextureLoader().load(src,t=>{t.encoding=T.sRGBEncoding;res(t);},undefined,()=>res(null));});}
+let T3=null,NEW=false;   // three.js utilisé par le jeu : r160 (lib/three-r160.module.min.js), ou celui de l'appli (r128) en secours
+const quat=()=>{const T=T3,q=new T.Quaternion().setFromEuler(new T.Euler((Math.random()-.5)*.25,Math.random()*6.3,(Math.random()-.5)*.25));return {x:q.x,y:q.y,z:q.z,w:q.w};};
+const srgb=(T,t)=>{if(NEW)t.colorSpace=T.SRGBColorSpace;else t.encoding=T.sRGBEncoding;return t;};
+function canvasTex(T,w,h,draw){const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);return srgb(T,new T.CanvasTexture(c));}
+function loadTex(T,src){return new Promise(res=>{new T.TextureLoader().load(src,t=>res(srgb(T,t)),undefined,()=>res(null));});}
 async function build3d(){
-  const T=window.THREE;if(!T)throw new Error("three");
+  // three.js récent pour ce jeu seulement (reflets et couleurs comme le prototype) ; l'appli garde sa version
+  let Room=null;
+  try{if(window.__DZ_OLD)throw 0;const m=await import("./lib/three-r160.module.min.js");T3=m;NEW=true;try{Room=(await import("./lib/three-r160-room.js")).RoomEnvironment;}catch(e){}}
+  catch(e){T3=window.THREE;NEW=false;}
+  const T=T3;if(!T)throw new Error("three");
   const mod=await import("./lib/rapier.es.js");R=mod.default||mod;await R.init();
   sim=createSim(R);
   const stage=$(".dz-stage"),dpr=Math.min(devicePixelRatio||1,2),renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:"high-performance"});
   renderer.setPixelRatio(dpr);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
+  if(!NEW)renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
   stage.prepend(renderer.domElement);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,100);
-  scene.add(new T.HemisphereLight(0xfff2cc,0x1d3b2a,.5));
-  const amb=new T.AmbientLight(0xffffff,.15);scene.add(amb);
-  const sun=new T.DirectionalLight(0xfff0d0,1);sun.position.set(3,10,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;
+  // lumières : celles du prototype en r160 (unités physiques) ; réglage équivalent en r128
+  scene.add(new T.HemisphereLight(0xfff2cc,0x1d3b2a,NEW?.7:.5));
+  if(!NEW)scene.add(new T.AmbientLight(0xffffff,.15));
+  const sun=new T.DirectionalLight(0xfff0d0,NEW?1.7:1);sun.position.set(3,10,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;
   Object.assign(sun.shadow.camera,{left:-6,right:6,top:7,bottom:-6,near:1,far:25});scene.add(sun);
-  // reflets : petite pièce lumineuse rendue en carte d'environnement (le prototype utilisait RoomEnvironment de three.js récent)
-  try{const env=new T.Scene(),bm=(c,k)=>{const m=new T.MeshBasicMaterial({color:c,side:T.BackSide});m.color.multiplyScalar(k);return m;};
-    env.add(new T.Mesh(new T.BoxGeometry(12,8,12),bm(0x3a3428,1)));
-    const pn=(k,x,y,z,w,h,rx,ry)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),bm(0xfff4dc,k));m.material.side=T.DoubleSide;m.position.set(x,y,z);m.rotation.set(rx,ry,0);env.add(m);};
-    pn(4,0,3.9,0,6,4,Math.PI/2,0);pn(2,-5.9,1,0,3,4,0,Math.PI/2);pn(2,5.9,1,-1,3,4,0,-Math.PI/2);pn(1.6,0,1.5,5.9,6,2,0,Math.PI);pn(1,0,1,-5.9,8,2,0,0);
-    const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(env,.04).texture;pm.dispose();}catch(e){}
+  // reflets : RoomEnvironment (comme le prototype), sinon petite pièce lumineuse faite main
+  try{const pm=new T.PMREMGenerator(renderer);
+    if(Room)scene.environment=pm.fromScene(new Room(),.04).texture;
+    else{const env=new T.Scene(),bm=(c,k)=>{const m=new T.MeshBasicMaterial({color:c,side:T.BackSide});m.color.multiplyScalar(k);return m;};
+      env.add(new T.Mesh(new T.BoxGeometry(12,8,12),bm(0x3a3428,1)));
+      const pn=(k,x,y,z,w,h,rx,ry)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),bm(0xfff4dc,k));m.material.side=T.DoubleSide;m.position.set(x,y,z);m.rotation.set(rx,ry,0);env.add(m);};
+      pn(4,0,3.9,0,6,4,Math.PI/2,0);pn(2,-5.9,1,0,3,4,0,Math.PI/2);pn(2,5.9,1,-1,3,4,0,-Math.PI/2);pn(1.6,0,1.5,5.9,6,2,0,Math.PI);pn(1,0,1,-5.9,8,2,0,0);
+      scene.environment=pm.fromScene(env,.04).texture;}
+    pm.dispose();}catch(e){}
   const [coinImg,floorImg]=await Promise.all([loadTex(T,IMG.piece),loadTex(T,IMG.sol)]);
   const coinTex=coinImg||canvasTex(T,256,256,g=>{const gr=g.createRadialGradient(105,95,10,128,128,135);gr.addColorStop(0,"#fff0b0");gr.addColorStop(.65,"#f2b927");gr.addColorStop(1,"#a8720c");g.fillStyle=gr;g.fillRect(0,0,256,256);
     g.fillStyle="#8a5a06";g.beginPath();g.moveTo(72,84);g.quadraticCurveTo(88,192,192,168);g.quadraticCurveTo(112,158,90,80);g.closePath();g.fill();});
   if(floorImg){floorImg.wrapS=floorImg.wrapT=T.RepeatWrapping;floorImg.repeat.set(2,2.4);}
   // three.js r128 : les couleurs en hexa sont lues comme linéaires ; on les convertit pour garder les vraies teintes
-  const lin=m=>{if(m.color)m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear();return m;};
-  const std=o=>{const m=lin(new T.MeshStandardMaterial(o));m.envMapIntensity=(o.metalness||0)>.5?1:.25;return m;};
+  // r128 : les couleurs en hexa sont lues comme linéaires, on les convertit ; r160 gère les couleurs tout seul
+  const lin=m=>{if(!NEW){if(m.color)m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear();}return m;};
+  const std=o=>{const m=lin(new T.MeshStandardMaterial(o));if(!NEW)m.envMapIntensity=(o.metalness||0)>.5?1:.25;return m;};
   const box=(w,h,d,mat,x,y,z,sh=true)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=sh;m.receiveShadow=true;scene.add(m);return m;};
   const gold=std({color:0xf4c430,metalness:1,roughness:.25});
   let stone=std({color:0x6b5a45,roughness:.9});
   if(floorImg){const w=floorImg.clone();w.repeat.set(2,.75);w.needsUpdate=true;stone=std({map:w,roughness:.9,color:0xbfae94});}
   box(6.4,.5,7.6,floorImg?std({map:floorImg,roughness:.85}):std({color:0x3e6e4c,roughness:.85}),0,-.25,-1.4);
   box(6.44,.08,.14,gold,0,-.03,2.35);
-  const glass=lin(new T.MeshBasicMaterial({color:0xcff7e0,transparent:true,opacity:.07,depthWrite:false}));
+  const glass=NEW?new T.MeshPhysicalMaterial({color:0xcff7e0,transparent:true,opacity:.13,roughness:.05,depthWrite:false}):lin(new T.MeshBasicMaterial({color:0xcff7e0,transparent:true,opacity:.07,depthWrite:false}));
   [-3.3,3.3].forEach(x=>{box(.2,3,6.4,glass,x,1.5,-2,false);box(.24,.1,6.4,gold,x,3.02,-2);});
   box(6.4,2.4,.24,stone,0,1.82,-3.95);box(6.6,.1,.3,gold,0,.66,-3.8);
   [-3.45,3.45].forEach(x=>box(.42,4.6,.42,stone,x,2,-3.95));
@@ -247,7 +258,7 @@ async function build3d(){
   const pb=new T.Mesh(new T.BoxGeometry(6.36,.6,3),[side,side,std({map:wood,roughness:.6}),std({color:0x5a3a1c}),std({color:0x9a6a35,roughness:.6}),std({color:0x5a3a1c})]);
   pb.castShadow=pb.receiveShadow=true;pusherMesh.add(pb);
   const trim=new T.Mesh(new T.BoxGeometry(6.36,.07,.07),gold);trim.position.set(0,.29,1.5);pusherMesh.add(trim);scene.add(pusherMesh);
-  const coinGeo=new T.CylinderGeometry(.32,.32,.09,28),face=std({map:coinTex,metalness:.6,roughness:.32});
+  const coinGeo=new T.CylinderGeometry(.32,.32,.09,28),face=std(NEW?{map:coinTex,metalness:.45,roughness:.35}:{map:coinTex,metalness:.6,roughness:.32});
   const coinMesh=new T.InstancedMesh(coinGeo,[std({color:0xe8a91c,metalness:.9,roughness:.32}),face,face],MAXC);
   coinMesh.castShadow=coinMesh.receiveShadow=true;coinMesh.frustumCulled=false;coinMesh.count=0;scene.add(coinMesh);
   const ghost=new T.Mesh(coinGeo,lin(new T.MeshBasicMaterial({color:0xfff1a8,transparent:true,opacity:.55})));scene.add(ghost);
@@ -281,7 +292,7 @@ async function build3d(){
     sim.gifts.forEach(g=>{const t=g.body.translation(),q=g.body.rotation();g.mesh.position.set(t.x,t.y,t.z);g.mesh.quaternion.set(q.x,q.y,q.z,q.w);});
     ghost.position.set(aimX,DROPY,DROPZ);ghost.rotation.y+=dt;guide.position.set(aimX,DROPY-.85,DROPZ);ghost.visible=guide.visible=jetons()>0;
     renderer.render(scene,camera);raf=requestAnimationFrame(frame);}
-  G={scene,giftMesh,frame,prev:0,acc:0,resize,ft:1/60,fc:0,lvl:0};
+  G={scene,giftMesh,frame,prev:0,acc:0,resize,ft:1/60,fc:0,lvl:0,renderer,camera};
   // plateau gardé sur l'appareil, sinon plateau neuf
   if(!restore()){sim.prefill();for(let i=0;i<180;i++)sim.step();sim.collect();}
 }
@@ -416,6 +427,6 @@ async function boot(){
       if(+I.left>0)return {line:`Entrée du jour : ${I.price} 🍌 → ${I.start} jetons`,hot:false};
       return {line:"Entrée du jour utilisée",pre:"Nouvelle entrée dans ",in:+I.nextDay-(Date.now()+skew),hot:false};}});
 }
-window.MF_DOZER={open,_t:()=>({sim,S,pend,fly,claims,losts,jetons:jetons(),next:nextGift()})};
+window.MF_DOZER={open,_t:()=>({sim,S,pend,fly,claims,losts,jetons:jetons(),next:nextGift(),G,NEW})};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 })();
