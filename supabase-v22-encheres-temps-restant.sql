@@ -1,0 +1,6 @@
+-- v22 (02/12/2026) : notification « Tu as été dépassé ! » des enchères = temps restant + heure de fin
+-- Installé via la migration `encheres_notif_temps_restant`.
+-- _auction_left(fin) → « 3 h 07 (fin à 12h28) », « 12 min (fin à 09h33) », « moins d'une minute (…) »
+-- mf_auction_bid : récupère ends_at après la mise (prolongation de 45 s comprise) et l'ajoute au texte :
+--   « X a enchéri 12 🍌 sur Carte. ⏳ Il reste 3 h 07 (fin à 12h28) pour surenchérir ! »
+-- Code complet : voir la migration dans Supabase (pg_get_functiondef('public.mf_auction_bid'::regproc)).
