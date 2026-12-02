@@ -71,14 +71,15 @@ const CSS=`
 .dz-logoT{margin:0;font:400 clamp(24px,6.6vw,36px)/1.1 "Titan One",sans-serif;color:#ffd23f;text-shadow:0 3px 0 #6b4a00}
 .dz-btn{position:absolute;top:max(8px,env(safe-area-inset-top));width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(16,28,22,.8);color:#ffd23f;font:700 19px Quicksand,sans-serif;cursor:pointer;display:grid;place-items:center}
 .dz-btn.l{left:10px}.dz-btn.r{right:10px}
-.dz-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 8px}
-.dz-chip{background:rgba(18,34,26,.9);border:1px solid #2f5a42;border-radius:999px;padding:3px 11px;font-weight:700;font-size:14px;white-space:nowrap;transition:transform .15s}
+.dz-chips{display:flex;flex-wrap:nowrap;justify-content:center;gap:6px;max-width:100%}
+.dz-chip{flex:none;background:rgba(18,34,26,.9);border:1px solid #2f5a42;border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px;white-space:nowrap;transition:transform .15s;font-variant-numeric:tabular-nums}
+.dz-chip b{display:inline-block;min-width:2.2ch;text-align:right}
 .dz-chip b{color:#ffd23f}
 .dz-chip.bump{transform:scale(1.15)}
 .dz-stage{position:relative;flex:1;min-height:200px;touch-action:none;cursor:crosshair}
 .dz-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .dz-load{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#cfe3d5;font-weight:700}
-.dz-bot{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 14px max(12px,env(safe-area-inset-bottom))}
+.dz-bot{flex:none;height:calc(70px + max(12px,env(safe-area-inset-bottom)));display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 14px max(12px,env(safe-area-inset-bottom))}
 .dz-hint{margin:0;font-size:13.5px;font-weight:700;color:#cfe3d5;text-align:center;text-shadow:0 1px 3px #000}
 .dz-big{min-height:52px;min-width:min(100%,280px);padding:10px 22px;border-radius:16px;border:0;background:#ffd23f;color:#2a1145;font:400 19px "Titan One",sans-serif;cursor:pointer;box-shadow:0 4px 0 #b8901a}
 .dz-big:active{transform:translateY(2px);box-shadow:0 2px 0 #b8901a}
@@ -116,6 +117,7 @@ const CSS=`
 .dz-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .dz-btns button{min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid #3a6a4f;background:#1f3a2b;color:#f1edf9;font:700 14px Quicksand,sans-serif;cursor:pointer}
 .dz-btns button.on{background:#ffd23f;color:#2a1145;border-color:#ffd23f}
+@media(max-width:370px){.dz-chip{font-size:12.5px;padding:2px 7px}.dz-btn{width:38px;height:38px}.dz-top{padding-left:50px;padding-right:50px}}
 @media(max-height:620px){.dz-logo{height:42px}.dz-chip{font-size:12.5px;padding:2px 9px}.dz-big{min-height:44px;font-size:17px}}
 @media(prefers-reduced-motion:reduce){.dz-prize,.dz-toast,.dz-chip{transition:none}.dz-rwB{animation:none}}
 `;
@@ -124,7 +126,8 @@ const CSS=`
 let root=null,USER=null,ADMIN=false,S=null,R=null,sim=null,G=null,running=false,raf=0,loading=null;
 let skew=0,pend={d:0,w:0},fly={d:0,w:0},syncing=false,claims=ls.get(CLAIM_KEY)||[],losts=[],aimX=0,lastDrop=0,hold=0,syncT=0;
 const $=s=>root.querySelector(s);
-function take(info){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();try{if(window.MF_APPLY&&info.state)window.MF_APPLY(info.state);}catch(e){}}
+// quiet = envoi des pièces : l'état du joueur (bananes, boosters) n'a pas changé, on ne fait pas redessiner toute l'appli derrière le jeu
+function take(info,quiet){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();if(quiet)return;try{if(window.MF_APPLY&&info.state)window.MF_APPLY(info.state);}catch(e){}}
 const jetons=()=>S?Math.max(0,+S.jetons-pend.d-fly.d+pend.w+fly.w):0;
 const nextGift=()=>S?Math.max(0,+S.next-pend.d-fly.d):15;
 
@@ -178,7 +181,7 @@ function roulette(rar){return new Promise(done=>{const o=$(".dz-rw"),D=$(".dz-di
 async function sync(){
   if(syncing||(!pend.d&&!pend.w))return;
   syncing=true;fly=pend;pend={d:0,w:0};
-  try{const r=await rpc("mf_dozer_sync",{p_drop:fly.d,p_win:fly.w});fly={d:0,w:0};take(r);(r.new||[]).forEach(g=>spawnGift(g,true));}
+  try{const r=await rpc("mf_dozer_sync",{p_drop:fly.d,p_win:fly.w});fly={d:0,w:0};take(r,true);(r.new||[]).forEach(g=>spawnGift(g,true));}
   catch(e){const m=String(e&&e.message||e);
     if(/dozer_jetons|dozer_bad|dozer_closed/.test(m)){fly={d:0,w:0};try{take(await rpc("mf_dozer_status"));}catch(x){}if(/closed/.test(m))toast(ERR.dozer_closed);}
     else{pend={d:pend.d+fly.d,w:pend.w+fly.w};fly={d:0,w:0};}}   // coupure réseau : on renverra plus tard
@@ -207,24 +210,30 @@ async function build3d(){
   const T=window.THREE;if(!T)throw new Error("three");
   const mod=await import("./lib/rapier.es.js");R=mod.default||mod;await R.init();
   sim=createSim(R);
-  const stage=$(".dz-stage"),dpr=Math.min(devicePixelRatio||1,1.5),renderer=new T.WebGLRenderer({antialias:dpr<1.4,alpha:true,powerPreference:"high-performance"});
+  const stage=$(".dz-stage"),dpr=Math.min(devicePixelRatio||1,2),renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:"high-performance"});
   renderer.setPixelRatio(dpr);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+  renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
   stage.prepend(renderer.domElement);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,100);
-  scene.add(new T.HemisphereLight(0xfff2cc,0x1d3b2a,.7));
+  scene.add(new T.HemisphereLight(0xfff2cc,0x1d3b2a,.5));
   const amb=new T.AmbientLight(0xffffff,.15);scene.add(amb);
-  const sun=new T.DirectionalLight(0xfff0d0,1.2);sun.position.set(3,10,5);sun.castShadow=true;sun.shadow.mapSize.set(768,768);sun.shadow.bias=-.0005;
+  const sun=new T.DirectionalLight(0xfff0d0,1);sun.position.set(3,10,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;
   Object.assign(sun.shadow.camera,{left:-6,right:6,top:7,bottom:-6,near:1,far:25});scene.add(sun);
+  // reflets : petite pièce lumineuse rendue en carte d'environnement (le prototype utilisait RoomEnvironment de three.js récent)
+  try{const env=new T.Scene(),bm=(c,k)=>{const m=new T.MeshBasicMaterial({color:c,side:T.BackSide});m.color.multiplyScalar(k);return m;};
+    env.add(new T.Mesh(new T.BoxGeometry(12,8,12),bm(0x3a3428,1)));
+    const pn=(k,x,y,z,w,h,rx,ry)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),bm(0xfff4dc,k));m.material.side=T.DoubleSide;m.position.set(x,y,z);m.rotation.set(rx,ry,0);env.add(m);};
+    pn(4,0,3.9,0,6,4,Math.PI/2,0);pn(2,-5.9,1,0,3,4,0,Math.PI/2);pn(2,5.9,1,-1,3,4,0,-Math.PI/2);pn(1.6,0,1.5,5.9,6,2,0,Math.PI);pn(1,0,1,-5.9,8,2,0,0);
+    const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(env,.04).texture;pm.dispose();}catch(e){}
   const [coinImg,floorImg]=await Promise.all([loadTex(T,IMG.piece),loadTex(T,IMG.sol)]);
   const coinTex=coinImg||canvasTex(T,256,256,g=>{const gr=g.createRadialGradient(105,95,10,128,128,135);gr.addColorStop(0,"#fff0b0");gr.addColorStop(.65,"#f2b927");gr.addColorStop(1,"#a8720c");g.fillStyle=gr;g.fillRect(0,0,256,256);
     g.fillStyle="#8a5a06";g.beginPath();g.moveTo(72,84);g.quadraticCurveTo(88,192,192,168);g.quadraticCurveTo(112,158,90,80);g.closePath();g.fill();});
   if(floorImg){floorImg.wrapS=floorImg.wrapT=T.RepeatWrapping;floorImg.repeat.set(2,2.4);}
   // three.js r128 : les couleurs en hexa sont lues comme linéaires ; on les convertit pour garder les vraies teintes
   const lin=m=>{if(m.color)m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear();return m;};
-  const std=o=>lin(new T.MeshStandardMaterial(o));
+  const std=o=>{const m=lin(new T.MeshStandardMaterial(o));m.envMapIntensity=(o.metalness||0)>.5?1:.25;return m;};
   const box=(w,h,d,mat,x,y,z,sh=true)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=sh;m.receiveShadow=true;scene.add(m);return m;};
-  const gold=std({color:0xd99a12,metalness:.35,roughness:.35,emissive:0x3a2400});
+  const gold=std({color:0xf4c430,metalness:1,roughness:.25});
   let stone=std({color:0x6b5a45,roughness:.9});
   if(floorImg){const w=floorImg.clone();w.repeat.set(2,.75);w.needsUpdate=true;stone=std({map:w,roughness:.9,color:0xbfae94});}
   box(6.4,.5,7.6,floorImg?std({map:floorImg,roughness:.85}):std({color:0x3e6e4c,roughness:.85}),0,-.25,-1.4);
@@ -238,8 +247,8 @@ async function build3d(){
   const pb=new T.Mesh(new T.BoxGeometry(6.36,.6,3),[side,side,std({map:wood,roughness:.6}),std({color:0x5a3a1c}),std({color:0x9a6a35,roughness:.6}),std({color:0x5a3a1c})]);
   pb.castShadow=pb.receiveShadow=true;pusherMesh.add(pb);
   const trim=new T.Mesh(new T.BoxGeometry(6.36,.07,.07),gold);trim.position.set(0,.29,1.5);pusherMesh.add(trim);scene.add(pusherMesh);
-  const coinGeo=new T.CylinderGeometry(.32,.32,.09,20),face=std({map:coinTex,metalness:.25,roughness:.4});
-  const coinMesh=new T.InstancedMesh(coinGeo,[std({color:0xe8a91c,metalness:.5,roughness:.35}),face,face],MAXC);
+  const coinGeo=new T.CylinderGeometry(.32,.32,.09,28),face=std({map:coinTex,metalness:.6,roughness:.32});
+  const coinMesh=new T.InstancedMesh(coinGeo,[std({color:0xe8a91c,metalness:.9,roughness:.32}),face,face],MAXC);
   coinMesh.castShadow=coinMesh.receiveShadow=true;coinMesh.frustumCulled=false;coinMesh.count=0;scene.add(coinMesh);
   const ghost=new T.Mesh(coinGeo,lin(new T.MeshBasicMaterial({color:0xfff1a8,transparent:true,opacity:.55})));scene.add(ghost);
   const guide=new T.Mesh(new T.CylinderGeometry(.015,.015,1.6,6),new T.MeshBasicMaterial({color:0xfff1a8,transparent:true,opacity:.35}));scene.add(guide);
@@ -248,10 +257,11 @@ async function build3d(){
   function giftMesh(type){const g=new T.Group();const add=(geo,mat,y=0,ry=0)=>{const x=new T.Mesh(geo,mat);x.position.y=y;x.rotation.y=ry;x.castShadow=x.receiveShadow=true;g.add(x);};
     add(giftGeo,giftMat[type]||giftMat.b10);add(rib1,ribbon);add(rib2,ribbon);add(bow,ribbon,.36,.7);add(bow,ribbon,.36,-.9);scene.add(g);return g;}
   const ray=new T.Raycaster(),ndc=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),-DROPY),hit=new T.Vector3(),dummy=new T.Object3D();
-  function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;const a=camera.aspect;
+  let lw=0,lh=0;
+  function resize(force){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;if(force!==true&&Math.abs(w-lw)<2&&Math.abs(h-lh)<24&&lw)return;lw=w;lh=h;renderer.setSize(w,h,false);camera.aspect=w/h;const a=camera.aspect;
     if(a>=1.2){camera.position.set(0,7.8,9.4);camera.lookAt(0,1,-1.1);}else{const k=Math.min(2.2,1.25/a);camera.position.set(0,8.6*k,5.6*k);camera.lookAt(0,1.4,-.7);}
     camera.updateProjectionMatrix();}
-  new ResizeObserver(resize).observe(stage);resize();
+  new ResizeObserver(()=>resize()).observe(stage);resize(true);
   function aim(e){const r=stage.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
     if(ray.ray.intersectPlane(plane,hit))aimX=Math.max(-2.75,Math.min(2.75,hit.x));}
   const stop=()=>{clearInterval(hold);hold=0;};
@@ -262,7 +272,7 @@ async function build3d(){
     const dt=Math.min(.1,(now-G.prev)/1000);G.prev=now;G.acc+=dt;let n=0;
     while(G.acc>=sim.world.timestep&&n<2){sim.step();G.acc-=sim.world.timestep;n++;}if(n===2)G.acc=0;
     // téléphone trop lent : on coupe les ombres puis on baisse la définition (une fois chacun)
-    G.ft=G.ft*.95+dt*.05;if(++G.fc>120&&G.ft>.024&&G.lvl<2){G.fc=0;G.lvl++;if(G.lvl===1){renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true);});}else{renderer.setPixelRatio(1);G.resize();}}
+    G.ft=G.ft*.95+dt*.05;if(++G.fc>120&&G.ft>.024&&G.lvl<2){G.fc=0;G.lvl++;if(G.lvl===1){renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true);});}else{renderer.setPixelRatio(Math.max(1,renderer.getPixelRatio()-.5));G.resize(true);}}
     sim.collect().forEach(out);
     const p=sim.pusher.translation();pusherMesh.position.set(p.x,p.y,p.z);
     const nC=Math.min(sim.coins.length,MAXC);
@@ -378,9 +388,9 @@ async function open(){
   if(!sim){if(!loading)loading=build3d().catch(e=>{loading=null;const l=$(".dz-load");if(l)l.textContent="La machine n'a pas pu se lancer sur cet appareil. Ferme et réessaie.";throw e;});
     try{await loading;}catch(e){return;}const l=$(".dz-load");if(l)l.remove();}
   if(root.hidden)return;
-  reconcile();G.resize();
+  reconcile();G.resize(true);
   running=true;G.prev=performance.now();G.acc=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(G.frame);
-  clearInterval(syncT);syncT=setInterval(()=>{sync();if(claims.length||losts.length)flushClaims();save();},1500);
+  clearInterval(syncT);let tick=0;syncT=setInterval(()=>{sync();if(claims.length||losts.length)flushClaims();if(++tick%8===0)save();},1500);
   if(claims.length)flushClaims();
 }
 function close(){
