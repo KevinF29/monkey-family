@@ -9,7 +9,7 @@
 (function(){
 "use strict";
 
-/* visuels de Kévin (cowboys) ; une image absente est remplacée par la suivante de la liste, puis par l'emoji */
+/* visuels de Kévin (ChatGPT, 02/12/2026, dans packs/) ; une image absente est remplacée par la suivante de la liste, puis par l'emoji */
 const ART={logo:["packs/degaine-logo.webp"],fond:["packs/degaine-fond.webp","packs/duel-fond.webp"],
  cowboy:["packs/degaine-cowboy.webp"],tir:["packs/degaine-tir.webp"],tot:["packs/degaine-tot.webp"],
  gagne:["packs/degaine-gagne.webp","packs/duel-gagne.webp"],perdu:["packs/degaine-perdu.webp","packs/duel-perdu.webp"],
@@ -110,14 +110,14 @@ const CSS=`
 /* face-à-face */
 .dg-sd{position:absolute;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:space-between;touch-action:none;user-select:none;-webkit-user-select:none;
  padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,8,2,.55),rgba(20,8,2,.35) 40%,rgba(20,8,2,.75)),var(--dg-fond,none) center/cover no-repeat,#2e1608}
-.dg-sd.go{background:linear-gradient(180deg,rgba(255,200,60,.45),rgba(255,120,20,.35)),var(--dg-fond,none) center/cover no-repeat,#8a3a08}
+.dg-sd.go{background:linear-gradient(180deg,rgba(120,30,0,.35),rgba(255,120,20,.30) 45%,rgba(60,14,0,.55)),var(--dg-fond,none) center/cover no-repeat,#8a3a08}
 .dg-sd.early{background:linear-gradient(180deg,rgba(160,10,10,.65),rgba(60,4,4,.8)),var(--dg-fond,none) center/cover no-repeat,#4a0606}
 .dg-sdh{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700}
 .dg-sdh span{background:rgba(0,0,0,.45);border-radius:999px;padding:4px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:42%}
 .dg-sdc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;width:100%;max-width:460px}
 .dg-say{margin:0;font:400 clamp(30px,9vw,54px)/1.05 "Titan One",sans-serif;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.45),0 8px 24px rgba(0,0,0,.5)}
 .dg-sd.wait .dg-say{animation:dgPulse 1.6s ease-in-out infinite}
-.dg-sd.go .dg-say{font-size:clamp(54px,17vw,110px);color:#ffe14a;text-shadow:0 5px 0 #7a2a00,0 0 40px rgba(255,220,80,.9);animation:dgBang .18s ease-out both}
+.dg-sd.go .dg-say{font-size:clamp(54px,17vw,110px);color:#fff;-webkit-text-stroke:4px #6a1e00;paint-order:stroke fill;text-shadow:0 6px 0 #6a1e00,0 0 36px rgba(255,90,0,.95);animation:dgBang .18s ease-out both}
 .dg-sd .dg-ms{font:400 clamp(44px,14vw,80px)/1 "Titan One",sans-serif;color:#ffe14a;text-shadow:0 5px 0 #6a2a08}
 .dg-sdp{margin:0;font-weight:700;font-size:15px;color:#fbe8cc;text-shadow:0 2px 6px rgba(0,0,0,.6)}
 .dg-duo{width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
@@ -167,6 +167,8 @@ const CSS=`
 @keyframes dgBang{from{transform:scale(1.6);opacity:.3}to{transform:none;opacity:1}}
 @keyframes dgShake{0%,100%{translate:0 0}50%{translate:0 -6px}}
 @media(max-height:640px){.dg-logo{height:52px}}
+@media(max-height:520px){.dg-sdc{gap:6px;min-height:0}.dg-cb{height:clamp(64px,22svh,110px)}.dg-emo{font-size:56px}.dg-say{font-size:30px}
+ .dg-sd.go .dg-say{font-size:64px}.dg-sd .dg-ms{font-size:42px}.dg-sd .dg-big{min-height:46px;margin-top:4px}.dg-sdp{font-size:13.5px}}
 @media(prefers-reduced-motion:reduce){.dg-toast,.dg-panel,.dg-ban{transition:none}.dg-card,.dg-char,.dg-sd .dg-say,.dg-sd .dg-cb{animation:none!important}.dg-big:active{transform:none}}
 `;
 
