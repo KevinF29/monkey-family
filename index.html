@@ -1072,6 +1072,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 <script src="duel.js"></script>
 <script src="degaine.js"></script>
 <script src="coffre.js"></script>
+<script src="dozer.js"></script>
 <script>
 (function(){
   const W=750,H=1050;
@@ -4418,6 +4419,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       if(x.kind==="bon")return `<div class="fitem"><span class="fi" aria-hidden="true">🥥</span><p>${who} a trouvé la banane au Bananateau${x.sp==="turbo"?" en <b>turbo</b>":x.sp==="fast"?" en rapide":x.sp==="slow"?" en lent":""} : +${fmt(+x.v||0)} 🍌<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
       if(x.kind==="vp"){const VN=["","une paire de Valets","une double paire","un brelan","une quinte","une couleur","un full","un <b>carré</b>","une <b>quinte flush</b>","une <b>quinte flush royale</b> avec le Joker","<b>cinq cartes identiques</b>","une <b>QUINTE FLUSH ROYALE</b>"];
         return `<div class="fitem"><span class="fi" aria-hidden="true">🃏</span><p>${who} a sorti ${VN[+x.r]||"une belle main"} au Poker Monkey${x.j&&+x.r<9?" avec le Joker 🐒":""} : ${x.b?"<b>booster "+esc(x.b)+"</b> 🎁":"+"+fmt(+x.v||0)+" 🍌"} !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
+      if(x.kind==="dozer")return `<div class="fitem"><span class="fi" aria-hidden="true">🐒</span><p>${who} a fait tomber la roulette des boosters au Banana Dozer : <b>booster ${esc(String(x.v))}</b> 🎡 !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
       if(x.kind==="pk")return `<div class="fitem"><span class="fi" aria-hidden="true">🐒</span><p>${x.w?`${who} a fait tourner la roulette du Plinko Banana : <b>booster ${esc(String(x.v))}</b> 🎡`:`${who} a fait tomber la bille singe tout au bord du Plinko Banana : ${x.r==="rpack"?"<b>booster "+esc(String(x.v))+"</b> 🌈":"<b>"+fmt(+x.v||0)+" boosters</b> 🎁"}`} !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
       if(x.kind==="fly"){const M=["🥇","🥈","🥉"],pod=(Array.isArray(x.pod)?x.pod:[]).slice(0,3).map((p,i)=>`${M[i]} <b>${esc(nameOf(p.uid))}</b> ${fmt(+p.v||0)} pts`+(+p.boost?` (+${fmt(+p.boost)} booster${+p.boost>1?"s":""} et ${fmt(+p.ban||0)} 🍌)`:+p.ban?` (+${fmt(+p.ban)} 🍌)`:"")).join(" · ");
         return `<div class="fitem"><span class="fi" aria-hidden="true">✈️</span><p>Flying Monkey, podium de la manche : ${pod||"personne n'a volé"}${+x.n>3?` · ${fmt(+x.n)} pilotes`:""}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}

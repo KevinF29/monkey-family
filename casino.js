@@ -16,7 +16,7 @@ const ARENA=["race","rush","fly","jump","ninja","duel","degaine"];       // jeux
 const COMPET=["fly","rush","jump","ninja"];             // jeux à classement du jour (mf_<id>_status → board) : bouton 🏆 de l'Arène
 // noms de secours (réglages admin) pour les jeux qu'un joueur n'a pas chargés
 const NAMES={race:"Monkey Run",slot:"Banana Machine",scratch:"Monkey Cash",wheel:"The Monkey Wheel",mine:"Le Champ de Cocos",tour:"The Monkey Tower",
-  coco:"Crash Cocotier",bj:"MonkeyJack 21",bon:"Bananateau",vp:"Poker Monkey",pk:"Plinko Banana",fly:"Flying Monkey",rush:"Monkey Rush",jump:"Monkey Jump",ninja:"Coco Ninja",duel:"Duel",degaine:"La Dégaine"};
+  coco:"Crash Cocotier",bj:"MonkeyJack 21",bon:"Bananateau",vp:"Poker Monkey",pk:"Plinko Banana",fly:"Flying Monkey",rush:"Monkey Rush",jump:"Monkey Jump",ninja:"Coco Ninja",duel:"Duel",degaine:"La Dégaine",dozer:"Banana Dozer"};
 let ADMIN=null,adminP=null,want=null,wantT=0,cssDone=false;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const CLOCK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
