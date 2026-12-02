@@ -1,4 +1,4 @@
-/* Monkey Family — Banana Dozer (jeu fixe du Casino : coin dozer en 3D)
+/* Monkey Family — Banana Dozer (jeu du Casino, dans la rotation des jeux du jour depuis le 03/12/2026 : coin dozer en 3D)
    On lâche des pièces sur un plateau, un pousseur les fait avancer ; celles qui tombent à l'avant rendent un jeton.
    Toutes les 15 pièces lâchées, un cadeau tombe sur le plateau : son contenu est tiré par le serveur (mf_dozer_sync)
    et payé par le serveur quand il tombe à l'avant (mf_dozer_claim). Entrée : 20 🍌 → 20 jetons (supabase-dozer.sql).
@@ -412,7 +412,7 @@ function close(){
   if(window.MF_CASINO)window.MF_CASINO.refresh();
 }
 
-/* ---------- démarrage : le jeu s'inscrit au Casino (jeu fixe, hors rotation) ---------- */
+/* ---------- démarrage : le jeu s'inscrit au Casino (dans la rotation : mf_dozer_open est faux les jours où il n'est pas tiré) ---------- */
 async function boot(){
   if(!window.claude||!window.claude.use)return;
   try{USER=await window.claude.use("user");}catch(e){}

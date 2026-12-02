@@ -258,3 +258,6 @@ begin
   end if;
   return public._dozer_info(u);
 end $$;
+
+-- 03/12/2026 vers 0 h 50 (demande de Kévin) : le Banana Dozer passe dans la rotation des jeux du jour du Casino
+update public.mf_casino_cfg set pool = array_append(pool, 'dozer') where id = 1 and not ('dozer' = any(pool));
