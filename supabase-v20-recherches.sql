@@ -194,3 +194,18 @@ grant execute on function public.mf_want_post(text, int), public.mf_want_offer(b
 --  * _want_expire ferme aussi, par sécurité, les recherches dont l'acheteur a déjà la carte
 --  * mf_want_accept ferme la recherche (done) AVANT de donner la carte à l'acheteur
 -- Texte complet dans la migration Supabase.
+
+-- 02/12/2026, migration recherches_vendeurs_possibles : mf_want_sellers() = pour chaque carte classique
+-- qui manque au joueur, combien de potes actifs l'ont en double (nombre seulement, jamais de noms).
+create or replace function public.mf_want_sellers()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := public._check();
+begin
+  return coalesce((select jsonb_object_agg(q.card_key, q.c) from (
+      select i.card_key, count(*) c from public.inv i join public.members m on m.uid = i.uid
+      where m.active and i.uid <> u and i.n >= 2 and i.card_key not like 'PC-%'
+        and not exists (select 1 from public.inv j where j.uid = u and j.card_key = i.card_key and j.n > 0)
+      group by i.card_key) q), '{}'::jsonb);
+end $$;
+revoke execute on function public.mf_want_sellers() from public, anon;
+grant execute on function public.mf_want_sellers() to authenticated;

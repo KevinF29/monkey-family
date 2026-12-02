@@ -538,7 +538,7 @@ body.popsel{--psh:54px}
 .buyrow img{width:84px;height:auto;display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
 .buyrow p{margin:0 0 8px}
 .mkform{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-#mkPost{white-space:normal}
+#mkPost,#mkWPost{white-space:normal}
 .mkform select{width:100%;background:#1b1826;color:#f3eee4;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px 10px;font:15px var(--ui)}
 .mkpick{display:grid;gap:6px;max-height:46vh;overflow:auto;padding-right:4px}
 .mkpick label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);cursor:pointer}
@@ -4759,7 +4759,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
 
   /* ---------- Enchères : un double mis en vente 24 h, mise de départ = prix de recyclage, +1 banane minimum ---------- */
   const MARKET=(function(){let mkT=0;const mkSay=t=>{const e=$("mkMsg");if(!e)return;e.textContent=t||"";e.hidden=!t;clearTimeout(mkT);if(t)mkT=setTimeout(()=>{e.hidden=true;},6000);};
-    const root=$("market"),body=$("mkBody");let open=false,tab="all",data={open:[],done:[],mybids:[]},loaded=false,err="",busyMk=false,offerKey="",hours=24,rarF="",off=0,tickI=0,reloadT=0,OWN=null,warnKey="",WANTS={open:[],done:[]},wantKey="",wantH=48;
+    const root=$("market"),body=$("mkBody");let open=false,tab="all",data={open:[],done:[],mybids:[]},loaded=false,err="",busyMk=false,offerKey="",hours=24,rarF="",off=0,tickI=0,reloadT=0,OWN=null,warnKey="",WANTS={open:[],done:[]},wantKey="",wantH=48,WSELL=null,wantWarn="";
     /* combien de potes n'ont pas la carte (nombre seulement, jamais de noms) ; null = inconnu, -1 = extension Pop-Culture pas encore ouverte aux potes */
     const miss=c=>{if(!OWN||!c||!(OWN.n>0))return null;if(c.pop&&!OWN.pop)return -1;return Math.max(0,OWN.n-((OWN.have||{})[c.key]||0));};
     const missTag=c=>{const m=miss(c);if(m===null)return"";if(m<0)return`<span class="mktag">Extension pas encore ouverte aux potes</span>`;
@@ -4789,7 +4789,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       const n=others.filter(outbid).length+others.filter(x=>x.t>seenT&&!outbid(x)&&!lead(x)).length,b=$("mkBadge");b.hidden=!n;b.textContent=n;}
     let lastLoad=0;
     async function load(){lastLoad=Date.now();if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
-      try{const [d]=await Promise.all([window.MF_RPC("mf_auctions"),open?window.MF_RPC("mf_card_owners").then(o=>{OWN=o;},()=>{}):null,window.MF_RPC("mf_wants").then(w=>{WANTS={open:w.open||[],done:w.done||[]};},()=>{})]);off=(+d.now||Date.now())-Date.now();
+      try{const [d]=await Promise.all([window.MF_RPC("mf_auctions"),open?window.MF_RPC("mf_card_owners").then(o=>{OWN=o;},()=>{}):null,window.MF_RPC("mf_wants").then(w=>{WANTS={open:w.open||[],done:w.done||[]};},()=>{}),open?window.MF_RPC("mf_want_sellers").then(o=>{WSELL=o||{};},()=>{}):null]);off=(+d.now||Date.now())-Date.now();
         const before=new Map(data.open.map(x=>[x.id,x.ends]));
         data={open:(d&&d.open)||[],done:(d&&d.done)||[],mybids:(d&&d.mybids)||[]};err="";
         const ext=data.open.find(x=>before.has(x.id)&&x.ends>before.get(x.id)+1000&&before.get(x.id)-now()<60e3);
@@ -4894,10 +4894,14 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function renderWant(){
       const mineW=WANTS.open.filter(wMine),others=WANTS.open.filter(w=>!wMine(w)&&card(w.card));
       const canPost=mineW.length<3,taken=new Set(mineW.map(w=>w.card));
-      const miss=CARDS.filter(c=>!c.excl&&!nOf(c)&&!taken.has(c.key)).sort((a,b)=>b.r-a.r||a.num.localeCompare(b.num,"fr",{numeric:true}));
-      if(!miss.some(c=>c.key===wantKey))wantKey=miss[0]?miss[0].key:"";
+      // combien de potes l'ont en double (null = inconnu) : d'abord les cartes qu'on peut vraiment t'acheter
+      const sel=c=>WSELL?(+WSELL[c.key]||0):null;
+      const miss=CARDS.filter(c=>!c.excl&&!nOf(c)&&!taken.has(c.key)).sort((a,b)=>b.r-a.r||((sel(b)||0)>0)-((sel(a)||0)>0)||(sel(b)||0)-(sel(a)||0)||a.num.localeCompare(b.num,"fr",{numeric:true}));
+      if(!miss.some(c=>c.key===wantKey)){const f=miss.find(c=>sel(c)>0)||miss[0];wantKey=f?f.key:"";}
       const groups=RARITIES.map(R=>({R,l:miss.filter(c=>c.rarity===R.name)})).filter(g=>g.l.length).reverse();
-      const wc=wantKey&&card(wantKey),wmin=wc?10*(RECYCLE[wc.rarity]||1):0;
+      const wc=wantKey&&card(wantKey),wmin=wc?10*(RECYCLE[wc.rarity]||1):0,ws=wc?sel(wc):null,noOne=ws===0,wWarn=noOne&&wantWarn===wantKey;
+      const selTxt=c=>{const n=sel(c);return n===null?"":n?` · ${n} en double`:" · personne en double";};
+      const selTag=n=>n===null?"":n?`<span class="mktag mkwant">${n} pote${n>1?"s l'ont":" l'a"} en double</span>`:`<span class="mktag mkall">Personne ne l'a en double</span>`;
       const offerRow=(w,o,mine)=>`<div class="woffer${o.uid===UID?" me":""}"><span>${o.uid===UID?"Toi":`<b>${who(o.uid,o.pseudo)}</b>`}</span><b>${ban(o.price)}</b>${mine?`<button class="sbtn" data-wacc="${o.id}" data-p="${o.price}">Accepter</button>`:""}</div>`;
       const mineHtml=mineW.map(w=>{const c=card(w.card);if(!c)return "";const offs=w.offers||[];
         return `<div class="mkitem${offs.length?" can":""}">${thumb(c)}<div class="mkmain"><p>Tu cherches ${label(c)} ${pill(c)}</p>
@@ -4923,21 +4927,23 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       body.innerHTML=`<p class="shint">Tu cherches une carte ? Publie une recherche : les potes qui l'ont en double te proposent leur prix, au moins 10 fois sa valeur de recyclage. Tu choisis l'offre qui te va et l'échange se fait tout de suite.</p>
         ${mineHtml?`<p class="mkh">Mes recherches</p><div class="slist">${mineHtml}</div>`:""}
         ${canPost&&wc?`<div class="mkform"><label class="mkh" for="mkWant">Chercher une carte qui te manque</label>
-          <select id="mkWant">${groups.map(g=>`<optgroup label="${g.R.name}">${g.l.map(c=>`<option value="${c.key}" ${c.key===wantKey?"selected":""}>${c.num} · ${esc(c.name.trim())} · dès ${fmt(10*(RECYCLE[c.rarity]||1))} 🍌</option>`).join("")}</optgroup>`).join("")}</select>
-          <div class="mkitem">${thumb(wc)}<div class="mkmain"><p>${label(wc)} ${pill(wc)}</p><p><small>Prix minimum des offres : <b>${ban(wmin)}</b> (10 × le recyclage d'une carte ${esc(wc.rarity)}). Tu paies seulement si tu acceptes une offre.</small></p></div></div>
+          <select id="mkWant">${groups.map(g=>`<optgroup label="${g.R.name}">${g.l.map(c=>`<option value="${c.key}" ${c.key===wantKey?"selected":""}>${c.num} · ${esc(c.name.trim())} · dès ${fmt(10*(RECYCLE[c.rarity]||1))} 🍌${selTxt(c)}</option>`).join("")}</optgroup>`).join("")}</select>
+          <div class="mkitem">${thumb(wc)}<div class="mkmain"><p>${label(wc)} ${pill(wc)}${selTag(ws)}</p>${noOne?`<p><small>Pour l'instant, aucun pote ne peut te la vendre : ta recherche risque de rester sans offre.</small></p>`:""}<p><small>Prix minimum des offres : <b>${ban(wmin)}</b> (10 × le recyclage d'une carte ${esc(wc.rarity)}). Tu paies seulement si tu acceptes une offre.</small></p></div></div>
           <span class="mkh" id="mkWDurL">Durée de la recherche</span>
           <div class="seg adur" role="group" aria-labelledby="mkWDurL">${[24,48].map(h=>`<button type="button" data-wh="${h}" aria-pressed="${h===wantH}">${h} h</button>`).join("")}</div>
-          <button class="sbtn big" id="mkWPost">Publier la recherche · ${wantH} h</button></div>`
+          <button class="sbtn big" id="mkWPost">${wWarn?"Personne ne l'a en double : publier quand même ?":`Publier la recherche · ${wantH} h`}</button></div>`
           :canPost?"":`<p class="shint">Tu as déjà 3 recherches en cours : attends qu'une se termine pour en lancer une autre.</p>`}
         <p class="mkh">Recherches des potes</p><div class="slist">${othersHtml||`<p class="shint">Aucune recherche en cours chez tes potes.</p>`}</div>
         ${hist?`<p class="mkh">Historique (3 derniers jours)</p><div class="slist">${hist}</div>`:""}`;
-      const sel=$("mkWant");if(sel)sel.addEventListener("change",e=>{wantKey=e.target.value;renderWant();thumbs();setTimeout(thumbs,700);});
+      const wsel=$("mkWant");if(wsel)wsel.addEventListener("change",e=>{wantKey=e.target.value;wantWarn="";renderWant();thumbs();setTimeout(thumbs,700);});
       body.querySelectorAll("[data-wh]").forEach(b=>b.addEventListener("click",()=>{wantH=+b.dataset.wh;renderWant();thumbs();}));
       const go=async(fn,args,ok,errs)=>{if(busyMk)return;busyMk=true;
         try{const res=await window.MF_RPC(fn,args);if(res&&res.state){applyServer(res.state);syncBananas();}mkSay(ok);return true;}
         catch(e){const m=String(e&&e.message||e),k=Object.keys(errs).find(k=>new RegExp(k).test(m));mkSay(k?(typeof errs[k]==="function"?errs[k](m):errs[k]):"Action impossible pour l'instant, réessaie.");}
         finally{busyMk=false;load();}};
-      const pb=$("mkWPost");if(pb)pb.addEventListener("click",()=>{const c=card(wantKey);if(!c)return;pb.disabled=true;
+      const pb=$("mkWPost");if(pb)pb.addEventListener("click",()=>{const c=card(wantKey);if(!c)return;
+        if(noOne&&!wWarn){wantWarn=wantKey;renderWant();thumbs();mkSay("Aucun pote n'a cette carte en double pour l'instant. Touche encore le bouton pour publier quand même.");return;}
+        wantWarn="";pb.disabled=true;
         go("mf_want_post",{p_key:wantKey,p_hours:wantH},`Recherche publiée : tes potes qui ont ${c.name.trim()} en double sont prévenus.`,
           {owned:"Tu as déjà cette carte.",already:"Tu cherches déjà cette carte.",too_many:"Tu as déjà 3 recherches en cours.",no_card:"Cette carte ne peut pas être recherchée.","PGRST202|Could not find":"Les recherches ne sont pas encore installées sur le serveur."});});
       body.querySelectorAll("[data-wacc]").forEach(b=>b.addEventListener("click",()=>{const p=+b.dataset.p;
