@@ -16,8 +16,10 @@ const GIFT={
   rwheel:{c:0xe2553f,t:"Roulette des boosters !",img:"rare",l:"Roulette des boosters rareté"},
   // cadeaux piégés : déguisés en cadeau de bananes (même boîte), révélés quand ils tombent
   trap:{c:0x27ae60,fake:1,t:"Piège ! −10 🍌",src:"packs/dozer-singe.webp",l:"Piège : −10 bananes"},
-  thief:{c:0x27ae60,fake:1,t:"Piège ! Un singe te vole 5 lancers",src:"packs/dozer-singe.webp",l:"Piège : −5 lancers"}};
-const LOOKS=["b10","b15","b25"],look=(t,id)=>GIFT[t]&&GIFT[t].fake?LOOKS[[...String(id)].reduce((n,c)=>n+c.charCodeAt(0),0)%3]:t;
+  thief:{c:0x27ae60,fake:1,t:"Piège ! Un singe te vole 5 lancers",src:"packs/dozer-singe.webp",l:"Piège : −5 lancers"},
+  // le singe arnaqueur : boîte de booster, fausse annonce « Booster offert ! », puis le singe fait un doigt d'honneur (rien n'est gagné)
+  scam:{c:0x27ae60,fake:1,look:"pack",t:"Arnaqué ! Pas de booster 🐒",src:"packs/dozer-singe.webp",l:"Piège : le singe arnaqueur (faux booster)"}};
+const LOOKS=["b10","b15","b25"],look=(t,id)=>GIFT[t]&&GIFT[t].look?GIFT[t].look:GIFT[t]&&GIFT[t].fake?LOOKS[[...String(id)].reduce((n,c)=>n+c.charCodeAt(0),0)%3]:t;
 const lotImg=k=>GIFT[k].src||`packs/dozer-lot-${GIFT[k].img}.webp`;
 const RAR={"Légendaire":{s:"legendaire",c:"#ffc21a"},"Mythique":{s:"mythique",c:"#e8352b"},"Secret":{s:"secret",c:"#ff8a1f"},"Originel":{s:"originel",c:"#a55bff"}};
 const RLIST=Object.keys(RAR),rimg=r=>`packs/r-${(RAR[r]||RAR.Originel).s}-front.webp`;
@@ -95,6 +97,13 @@ const CSS=`
 .dz-toast.on{transform:translate(-50%,0);opacity:1}
 .dz-prize{position:absolute;left:50%;top:44%;z-index:5;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;text-align:center;transition:.3s cubic-bezier(.2,1.6,.4,1);width:92%}
 .dz-prize.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.dz-prize i{display:none;position:absolute;left:50%;top:-4px;font-style:normal;font-size:clamp(70px,20vw,110px);line-height:1;filter:drop-shadow(0 6px 12px rgba(0,0,0,.6))}
+.dz-prize.scam i{display:block;animation:dzFu .5s cubic-bezier(.2,1.8,.4,1) both,dzWag .28s ease-in-out .5s 6 alternate}
+.dz-prize.scam img{animation:dzLol .18s ease-in-out 8 alternate}
+.dz-prize.scam b{background:#e2553f;color:#fff}
+@keyframes dzFu{from{transform:translate(-10%,60%) scale(.2) rotate(-30deg);opacity:0}to{transform:translate(10%,0) scale(1) rotate(8deg);opacity:1}}
+@keyframes dzWag{from{transform:translate(10%,0) rotate(8deg)}to{transform:translate(10%,-8%) rotate(-10deg)}}
+@keyframes dzLol{from{transform:rotate(-4deg)}to{transform:rotate(4deg) translateY(-3px)}}
 .dz-prize img{display:block;width:clamp(120px,30vw,180px);margin:0 auto -6px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.65))}
 .dz-prize b{display:inline-block;max-width:100%;background:#ffd23f;color:#3b2200;font:400 22px/1.15 "Titan One",sans-serif;padding:8px 16px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .dz-rw{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:rgba(6,14,10,.88);text-align:center}
@@ -126,7 +135,7 @@ const CSS=`
 .dz-btns button.on{background:#ffd23f;color:#2a1145;border-color:#ffd23f}
 @media(max-width:370px){.dz-chip{font-size:12.5px;padding:2px 7px}.dz-btn{width:38px;height:38px}.dz-top{padding-left:50px;padding-right:50px}}
 @media(max-height:620px){.dz-logo{height:42px}.dz-chip{font-size:12.5px;padding:2px 9px}.dz-big{min-height:44px;font-size:17px}}
-@media(prefers-reduced-motion:reduce){.dz-prize,.dz-toast,.dz-chip{transition:none}.dz-rwB{animation:none}}
+@media(prefers-reduced-motion:reduce){.dz-prize,.dz-toast,.dz-chip{transition:none}.dz-prize.scam i,.dz-prize.scam img{animation:none}.dz-rwB{animation:none}}
 `;
 
 /* ---------- état ---------- */
@@ -147,6 +156,7 @@ const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
 const sDrop=()=>beep(900+Math.random()*200,0,.05,.03);
 const sWin=()=>{beep(1320,0,.08,.04);beep(1760,.06,.1,.035);};
 const sTrap=()=>{[392,330,262,196].forEach((f,i)=>beep(f,i*.12,.2,.06));vib([120,60,120]);};
+const sLol=()=>{[0,1,2,3,4].forEach(i=>beep(i%2?520:660,i*.11,.09,.05,"square"));beep(180,.62,.35,.06,"sawtooth");vib([30,40,30,40,200]);};
 const sGift=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*.08,.16,.06));vib([40,30,80]);};
 
 /* ---------- affichage ---------- */
@@ -169,7 +179,7 @@ function render(){if(!root)return;const st=S&&S.state,j=jetons();
 }
 function bump(id){const c=$(id);if(!c)return;c.classList.remove("bump");void c.offsetWidth;c.classList.add("bump");setTimeout(()=>c.classList.remove("bump"),170);}
 let tt=0;function toast(t){const e=$(".dz-toast");e.textContent=t;e.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("on"),2600);}
-let pt=0;function prize(src,txt){const el=$(".dz-prize"),im=el.querySelector("img");im.hidden=false;im.onerror=()=>{im.hidden=true;};im.src=src;el.querySelector("b").textContent=txt;el.classList.add("on");clearTimeout(pt);pt=setTimeout(()=>el.classList.remove("on"),2400);}
+let pt=0;function prize(src,txt,ms){const el=$(".dz-prize"),im=el.querySelector("img");el.classList.remove("scam");im.hidden=false;im.onerror=()=>{im.hidden=true;};im.src=src;el.querySelector("b").textContent=txt;el.classList.add("on");clearTimeout(pt);pt=setTimeout(()=>el.classList.remove("on","scam"),ms||2400);}
 
 /* roulette : la rareté vient du serveur, la roue tourne puis s'arrête dessus */
 function roulette(rar){return new Promise(done=>{const o=$(".dz-rw"),D=$(".dz-disc"),T=$(".dz-rwT"),B=$(".dz-rwB"),Sx=$(".dz-rwS"),ok=$("#dzRwOk");
@@ -206,6 +216,8 @@ async function flushClaims(){
   while(losts.length){try{take(await rpc("mf_dozer_lost",{p_id:losts[0]}));}catch(e){if(!/dozer/.test(String(e&&e.message||e)))return;}losts.shift();}
 }
 async function reward(r){const k=r.t;if(!GIFT[k])return;
+  if(k==="scam"){sGift();prize(lotImg("pack"),GIFT.pack.t,3400);await new Promise(x=>setTimeout(x,reduce?400:1500));
+    prize(lotImg(k),GIFT[k].t,3200);$(".dz-prize").classList.add("scam");sLol();return;}
   if(GIFT[k].fake){sTrap();prize(lotImg(k),GIFT[k].t);bump(k==="trap"?"#dzBanC":"#dzJetC");return;}
   sGift();
   if(k==="rwheel"){prize(lotImg(k),GIFT[k].t);await new Promise(x=>setTimeout(x,reduce?200:1300));await roulette(r.rarity);return;}
@@ -352,7 +364,7 @@ function build(){
    <h2 style="margin:0"><img class="dz-logo" src="${IMG.logo}" alt="${NAME}"><span class="dz-logoT" hidden>${NAME}</span></h2>
    <div class="dz-chips"><span class="dz-chip" id="dzBanC">🍌 <b id="dzBan">…</b></span><span class="dz-chip" id="dzJetC">Jetons <b id="dzJet">…</b></span><span class="dz-chip">🎁 dans <b id="dzNext">…</b></span></div>
    <button type="button" class="dz-btn r" id="dzClose" aria-label="Fermer">✕</button></div>
-  <div class="dz-stage"><div class="dz-load">Mise en place de la machine…</div><div class="dz-toast" role="status"></div><div class="dz-prize" aria-live="polite"><img alt=""><b></b></div></div>
+  <div class="dz-stage"><div class="dz-load">Mise en place de la machine…</div><div class="dz-toast" role="status"></div><div class="dz-prize" aria-live="polite"><img alt=""><i aria-hidden="true">🖕</i><b></b></div></div>
   <div class="dz-bot"><p class="dz-hint" id="dzHint">Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs</p><button type="button" class="dz-big" id="dzGo" hidden></button></div>
   <div class="dz-rw" hidden role="dialog" aria-label="Roulette des boosters"><div class="dz-rwT"></div><div class="dz-wheel"><div class="dz-disc"></div></div><img class="dz-rwB" alt="" hidden><p class="dz-rwS" hidden></p><button type="button" class="dz-big" id="dzRwOk" hidden>Super !</button></div>
   <aside class="dz-panel" id="dzPanel" aria-label="Règles et réglages">
