@@ -1,7 +1,7 @@
 /* Monkey Family — Banana Dozer (jeu du Casino, dans la rotation des jeux du jour depuis le 03/12/2026 : coin dozer en 3D)
    On lâche des pièces sur un plateau, un pousseur les fait avancer ; celles qui tombent à l'avant rendent un jeton.
    Toutes les 15 pièces lâchées, un cadeau tombe sur le plateau : son contenu est tiré par le serveur (mf_dozer_sync)
-   et payé par le serveur quand il tombe à l'avant (mf_dozer_claim). Entrée : 20 🍌 → 20 jetons (supabase-dozer.sql).
+   et payé par le serveur quand il tombe à l'avant (mf_dozer_claim). Entrée : 15 🍌 → 20 jetons (mf_dozer_cfg.price).
    La physique (Rapier, lib/rapier.es.js, chargée à la première ouverture) et la 3D (three.js de l'appli) tournent sur le téléphone ;
    le plateau (position des pièces) est gardé sur l'appareil. */
 (function(){
@@ -91,6 +91,9 @@ const CSS=`
 .dz-chip b{display:inline-block;min-width:2.2ch;text-align:right}
 .dz-chip b{color:#ffd23f}
 .dz-chip.bump{transform:scale(1.15)}
+/* gains du jour (cadeaux) : ligne de hauteur fixe pour ne pas faire sauter le plateau */
+.dz-gain{height:22px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;color:#e6f2ea;text-shadow:0 1px 3px #000}
+.dz-gain b{color:#ffd23f;transition:transform .15s;display:inline-block}.dz-gain b.neg{color:#ff8a7a}.dz-gain b.bump{transform:scale(1.25)}
 .dz-stage{position:relative;flex:1;min-height:200px;touch-action:none;cursor:crosshair}
 .dz-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .dz-load{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#cfe3d5;font-weight:700}
@@ -173,7 +176,9 @@ const sGift=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*.08,.16,.06));v
 const hhmm=ms=>{const m=Math.max(1,Math.round(ms/60000));return `${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")}`;};
 function render(){if(!root)return;const st=S&&S.state,j=playable();
   $("#dzBan").textContent=st?st.bananas:"…";$("#dzJet").textContent=S?jetons():"…";$("#dzNext").textContent=S?nextGift():"…";
-  const go=$("#dzGo"),price=S?+S.price:20;
+  if(S){const gb=+S.gainB||0,gp=+S.gainP||0,B=$("#dzGB"),P=$("#dzGP"),tb=`${gb>0?"+":gb<0?"−":""}${Math.abs(gb)} 🍌`,tp=`${gp} booster${gp>1?"s":""}`;
+    if(B.textContent!==tb){B.textContent=tb;B.classList.toggle("neg",gb<0);bump("#dzGB");}if(P.textContent!==tp){P.textContent=tp;bump("#dzGP");}}
+  const go=$("#dzGo"),price=S?+S.price:15;
   go.hidden=!S||j>0;$("#dzHint").hidden=!S||j<=0;
   if(S&&j>0){const l=lancers();$("#dzHint").textContent=l<1e8?`Encore ${l} lancer${l>1?"s":""} aujourd'hui · touche le plateau, reste appuyé pour enchaîner`:"Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs";}
   if(S&&j<=0){const ban=st?+st.bananas:0,used=+S.left<=0;go.disabled=used||ban<price||syncing||fly.d>0||pend.d>0||pend.w>0;
@@ -373,6 +378,7 @@ function build(){
   root.innerHTML=`<div class="dz-top"><button type="button" class="dz-btn l" id="dzTog" aria-controls="dzPanel" aria-expanded="false" aria-label="Règles">?</button>
    <h2 style="margin:0"><img class="dz-logo" src="${IMG.logo}" alt="${NAME}"><span class="dz-logoT" hidden>${NAME}</span></h2>
    <div class="dz-chips"><span class="dz-chip" id="dzBanC">🍌 <b id="dzBan">…</b></span><span class="dz-chip" id="dzJetC">Jetons <b id="dzJet">…</b></span><span class="dz-chip">🎁 dans <b id="dzNext">…</b></span></div>
+   <div class="dz-gain" aria-live="polite">Gagné aujourd'hui : <b id="dzGB">0 🍌</b>·<b id="dzGP">0 booster</b></div>
    <button type="button" class="dz-btn r" id="dzClose" aria-label="Fermer">✕</button></div>
   <div class="dz-stage"><div class="dz-load">Mise en place de la machine…</div><div class="dz-toast" role="status"></div><div class="dz-prize" aria-live="polite"><div class="dz-pm"><img alt=""><img class="m2" alt=""></div><b></b></div></div>
   <div class="dz-bot"><p class="dz-hint" id="dzHint">Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs</p><button type="button" class="dz-big" id="dzGo" hidden></button></div>
