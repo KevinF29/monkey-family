@@ -4644,7 +4644,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function update(p){players=p;if(open)render();}
     function render(){
       const me=UID?{id:UID,...publicStats(),...(players[UID]||{}),...publicStats()}:null;
-      const rows=Object.entries(players).map(([id,v])=>({id,...v})).filter(v=>typeof v.unique==="number"&&v.id!==UID);
+      const rows=Object.entries(players).map(([id,v])=>({id,...v})).filter(v=>typeof v.unique==="number"&&v.id!==UID&&!v.paused);  // compte en pause : hors du classement
       if(me&&!ADMIN)rows.push(me);  // the admin is not ranked, even on their own screen
       // égalité de cartes différentes : la plus haute rareté possédée, puis son nombre (et ainsi de suite en descendant), puis le total de cartes et les boosters ouverts
       const TOPR=["Originel","Secret","Mythique","Légendaire","Épique","Rare","Peu commune","Commune"],nb=(r,t)=>+(r.by&&r.by[t])||0;
