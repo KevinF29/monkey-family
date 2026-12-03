@@ -2317,15 +2317,25 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   const skinImgs={};
   function skinLoad(k){if(!SKINS[k])return null;if(!skinImgs[k]){const imgs=SKINS[k].src.map(u=>{const i=new Image();i.decoding="async";i.src=u;return i;});
     skinImgs[k]={imgs,ready:Promise.all(imgs.map(i=>i.decode?i.decode().catch(()=>{}):new Promise(r=>{i.onload=i.onerror=r;})))};}return skinImgs[k];}  // height/width of the wrapper; the tear line sits just under the top crimp
+  /* The 3D booster starts with the app's three.js (r128, lib/three.min.js), then switches by itself to three.js r160
+     (lib/three-r160.module.min.js, the one of the Banana Dozer) as soon as it is loaded: glossy plastic film (clearcoat).
+     The engine below is built again on a new canvas with r160, and swapped in only when the pack is not being touched or opened.
+     If r160 cannot load or compile, the r128 booster stays. Force r128: localStorage "mf-p3-old" = "1" (or window.__P3_OLD). */
   const P3=(function(){
     const api={ok:false,show(){},hide(){},open(){return false;},pulse(){},setEnabled(){}};
-    const T=window.THREE;if(!T)return api;
-    const cv=$("gl");let renderer;
-    try{renderer=new T.WebGLRenderer({canvas:cv,antialias:(window.devicePixelRatio||1)<1.5,alpha:true,powerPreference:"high-performance"});}catch(e){return api;}
-    if(!renderer.getContext())return api;
-    cv.addEventListener("webglcontextlost",e=>{e.preventDefault();api.lost=true;try{api.onLost&&api.onLost();}catch(_){}} ,false);
+    const mem={sk:null,en:true,paused:false};   // what the app asked for, given again to a rebuilt engine
+    let eng=null;
+    function build(T,NEW,cv,prev){
+    let renderer,killed=false;
+    try{renderer=new T.WebGLRenderer({canvas:cv,antialias:(window.devicePixelRatio||1)<1.5,alpha:true,powerPreference:"high-performance"});}catch(e){return null;}
+    if(!renderer.getContext())return null;
+    cv.addEventListener("webglcontextlost",e=>{e.preventDefault();if(killed||!cv.isConnected)return;api.lost=true;try{api.onLost&&api.onLost();}catch(_){}} ,false);
     const DPR=Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2);
-    renderer.setPixelRatio(DPR);renderer.outputEncoding=T.sRGBEncoding;
+    /* r160: physical light units and real colour management; the helpers keep the r128 look for what was tuned by eye */
+    const srgb=t=>{if(NEW)t.colorSpace=T.SRGBColorSpace;else t.encoding=T.sRGBEncoding;return t;};
+    const hex=(c,v)=>{c.set(v);if(NEW)c.convertLinearToSRGB();return c;};   // r128 read hex colours as linear values
+    const LI=NEW?Math.PI:1;
+    renderer.setPixelRatio(DPR);if(!NEW)renderer.outputEncoding=T.sRGBEncoding;
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,100);camera.position.set(0,0,6);
 
@@ -2334,13 +2344,15 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const g0=ex.createLinearGradient(0,0,0,512);g0.addColorStop(0,"#1b1f3a");g0.addColorStop(.5,"#0b0d18");g0.addColorStop(1,"#04050a");ex.fillStyle=g0;ex.fillRect(0,0,1024,512);
     [[120,170,150,"#ffffff"],[330,140,120,"#ff4fa3"],[520,210,170,"#ffd75e"],[720,150,130,"#4fc3ff"],[900,200,150,"#b47cff"],[600,60,260,"#ffffff"]].forEach(([x,y,r,c],i)=>{
       const g=ex.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,c);g.addColorStop(i===5?.15:.35,c+"aa");g.addColorStop(1,"rgba(0,0,0,0)");ex.fillStyle=g;ex.fillRect(0,0,1024,512);});
-    const envT=new T.CanvasTexture(env);envT.mapping=T.EquirectangularReflectionMapping;envT.encoding=T.sRGBEncoding;
+    const envT=new T.CanvasTexture(env);envT.mapping=T.EquirectangularReflectionMapping;srgb(envT);
     const pmrem=new T.PMREMGenerator(renderer);const envMap=pmrem.fromEquirectangular(envT).texture;envT.dispose();pmrem.dispose();
 
-    const amb=new T.AmbientLight(0xffffff,.35);scene.add(amb);
-    const key=new T.DirectionalLight(0xffffff,1.1);key.position.set(2,3,5);scene.add(key);
-    const spot=new T.PointLight(0xffffff,1.4,12);spot.position.set(-1.5,1,3);scene.add(spot);
-    const burstL=new T.PointLight(0xffffff,0,14);burstL.position.set(0,0,1.5);scene.add(burstL);
+    // r160 lights: ×π (no more "artist" units) and no decay, with the r128 linear fall-off at the pack's distance folded in
+    const amb=new T.AmbientLight(0xffffff,.35*LI);scene.add(amb);
+    const key=new T.DirectionalLight(0xffffff,1.1*LI);key.position.set(2,3,5);scene.add(key);
+    const spot=new T.PointLight(0xffffff,1.4*(NEW?LI*.72:1),12,NEW?0:1);spot.position.set(-1.5,1,3);scene.add(spot);
+    const BK=NEW?LI*.75:1;   // burst light strength factor
+    const burstL=new T.PointLight(0xffffff,0,14,NEW?0:1);burstL.position.set(0,0,1.5);scene.add(burstL);
 
     /* pack artwork, painted on 2D canvases (front and back) */
     const PW=1,PH=PACK_AR,TEAR=PACK_TEAR;
@@ -2384,14 +2396,17 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       return c;
     }
     const arts=[art(false),art(true)];
-    const tex=arts.map(c=>{const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;});
+    const tex=arts.map(c=>{const t=srgb(new T.CanvasTexture(c));t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;});
     const reart=()=>{[art(false),art(true)].forEach((c,i)=>{tex[i].image=c;tex[i].needsUpdate=true;});};
     logoReady.then(reart);PACK_READY.then(reart);
-    api.skin=function(sk){skinI=sk?sk.imgs:null;reart();if(sk)sk.ready.then(()=>{if(skinI===sk.imgs)reart();});};
+    api.skin=function(sk){mem.sk=sk||null;skinI=sk?sk.imgs:null;reart();if(sk)sk.ready.then(()=>{if(skinI===sk.imgs)reart();});};
     const bump=(function(){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");x.fillStyle="#808080";x.fillRect(0,0,256,256);
       x.filter="blur(3px)";for(let i=0;i<40;i++){const v=Math.random()<.5?255:0;x.strokeStyle=`rgba(${v},${v},${v},.10)`;x.lineWidth=2+Math.random()*4;x.beginPath();const a=Math.random()*256,b=Math.random()*256;x.moveTo(a,b);x.quadraticCurveTo(a+(Math.random()-.5)*120,b+(Math.random()-.5)*120,a+(Math.random()-.5)*200,b+(Math.random()-.5)*200);x.stroke();}x.filter="none";
       const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;return t;})();
-    const mat=(m)=>new T.MeshStandardMaterial({map:m,emissive:0xffffff,emissiveMap:m,emissiveIntensity:.3,metalness:.12,roughness:.5,envMap,envMapIntensity:.3,toneMapped:false,bumpMap:bump,bumpScale:.004,transparent:true});
+    const FILM=Object.assign({cc:.5,ccr:.1,ir:0,ior:1.8,t0:250,t1:700,env:.35},window.__P3_FILM);   // r160 only: glossy varnish of the plastic film (a rainbow sheen, ir > 0, made the art milky)
+    const mat=(m)=>{const o={map:m,emissive:0xffffff,emissiveMap:m,emissiveIntensity:.3,metalness:.12,roughness:.5,envMap,envMapIntensity:.3,toneMapped:false,bumpMap:bump,bumpScale:.004,transparent:true};
+      if(!NEW)return new T.MeshStandardMaterial(o);
+      return new T.MeshPhysicalMaterial(Object.assign(o,{envMapIntensity:FILM.env,clearcoat:FILM.cc,clearcoatRoughness:FILM.ccr},FILM.ir?{iridescence:FILM.ir,iridescenceIOR:FILM.ior,iridescenceThicknessRange:[FILM.t0,FILM.t1]}:{}));};
 
     /* pillow-shaped surface: bulges in the middle, flat at the crimped ends and at the sides */
     function surf(v0,v1,segY){
@@ -2424,13 +2439,13 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const dm=new T.PointsMaterial({size:.07,map:dot,vertexColors:true,transparent:true,opacity:.55,depthWrite:false,blending:T.AdditiveBlending});
     const dust=new T.Points(dg,dm);scene.add(dust);
     const dustTint=new T.Color(.7,.75,1);
+    if(prev&&prev.dp&&prev.dp.length===dp.length)dp.set(prev.dp);   // the dust keeps floating where it was
 
     /* sizing: one world unit ≈ the old CSS pack width */
     let W=1,H=1;
     function resize(){const r=cv.getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);renderer.setSize(W,H,false);
       if(typeof cc!=="undefined"){cc.width=W*renderer.getPixelRatio();cc.height=H*renderer.getPixelRatio();}camera.aspect=W/H;
       const big=!document.body.classList.contains("admin")||document.body.classList.contains("preview");const px=(innerWidth<=700?Math.min(330,Math.max(250,W*.78)):big?Math.min(460,Math.max(260,Math.min(innerHeight*.44,innerWidth*.34))):Math.min(300,Math.max(210,W*.32)))*1.02;const pxFit=Math.min(px,H*.8/PH);camera.position.z=(H/pxFit)/(2*Math.tan(T.MathUtils.degToRad(camera.fov/2)));camera.updateProjectionMatrix();}
-    window.addEventListener("resize",resize);
 
     /* interaction
        - mouse: drag to turn the pack, click to open
@@ -2438,6 +2453,11 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const st={ry:0,rx:0,try:0,trx:0,drag:false,sx:0,sy:0,moved:0,last:0,vis:true,enabled:true,running:true,state:"idle",px:0,py:0,
       cut:null,trail:0,tminX:0,tmaxX:0,guide:0,vy:0,vxr:0,samples:[],sway:1,press:0,dirty:false};
     const TAU=Math.PI*2;
+    /* r160: make sure every shader compiles before anything is swapped (the r128 booster stays otherwise) */
+    if(NEW){let bad=false;renderer.debug.onShaderError=()=>{bad=true;};resize0();renderer.compile(scene,camera);if(bad){killed=true;renderer.dispose();throw new Error("p3 shader");}}
+    function resize0(){camera.aspect=1;camera.updateProjectionMatrix();}
+    if(prev){prev.kill();prev.cv.replaceWith(cv);}
+    window.addEventListener("resize",resize);
     const cc=document.createElement("canvas");cc.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5";
     cv.parentElement.appendChild(cc);const cx2=cc.getContext("2d");
     function packRect(){packG.updateMatrixWorld();const m=packG.matrixWorld;
@@ -2517,11 +2537,13 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 
     /* render loop, paused when the stage is off screen */
     resize();
-    const clock=new T.Clock();
-    if("IntersectionObserver" in window)new IntersectionObserver(es=>{st.vis=es[0].isIntersecting;},{threshold:0}).observe(cv);
+    const clock=new T.Clock(),t0=prev?prev.time():0;   // same clock as the old engine: the gentle sway does not jump
+    let io=null;
+    if("IntersectionObserver" in window){io=new IntersectionObserver(es=>{st.vis=es[0].isIntersecting;},{threshold:0});io.observe(cv);}
     function frame(){
+      if(killed)return;
       requestAnimationFrame(frame);if(!st.vis||!st.running)return;
-      const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime;
+      const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime+t0;
       if(st.state==="idle"){
         const held=st.drag||!!st.cut;
         if(st.drag){ // glued to the finger
@@ -2563,7 +2585,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       if(anim){st.pop=.6;gsap.to(st,{pop:1,duration:D(.5),ease:"back.out(1.6)"});}else st.pop=1;packG.scale.setScalar(st.pop);
     };
     api.hide=function(){packG.visible=false;st.state="gone";cv.classList.add("off");cv.removeAttribute("tabindex");};
-    api.setEnabled=function(on){st.enabled=on;};
+    api.setEnabled=function(on){mem.en=on;st.enabled=on;};
     /* the tear: shake, the top strip rips from left to right and flies off, the body drops away */
     api.open=function(cb,o){
       o=o||{};const dir=o.dir||1,cut=!!o.cut;
@@ -2571,7 +2593,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       {const r=packG.rotation.y;packG.rotation.y=r-Math.round(r/TAU)*TAU;}
       const tl=gsap.timeline();
       if(cut){ // already cut by the finger: a flash along the line and the strip falls straight away
-        st.trail=1.4;tl.add(()=>{cb&&cb.onTear&&cb.onTear();burstL.color.set(0xffe7a8);gsap.fromTo(burstL,{intensity:3},{intensity:0,duration:D(.9)});
+        st.trail=1.4;tl.add(()=>{cb&&cb.onTear&&cb.onTear();hex(burstL.color,0xffe7a8);gsap.fromTo(burstL,{intensity:3*BK},{intensity:0,duration:D(.9)});
           const P=packRect();burst((P.L.x+P.R.x)/2,P.L.y,reduce?6:30,["#ffffff","#ffd75e","#c4a2ff"],4,{up:1.3,stars:.5,size:3});});
       }else
       tl.to(packG.rotation,{x:0,y:0,duration:D(.35),ease:"power2.out"})
@@ -2583,7 +2605,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
           cb&&cb.onTear&&cb.onTear();  // the tearing sound starts with the tear itself, after the shake
           const L=screenOf(new T.Vector3(-PW/2,tearY,0).applyMatrix4(packG.matrixWorld)),R=screenOf(new T.Vector3(PW/2,tearY,0).applyMatrix4(packG.matrixWorld));
           const steps=reduce?3:9;for(let i=0;i<=steps;i++)setTimeout(()=>{const k=dir>0?i/steps:1-i/steps;burst(L.x+(R.x-L.x)*k,L.y,reduce?2:7,["#ffffff","#ffd75e","#c4a2ff"],3,{up:1.2,stars:.4,size:3});},D(i*28));
-          burstL.color.set(0xffe7a8);gsap.fromTo(burstL,{intensity:3},{intensity:0,duration:D(.9)});
+          hex(burstL.color,0xffe7a8);gsap.fromTo(burstL,{intensity:3*BK},{intensity:0,duration:D(.9)});
         })
         // peel: hinge on the right end of the tear line
       tl.to(topG.rotation,{z:-.35*dir,x:-.5,duration:D(cut?.18:.28),ease:"power2.in"})
@@ -2600,13 +2622,40 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       return true;
     };
     /* coloured light + dust tint when a special card is revealed */
-    api.pulse=function(color,strength){burstL.color.set(color);gsap.fromTo(burstL,{intensity:(strength||1)*4},{intensity:0,duration:1.6,ease:"power2.out"});
-      dustTint.set(color);dm.color.set(color);setTimeout(()=>dustTint.setRGB(.7,.75,1),2200);};
+    api.pulse=function(color,strength){hex(burstL.color,color);gsap.fromTo(burstL,{intensity:(strength||1)*4*BK},{intensity:0,duration:1.6,ease:"power2.out"});
+      hex(dustTint,color);hex(dm.color,color);setTimeout(()=>dustTint.setRGB(.7,.75,1),2200);};
     api.dust=function(){return dm;};
     /* where the opening (top edge of the body) is on screen, in page pixels: the cards are hidden below it while they come out */
     api.mouthY=function(){packG.updateMatrixWorld();const p=screenOf(new T.Vector3(0,tearY,.05).applyMatrix4(bodyG.matrixWorld));return cv.getBoundingClientRect().top+p.y;};
     api.mouth=function(){packG.updateMatrixWorld();const p=screenOf(new T.Vector3(0,tearY,.05).applyMatrix4(bodyG.matrixWorld)),r=cv.getBoundingClientRect();return {x:r.left+p.x,y:r.top+p.y};};
-    api.pause=function(on){st.running=!on;};
+    api.pause=function(on){mem.paused=!!on;st.running=!on;};
+    api.three=NEW?160:128;
+    if(prev){   // the new engine takes over exactly where the old one was
+      if(mem.sk)api.skin(mem.sk);api.setEnabled(mem.en);api.pause(mem.paused);
+      if(prev.st.state==="gone")api.hide();else api.show(false);
+      cv.className=prev.cv.className;if(prev.cv.hasAttribute("tabindex"))cv.tabIndex=prev.cv.tabIndex;else cv.removeAttribute("tabindex");}
+    return {cv,st,dp,NEW,time:()=>clock.elapsedTime+t0,
+      kill(){killed=true;window.removeEventListener("resize",resize);io&&io.disconnect();cc.remove();
+        try{renderer.dispose();renderer.forceContextLoss();}catch(_){}}};
+    }
+    const T0=window.THREE;if(!T0)return api;
+    try{eng=build(T0,false,$("gl"),null);}catch(e){eng=null;}
+    if(!eng)return api;
+    /* switch to three.js r160 when the browser is idle */
+    let old=false;try{old=!!window.__P3_OLD||localStorage.getItem("mf-p3-old")==="1";}catch(_){}
+    if(!old){
+      let tries=0;
+      const swap=T=>{if(api.lost||!eng)return;const s=eng.st;
+        // only when nobody is touching or opening the pack (or when it is not on screen)
+        const calm=!s.running||!s.vis||(s.state==="idle"&&!s.drag&&!s.cut&&s.press<.05);
+        if(!calm){if(++tries<600)setTimeout(()=>swap(T),500);return;}
+        const nc=eng.cv.cloneNode(false),keep=Object.assign({},api);
+        try{const e=build(T,true,nc,eng);if(e)eng=e;else Object.assign(api,keep);}catch(e){Object.assign(api,keep);console.warn("booster 3D : three.js r160 indisponible, r128 gardé",e);}};
+      const load=()=>import("./lib/three-r160.module.min.js").then(swap).catch(e=>console.warn("booster 3D : three.js r160 non chargé",e));
+      const later=()=>("requestIdleCallback" in window)?requestIdleCallback(load,{timeout:4000}):setTimeout(load,300);
+      if(document.readyState==="complete")setTimeout(later,1200);else window.addEventListener("load",()=>setTimeout(later,1200),{once:true});
+    }
+    window.MF_P3={three:()=>api.three,_api:api};
     return api;
   })();
 
