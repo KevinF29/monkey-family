@@ -18,6 +18,7 @@ const GIFT={
   trap:{c:0x27ae60,fake:1,t:"Piège ! −10 🍌",src:"packs/dozer-singe.webp",l:"Piège : −10 bananes (même sous 0)"},
   thief:{c:0x27ae60,fake:1,t:"Piège ! Un singe te vole 5 lancers",src:"packs/dozer-singe.webp",l:"Piège : −5 lancers"},
   // le singe arnaqueur : boîte de booster, fausse annonce « Booster offert ! », puis le singe fait un doigt d'honneur (rien n'est gagné)
+  wait:{c:0x27ae60,fake:1,t:"Piège ! Machine bloquée 1 h ⏳",src:"packs/dozer-singe.webp",l:"Piège : machine bloquée 1 h"},
   scam:{c:0x27ae60,fake:1,look:"pack",t:"Arnaqué ! Pas de booster 🐒",src:"packs/dozer-singe.webp",l:"Piège : le singe arnaqueur (faux booster)"}};
 const LOOKS=["b3","b5","b10"],look=(t,id)=>GIFT[t]&&GIFT[t].look?GIFT[t].look:GIFT[t]&&GIFT[t].fake?LOOKS[[...String(id)].reduce((n,c)=>n+c.charCodeAt(0),0)%3]:t;
 const lotImg=k=>GIFT[k].src||`packs/dozer-lot-${GIFT[k].img}.webp`;
@@ -160,12 +161,15 @@ const sLol=()=>{[0,1,2,3,4].forEach(i=>beep(i%2?520:660,i*.11,.09,.05,"square"))
 const sGift=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*.08,.16,.06));vib([40,30,80]);};
 
 /* ---------- affichage ---------- */
+const waitMs=()=>S&&S.waitUntil?Math.max(0,+S.waitUntil-(Date.now()+skew)):0;   // piège « +1 h d'attente »
+const mmss=ms=>{const m=Math.max(1,Math.ceil(ms/60000));return m>=60?"1 h":`${m} min`;};
 const hhmm=ms=>{const m=Math.max(1,Math.round(ms/60000));return `${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")}`;};
 function render(){if(!root)return;const st=S&&S.state,j=jetons();
   $("#dzBan").textContent=st?st.bananas:"…";$("#dzJet").textContent=S?j:"…";$("#dzNext").textContent=S?nextGift():"…";
   const go=$("#dzGo"),price=S?+S.price:20;
   go.hidden=!S||j>0;$("#dzHint").hidden=!S||j<=0;
-  if(S&&j>0){const l=lancers();$("#dzHint").textContent=l<1e8?`Encore ${l} lancer${l>1?"s":""} aujourd'hui · touche le plateau, reste appuyé pour enchaîner`:"Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs";}
+  if(S&&j>0&&waitMs()>0){$("#dzHint").textContent=`⏳ Un singe a bloqué la machine : reprise dans ${mmss(waitMs())}`;}
+  else if(S&&j>0){const l=lancers();$("#dzHint").textContent=l<1e8?`Encore ${l} lancer${l>1?"s":""} aujourd'hui · touche le plateau, reste appuyé pour enchaîner`:"Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs";}
   if(S&&j<=0){const ban=st?+st.bananas:0,used=+S.left<=0;go.disabled=used||ban<price||syncing||fly.d>0||pend.d>0||pend.w>0;
     go.textContent=used?`Prochaine entrée dans ${hhmm(+S.nextDay-(Date.now()+skew))}`:ban<price?"Pas assez de bananes":`Entrée du jour · ${price} 🍌 → ${S.start} jetons`;}
   if(!S)return;
@@ -203,7 +207,7 @@ async function sync(){
   syncing=true;fly=pend;pend={d:0,w:0};
   try{const r=await rpc("mf_dozer_sync",{p_drop:fly.d,p_win:fly.w});fly={d:0,w:0};take(r,true);(r.new||[]).forEach(g=>spawnGift(g,true));}
   catch(e){const m=String(e&&e.message||e);
-    if(/dozer_jetons|dozer_bad|dozer_closed/.test(m)){fly={d:0,w:0};try{take(await rpc("mf_dozer_status"));}catch(x){}if(/closed/.test(m))toast(ERR.dozer_closed);}
+    if(/dozer_jetons|dozer_bad|dozer_closed|dozer_wait/.test(m)){fly={d:0,w:0};try{take(await rpc("mf_dozer_status"));}catch(x){}if(/closed/.test(m))toast(ERR.dozer_closed);}
     else{pend={d:pend.d+fly.d,w:pend.w+fly.w};fly={d:0,w:0};}}   // coupure réseau : on renverra plus tard
   syncing=false;render();
   if(nextGift()<=0&&pend.d)sync();
@@ -314,7 +318,7 @@ async function build3d(){
     for(let i=0;i<nC;i++){const b=sim.coins[i],t=b.translation(),q=b.rotation();dummy.position.set(t.x,t.y,t.z);dummy.quaternion.set(q.x,q.y,q.z,q.w);dummy.updateMatrix();coinMesh.setMatrixAt(i,dummy.matrix);}
     coinMesh.count=nC;coinMesh.instanceMatrix.needsUpdate=true;
     sim.gifts.forEach(g=>{const t=g.body.translation(),q=g.body.rotation();g.mesh.position.set(t.x,t.y,t.z);g.mesh.quaternion.set(q.x,q.y,q.z,q.w);});
-    ghost.position.set(aimX,DROPY,DROPZ);ghost.rotation.y+=dt;guide.position.set(aimX,DROPY-.85,DROPZ);ghost.visible=guide.visible=jetons()>0;
+    ghost.position.set(aimX,DROPY,DROPZ);ghost.rotation.y+=dt;guide.position.set(aimX,DROPY-.85,DROPZ);ghost.visible=guide.visible=jetons()>0&&!waitMs();
     renderer.render(scene,camera);raf=requestAnimationFrame(frame);}
   G={scene,giftMesh,frame,prev:0,acc:0,resize,ft:1/60,fc:0,lvl:0,renderer,camera};
   // plateau gardé sur l'appareil, sinon plateau neuf
@@ -341,6 +345,7 @@ function restore(){const d=ls.get(BOARD_KEY);if(!d||!Array.isArray(d.c)||d.c.len
 
 function drop(){if(!sim||!S)return;const now=performance.now();if(now-lastDrop<160)return;lastDrop=now;
   if(jetons()<=0){render();return;}
+  if(waitMs()>0){toast(`Machine bloquée par un singe : reprise dans ${mmss(waitMs())} ⏳`);render();return;}
   if(sim.coins.length>=MAXC){toast("Plateau plein : attends que des pièces tombent");return;}
   pend.d++;sim.addCoin(aimX+(Math.random()-.5)*.06,DROPY,DROPZ,quat());sDrop();render();
   if(nextGift()<=0||jetons()<=0)sync();}
@@ -426,7 +431,7 @@ async function open(){
   if(root.hidden)return;
   reconcile();G.resize(true);
   running=true;G.prev=performance.now();G.acc=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(G.frame);
-  clearInterval(syncT);let tick=0;syncT=setInterval(()=>{sync();if(claims.length||losts.length)flushClaims();if(++tick%8===0)save();},1500);
+  clearInterval(syncT);let tick=0;syncT=setInterval(()=>{sync();if(S&&S.waitUntil)render();if(claims.length||losts.length)flushClaims();if(++tick%8===0)save();},1500);
   if(claims.length)flushClaims();
 }
 function close(){
@@ -448,6 +453,7 @@ async function boot(){
   window.MF_CASINO.add({id:"dozer",name:NAME,order:1,root:"mfDZ",open,
     icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20l2-7h12l2 7"/><ellipse cx="9" cy="11" rx="2.4" ry=".9"/><ellipse cx="14.5" cy="10.2" rx="2.4" ry=".9"/><path d="M12 3v4M10.5 5.5 12 7l1.5-1.5"/></svg>`,
     status:async()=>{if(!(root&&!root.hidden))take(await rpc("mf_dozer_status"));const I=S;if(!I)return null;const j=jetons();
+      if(j>0&&waitMs()>0)return {line:"Machine bloquée par un singe",pre:"Reprise dans ",in:waitMs(),hot:false};
       if(j>0)return {line:`${lancers()} lancer${lancers()>1?"s":""} · cadeau dans ${nextGift()} pièce${nextGift()>1?"s":""}`,hot:false};
       if(+I.left>0)return {line:`Entrée du jour : ${I.price} 🍌 → ${I.start} jetons`,hot:false};
       return {line:"Entrée du jour utilisée",pre:"Nouvelle entrée dans ",in:+I.nextDay-(Date.now()+skew),hot:false};}});
