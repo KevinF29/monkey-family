@@ -368,6 +368,8 @@ body.kb .social{bottom:auto}
 .rkmeta{font-size:12px;opacity:.7;margin-top:4px}
 .rkn{font:400 20px var(--display);text-align:right}
 .rkn small{display:block;font:600 11px var(--ui);opacity:.6}
+.rkpct{display:block;margin-top:3px;font:700 12px var(--ui);font-style:normal;color:#ffd98a}
+.rkpct.full{color:#7dff9b}
 .rklist{display:grid;gap:10px}
 .btn{appearance:none;border:1px solid var(--line);background:var(--field);color:var(--fg);border-radius:10px;padding:11px 16px;font:600 15px var(--ui);cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-size:16px;padding:12px 20px}
@@ -4660,11 +4662,11 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       const medal=i=>["🥇","🥈","🥉"][i]||String(i+1);
       const top=["Originel","Secret","Mythique","Légendaire"];
       const NB=CARDS.filter(c=>!c.excl).length;  // only booster cards count, not the exclusives
-      B.innerHTML=`<div class="rklist">${rows.map((r,i)=>{const pct=Math.min(100,Math.round(100*r.unique/NB));
+      B.innerHTML=`<div class="rklist">${rows.map((r,i)=>{const pct=Math.min(100,Math.floor(100*r.unique/NB));  // arrondi vers le bas : 100 % seulement quand la collection est finie
         const chips=top.filter(t=>r.by&&r.by[t]).map(t=>`${rpill(t)} ×${r.by[t]}`).join(" ");
         return `<div class="rkrow${r.id===UID?" me":""}"><span class="rkpos">${medal(i)}</span><div style="min-width:0"><div class="rkname">${esc(r.id===UID?(PREFS.pseudo||"Toi")+" (toi)":SOCIAL.nameOf(r.id))}</div>
           <div class="rkbar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="rkmeta">${r.opened||0} booster${(r.opened||0)>1?"s":""} ouvert${(r.opened||0)>1?"s":""}${chips?" · "+chips:""}</div></div>
-          <span class="rkn">${r.unique}<small>/ ${NB}</small></span></div>`;}).join("")}</div>`;}
+          <span class="rkn">${r.unique}<small>/ ${NB}</small><em class="rkpct${pct>=100?" full":""}">${pct} %</em></span></div>`;}).join("")}</div>`;}
     function show(){if(open)return;closeOthers("rank");open=true;root.hidden=false;document.querySelector(".wrap").style.display="none";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);cancelAnimationFrame(foilRaf);
       render();gsap.fromTo(root.querySelector(".shopbox"),{y:30,opacity:0},{y:0,opacity:1,duration:.35,ease:"power2.out"});$("rankClose").focus();}
     function hide(){if(!open)return;open=false;root.hidden=true;document.querySelector(".wrap").style.display="";document.body.style.overflow="";
