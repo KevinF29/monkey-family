@@ -9,17 +9,17 @@
 const NAME="Banana Dozer";
 const IMG={logo:"packs/dozer-titre.webp",fond:"packs/dozer-fond.webp",piece:"packs/dozer-piece.webp",sol:"packs/dozer-sol.webp",singe:"packs/dozer-singe.webp"};
 const GIFT={
-  b10:{c:0x27ae60,t:"+10 🍌 !",img:"bananes",l:"+10 bananes"},
-  b15:{c:0xf39c12,t:"+15 🍌 !",img:"bananes",l:"+15 bananes"},
-  b25:{c:0x2e86de,t:"+25 🍌 !",img:"bananes",l:"+25 bananes"},
+  b3:{c:0x27ae60,t:"+3 🍌 !",img:"bananes",l:"+3 bananes"},
+  b5:{c:0xf39c12,t:"+5 🍌 !",img:"bananes",l:"+5 bananes"},
+  b10:{c:0x2e86de,t:"+10 🍌 !",img:"bananes",l:"+10 bananes"},
   pack:{c:0x8e44ad,t:"Booster offert !",img:"booster",l:"1 booster"},
   rwheel:{c:0xe2553f,t:"Roulette des boosters !",img:"rare",l:"Roulette des boosters rareté"},
   // cadeaux piégés : déguisés en cadeau de bananes (même boîte), révélés quand ils tombent
-  trap:{c:0x27ae60,fake:1,t:"Piège ! −10 🍌",src:"packs/dozer-singe.webp",l:"Piège : −10 bananes"},
+  trap:{c:0x27ae60,fake:1,t:"Piège ! −10 🍌",src:"packs/dozer-singe.webp",l:"Piège : −10 bananes (même sous 0)"},
   thief:{c:0x27ae60,fake:1,t:"Piège ! Un singe te vole 5 lancers",src:"packs/dozer-singe.webp",l:"Piège : −5 lancers"},
   // le singe arnaqueur : boîte de booster, fausse annonce « Booster offert ! », puis le singe fait un doigt d'honneur (rien n'est gagné)
   scam:{c:0x27ae60,fake:1,look:"pack",t:"Arnaqué ! Pas de booster 🐒",src:"packs/dozer-singe.webp",l:"Piège : le singe arnaqueur (faux booster)"}};
-const LOOKS=["b10","b15","b25"],look=(t,id)=>GIFT[t]&&GIFT[t].look?GIFT[t].look:GIFT[t]&&GIFT[t].fake?LOOKS[[...String(id)].reduce((n,c)=>n+c.charCodeAt(0),0)%3]:t;
+const LOOKS=["b3","b5","b10"],look=(t,id)=>GIFT[t]&&GIFT[t].look?GIFT[t].look:GIFT[t]&&GIFT[t].fake?LOOKS[[...String(id)].reduce((n,c)=>n+c.charCodeAt(0),0)%3]:t;
 const lotImg=k=>GIFT[k].src||`packs/dozer-lot-${GIFT[k].img}.webp`;
 const RAR={"Légendaire":{s:"legendaire",c:"#ffc21a"},"Mythique":{s:"mythique",c:"#e8352b"},"Secret":{s:"secret",c:"#ff8a1f"},"Originel":{s:"originel",c:"#a55bff"}};
 const RLIST=Object.keys(RAR),rimg=r=>`packs/r-${(RAR[r]||RAR.Originel).s}-front.webp`;
