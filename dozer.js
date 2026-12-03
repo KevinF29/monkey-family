@@ -128,7 +128,8 @@ let skew=0,pend={d:0,w:0},fly={d:0,w:0},syncing=false,claims=ls.get(CLAIM_KEY)||
 const $=s=>root.querySelector(s);
 // quiet = envoi des pièces : l'état du joueur (bananes, boosters) n'a pas changé, on ne fait pas redessiner toute l'appli derrière le jeu
 function take(info,quiet){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();if(quiet)return;try{if(window.MF_APPLY&&info.state)window.MF_APPLY(info.state);}catch(e){}}
-const jetons=()=>S?Math.max(0,+S.jetons-pend.d-fly.d+pend.w+fly.w):0;
+const lancers=()=>S?Math.max(0,(S.lancers==null?1e9:+S.lancers)-pend.d-fly.d):0;   // pièces encore lâchables avec l'entrée du jour
+const jetons=()=>S?Math.min(lancers(),Math.max(0,+S.jetons-pend.d-fly.d+pend.w+fly.w)):0;
 const nextGift=()=>S?Math.max(0,+S.next-pend.d-fly.d):15;
 
 /* ---------- sons ---------- */
@@ -146,12 +147,13 @@ function render(){if(!root)return;const st=S&&S.state,j=jetons();
   $("#dzBan").textContent=st?st.bananas:"…";$("#dzJet").textContent=S?j:"…";$("#dzNext").textContent=S?nextGift():"…";
   const go=$("#dzGo"),price=S?+S.price:20;
   go.hidden=!S||j>0;$("#dzHint").hidden=!S||j<=0;
+  if(S&&j>0){const l=lancers();$("#dzHint").textContent=l<1e8?`Encore ${l} lancer${l>1?"s":""} aujourd'hui · touche le plateau, reste appuyé pour enchaîner`:"Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs";}
   if(S&&j<=0){const ban=st?+st.bananas:0,used=+S.left<=0;go.disabled=used||ban<price||syncing||fly.d>0||pend.d>0||pend.w>0;
     go.textContent=used?`Prochaine entrée dans ${hhmm(+S.nextDay-(Date.now()+skew))}`:ban<price?"Pas assez de bananes":`Entrée du jour · ${price} 🍌 → ${S.start} jetons`;}
   if(!S)return;
   const w=S.weights||{},tot=Object.keys(GIFT).reduce((n,k)=>n+(+w[k]||0),0)||1;
   $("#dzTab").innerHTML=Object.keys(GIFT).map(k=>`<tr><td>${esc(GIFT[k].l)}</td><td>${String(Math.round((+w[k]||0)/tot*1000)/10).replace(".",",")} %</td></tr>`).join("");
-  $("#dzRules").textContent=`Une entrée par jour : ${price} 🍌 pour ${S.start} jetons (les jetons qui restent sont gardés pour le lendemain). Un cadeau toutes les ${S.every} pièces lâchées.`;
+  $("#dzRules").textContent=`Une entrée par jour : ${price} 🍌 pour ${S.start} jetons (valables le jour même seulement), ${S.maxDrop||45} pièces lâchées au plus. Un cadeau toutes les ${S.every} pièces lâchées.`;
   $("#dzHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(h)}</li>`).join("");
   if(ADMIN){const o=$("#dzOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
     $("#dzState").textContent=S.open?"Le Banana Dozer est ouvert à tous les joueurs.":"Le Banana Dozer est visible par toi seulement.";
@@ -423,7 +425,7 @@ async function boot(){
   window.MF_CASINO.add({id:"dozer",name:NAME,order:1,root:"mfDZ",open,
     icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20l2-7h12l2 7"/><ellipse cx="9" cy="11" rx="2.4" ry=".9"/><ellipse cx="14.5" cy="10.2" rx="2.4" ry=".9"/><path d="M12 3v4M10.5 5.5 12 7l1.5-1.5"/></svg>`,
     status:async()=>{if(!(root&&!root.hidden))take(await rpc("mf_dozer_status"));const I=S;if(!I)return null;const j=jetons();
-      if(j>0)return {line:`${j} jeton${j>1?"s":""} · cadeau dans ${nextGift()} pièce${nextGift()>1?"s":""}`,hot:false};
+      if(j>0)return {line:`${lancers()} lancer${lancers()>1?"s":""} · cadeau dans ${nextGift()} pièce${nextGift()>1?"s":""}`,hot:false};
       if(+I.left>0)return {line:`Entrée du jour : ${I.price} 🍌 → ${I.start} jetons`,hot:false};
       return {line:"Entrée du jour utilisée",pre:"Nouvelle entrée dans ",in:+I.nextDay-(Date.now()+skew),hot:false};}});
 }
