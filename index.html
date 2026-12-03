@@ -532,6 +532,7 @@ body.popsel{--psh:54px}
 .afilt button[aria-pressed="true"]{background:#ffd98a;color:#241a05;border-color:#ffd98a;border-left-color:var(--rc,#ffd98a)}
 .seg.adur{justify-self:start;grid-template-columns:repeat(3,1fr);width:210px;background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.2)}.seg.adur button{color:#e9e4f2}.seg.adur button[aria-pressed="true"]{background:#ffd98a;color:#241a05}
 .abid{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.abid input{width:96px;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font:700 15px var(--ui)}
+.aadm{margin-top:6px}.aadm .sbtn{background:#7a2330;color:#fff}
 .aclock{font-weight:700;font-variant-numeric:tabular-nums;color:#e9e4f2}.aclock.soon{color:#ffb35c}.aext{color:#c9c2d6}
 .amine{margin:0;color:#8fe3a8;font-weight:700;font-size:14px}
 .buyrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:12px;border-radius:12px;background:rgba(255,255,255,.05)}
@@ -4948,7 +4949,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
             <p><small>Fin dans ${clock(x)}</small>${x.ends-now()<180e3?` <small class="aext">· une enchère prolonge de 45 s</small>`:""}${ob?` <span class="mktag mkout">Tu as été dépassé</span>`:""}</p>
             ${me?`<p class="amine">Tu mènes l'enchère avec ${ban(x.top)}.</p>`
               :`<div class="abid"><input type="number" inputmode="numeric" min="${n}" step="1" value="${n}" aria-label="Ton offre en bananes" data-amt="${x.id}"><span>🍌</span><button class="sbtn" data-bid="${x.id}">Enchérir</button></div>`}
-            </div></div>`;}).join("")
+            ${admX(x)}</div></div>`;}).join("")
           ||(newOnly&&every.length?`<p class="shint">Aucune vente d'une carte qui te manque pour le moment. Les ${every.length} vente${every.length>1?"s":""} en cours ${every.length>1?"concernent":"concerne"} des cartes que tu as déjà.</p>`
             :`<p class="shint">Aucune vente en cours. Mets un de tes doubles aux enchères dans « Vendre » !</p>`)}</div>`;
       {const f=body.querySelector(".afilt");if(f){f.scrollLeft=keepX;const on=f.querySelector('[aria-pressed="true"]');
@@ -4956,6 +4957,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       body.querySelectorAll("[data-rf]").forEach(b=>b.addEventListener("click",()=>{rarF=b.dataset.rf;render();}));
       {const t=$("mkNewOnly");if(t)t.addEventListener("click",()=>{newOnly=!newOnly;lsSet("mf-auc-newonly",newOnly);render();});}
       body.querySelectorAll("[data-bid]").forEach(b=>b.addEventListener("click",()=>bid(+b.dataset.bid,b)));
+      bindAdmX();
       body.querySelectorAll("[data-amt]").forEach(i=>i.addEventListener("input",()=>{const b=body.querySelector(`[data-bid="${i.dataset.amt}"]`);if(b){b.dataset.sure="";b.textContent="Enchérir";}}));}
     async function bid(id,b){if(busyMk)return;const x=data.open.find(o=>o.id===id),c=x&&card(x.card);if(!c)return;
       const inp=body.querySelector(`[data-amt="${id}"]`),amt=Math.floor(+(inp&&inp.value)||0),n=need(x);
@@ -4972,7 +4974,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function renderMine(){
       const list=data.open.filter(mine).sort((a,b)=>a.ends-b.ends);
       const hist=data.done.map(x=>{const c=card(x.card);if(!c)return "";let t;
-        if(x.status==="cancelled")t=`Vente retirée : ${label(c)} est revenue dans ta collection`;
+        if(x.status==="cancelled")t=mine(x)?`Vente retirée : ${label(c)} est revenue dans ta collection`:`Vente de ${label(c)} annulée par l'admin${x.topUid===UID?` : tes ${ban(x.top)} t'ont été rendues`:" : tes bananes t'ont été rendues"}`;
         else if(x.status==="unsold")t=mine(x)?`Pas d'enchère pour ${label(c)} : la carte est revenue dans ta collection`:"";
         else if(mine(x))t=`${label(c)} vendue à <b>${who(x.topUid,x.topPseudo)}</b> pour <b>${ban(x.top)}</b>`;
         else if(x.topUid===UID)t=`Tu as remporté ${label(c)} pour <b>${ban(x.top)}</b>`;
@@ -4982,12 +4984,24 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         <div class="slist">${list.map(x=>{const c=card(x.card);if(!c)return "";
           return `<div class="mkitem">${thumb(c)}<div class="mkmain"><p>Tu vends ${label(c)} ${pill(c)}</p>
             <p><small>${priceLine(x)}</small></p><p><small>Fin dans ${clock(x)}</small></p>
-            ${x.bids?"":`<div><button class="sbtn" data-cancel="${x.id}">Retirer la vente</button></div>`}</div></div>`;}).join("")||`<p class="shint">Tu n'as pas de vente en cours.</p>`}</div>
+            ${x.bids?admX(x):`<div><button class="sbtn" data-cancel="${x.id}">Retirer la vente</button></div>`}</div></div>`;}).join("")||`<p class="shint">Tu n'as pas de vente en cours.</p>`}</div>
         ${hist?`<p class="mkh">Historique (3 derniers jours)</p><div class="slist">${hist}</div>`:""}`;
       body.querySelectorAll("[data-cancel]").forEach(b=>b.addEventListener("click",async()=>{if(busyMk)return;
         if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirmer le retrait";return;}busyMk=true;b.disabled=true;
         try{const res=await window.MF_RPC("mf_auction_cancel",{p_id:+b.dataset.cancel});applyServer(res.state);mkSay("Vente retirée : ta carte est revenue dans ta collection.");}
-        catch(e){const m=String(e&&e.message||e);mkSay(/has_bids/.test(m)?"Quelqu'un a déjà enchéri : la vente ne peut plus être retirée.":"Impossible de retirer la vente pour l'instant.");}busyMk=false;load();}));}
+        catch(e){const m=String(e&&e.message||e);mkSay(/has_bids/.test(m)?"Quelqu'un a déjà enchéri : la vente ne peut plus être retirée.":"Impossible de retirer la vente pour l'instant.");}busyMk=false;load();}));
+      bindAdmX();}
+    /* admin : annuler n'importe quelle vente, même avec des enchères (carte rendue au vendeur, bananes rendues au meilleur enchérisseur) */
+    function admX(x){return ADMIN?`<div class="aadm"><button class="sbtn" data-admx="${x.id}">🛑 Annuler la vente (admin)</button></div>`:"";}
+    function bindAdmX(){body.querySelectorAll("[data-admx]").forEach(b=>b.addEventListener("click",async()=>{if(busyMk)return;
+      const x=data.open.find(o=>o.id===+b.dataset.admx);if(!x)return;
+      if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent=x.top==null?"Confirmer l'annulation":`Confirmer (rend ${ban(x.top)} à ${x.topUid===UID?"toi":who(x.topUid,x.topPseudo)})`;
+        setTimeout(()=>{if(b.isConnected&&b.dataset.sure==="1"){b.dataset.sure="";b.textContent="🛑 Annuler la vente (admin)";}},5000);return;}
+      busyMk=true;b.disabled=true;
+      try{const res=await window.MF_RPC("mf_auction_admin_cancel",{p_id:x.id});applyServer(res.state);syncBananas();
+        mkSay(`Vente annulée : la carte est rendue à ${mine(x)?"toi":who(x.uid,x.pseudo)}${x.top!=null?` et ${ban(x.top)} rendues à ${x.topUid===UID?"toi":who(x.topUid,x.topPseudo)}`:""}.`);}
+      catch(e){const m=String(e&&e.message||e);mkSay(/gone/.test(m)?"Cette vente est déjà terminée.":/not_admin/.test(m)?"Réservé à l'admin.":"Annulation impossible pour l'instant.");}
+      busyMk=false;load();}));}
     /* ---------- sélecteur de carte (Vendre, Recherches) : recherche, raretés, filtre, vignettes ---------- */
     const PKS={new:{q:"",r:"",only:false,n:60,top:0},want:{q:"",r:"",only:true,n:60,top:0}};
     const pkNorm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
