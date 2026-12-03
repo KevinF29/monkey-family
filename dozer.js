@@ -186,7 +186,7 @@ function render(){if(!root)return;const st=S&&S.state,j=playable();
   if(!S)return;
   const w=S.weights||{},tot=Object.keys(GIFT).reduce((n,k)=>n+(+w[k]||0),0)||1;
   $("#dzTab").innerHTML=Object.keys(GIFT).map(k=>`<tr><td>${esc(GIFT[k].l)}</td><td>${String(Math.round((+w[k]||0)/tot*1000)/10).replace(".",",")} %</td></tr>`).join("");
-  $("#dzRules").textContent=`Une entrée par jour : ${price} 🍌 pour ${S.start} jetons (valables le jour même seulement), ${S.maxDrop||45} pièces lâchées au plus. Un cadeau toutes les ${S.every} pièces lâchées.`;
+  $("#dzRules").textContent=`Une entrée par jour : ${price} 🍌 pour ${S.start} jetons (valables le jour même seulement), ${S.maxDrop||60} pièces lâchées au plus. Un cadeau toutes les ${S.every} pièces lâchées.`;
   $("#dzHist").innerHTML=(S.hist||[]).map(h=>`<li>${esc(h)}</li>`).join("");
   if(ADMIN){const o=$("#dzOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
     $("#dzState").textContent=S.open?"Le Banana Dozer est ouvert à tous les joueurs.":"Le Banana Dozer est visible par toi seulement.";

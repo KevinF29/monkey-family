@@ -91,3 +91,7 @@ end $$;
 -- 03/12/2026 (migration banana_dozer_entree_15), demande de Kévin : entrée à 15 🍌 (toujours 20 jetons).
 update public.mf_dozer_cfg set price = 15 where id = 1;
 alter table public.mf_dozer_cfg alter column price set default 15;
+
+-- 03/12/2026 (migration banana_dozer_60_lancers), demande de Kévin : 60 pièces lâchées au plus par entrée (au lieu de 45) → 4 cadeaux avec every = 15.
+update public.mf_dozer_cfg set max_drop = 60 where id = 1;
+alter table public.mf_dozer_cfg alter column max_drop set default 60;
