@@ -54,11 +54,16 @@ function createSim(R){
   function addGift(id,type,x,y,z,q){const b=body(x,y,z,q,-1);/* dominance -1 : les pièces poussent les cadeaux, jamais l'inverse */world.createCollider(R.ColliderDesc.cuboid(.3,.3,.3).setDensity(3).setFriction(.6).setRestitution(.05),b);const g={id,type,body:b};gifts.push(g);return g;}
   function removeGift(g){const i=gifts.indexOf(g);if(i<0)return;world.removeRigidBody(g.body);gifts.splice(i,1);}
   function setT(v){t=v;pusher.setTranslation({x:0,y:PY,z:pz(t)},true);}
-  function step(){t+=world.timestep;pusher.setNextKinematicTranslation({x:0,y:PY,z:pz(t)});world.step();}
-  const isWin=p=>p.z>FRONT-.1&&Math.abs(p.x)<PW+.1;
+  function step(){t+=world.timestep;pusher.setNextKinematicTranslation({x:0,y:PY,z:pz(t)});world.step();for(const b of coins)mark(b);for(const g of gifts)mark(g.body);}
+  // avant ou côté : décidé quand l'objet passe sous le plateau (y < -0,1), au bord qu'il vient de franchir ;
+  // avant (03/12 soir) c'était décidé à y = -1, après la chute : une pièce qui dérivait en tombant pouvait être mal comptée.
+  const edge=new WeakMap();
+  const side=p=>p.z>FRONT-.03&&Math.abs(p.x)<PW+.35;
+  const isWin=b=>{const v=edge.get(b);return v===undefined?side(b.translation()):v;};
+  function mark(b){const p=b.translation();if(p.y<-.1&&!edge.has(b))edge.set(b,side(p));return p;}
   function collect(){const out=[];
-    for(let i=coins.length-1;i>=0;i--){const p=coins[i].translation();if(p.y<-1||p.y>30||!isFinite(p.y)){world.removeRigidBody(coins[i]);coins.splice(i,1);out.push({kind:"coin",win:isWin(p)});}}
-    for(let i=gifts.length-1;i>=0;i--){const p=gifts[i].body.translation();if(p.y<-1||p.y>30||!isFinite(p.y)){const g=gifts[i];world.removeRigidBody(g.body);gifts.splice(i,1);out.push({kind:"gift",win:isWin(p),obj:g});}}
+    for(let i=coins.length-1;i>=0;i--){const b=coins[i],p=mark(b);if(p.y<-1||p.y>30||!isFinite(p.y)){const w=isWin(b);world.removeRigidBody(b);coins.splice(i,1);out.push({kind:"coin",win:w});}}
+    for(let i=gifts.length-1;i>=0;i--){const g=gifts[i],p=mark(g.body);if(p.y<-1||p.y>30||!isFinite(p.y)){const w=isWin(g.body);world.removeRigidBody(g.body);gifts.splice(i,1);out.push({kind:"gift",win:w,obj:g});}}
     return out;}
   function prefill(){const j=()=>(Math.random()-.5)*.06;
     for(let r=0;r<4;r++)for(let c=0;c<7;c++)addCoin(-2.04+c*.68+j(),.05,-.4+r*.68+j());
@@ -149,7 +154,8 @@ const $=s=>root.querySelector(s);
 // quiet = envoi des pièces : l'état du joueur (bananes, boosters) n'a pas changé, on ne fait pas redessiner toute l'appli derrière le jeu
 function take(info,quiet){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();if(quiet)return;try{if(window.MF_APPLY&&info.state)window.MF_APPLY(info.state);}catch(e){}}
 const lancers=()=>S?Math.max(0,(S.lancers==null?1e9:+S.lancers)-pend.d-fly.d):0;   // pièces encore lâchables avec l'entrée du jour
-const jetons=()=>S?Math.min(lancers(),Math.max(0,+S.jetons-pend.d-fly.d+pend.w+fly.w)):0;
+const jetons=()=>S?Math.max(0,+S.jetons-pend.d-fly.d+pend.w+fly.w):0;   // vrais jetons (les pièces qui tombent à l'avant comptent toujours)
+const playable=()=>Math.min(lancers(),jetons());   // pièces qu'on peut encore lâcher : jetons ET lancers du jour
 const nextGift=()=>S?Math.max(0,+S.next-pend.d-fly.d):15;
 
 /* ---------- sons ---------- */
@@ -165,13 +171,13 @@ const sGift=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*.08,.16,.06));v
 
 /* ---------- affichage ---------- */
 const hhmm=ms=>{const m=Math.max(1,Math.round(ms/60000));return `${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")}`;};
-function render(){if(!root)return;const st=S&&S.state,j=jetons();
-  $("#dzBan").textContent=st?st.bananas:"…";$("#dzJet").textContent=S?j:"…";$("#dzNext").textContent=S?nextGift():"…";
+function render(){if(!root)return;const st=S&&S.state,j=playable();
+  $("#dzBan").textContent=st?st.bananas:"…";$("#dzJet").textContent=S?jetons():"…";$("#dzNext").textContent=S?nextGift():"…";
   const go=$("#dzGo"),price=S?+S.price:20;
   go.hidden=!S||j>0;$("#dzHint").hidden=!S||j<=0;
   if(S&&j>0){const l=lancers();$("#dzHint").textContent=l<1e8?`Encore ${l} lancer${l>1?"s":""} aujourd'hui · touche le plateau, reste appuyé pour enchaîner`:"Touche le plateau pour lâcher une pièce · reste appuyé pour en lâcher plusieurs";}
   if(S&&j<=0){const ban=st?+st.bananas:0,used=+S.left<=0;go.disabled=used||ban<price||syncing||fly.d>0||pend.d>0||pend.w>0;
-    go.textContent=used?`Prochaine entrée dans ${hhmm(+S.nextDay-(Date.now()+skew))}`:ban<price?"Pas assez de bananes":`Entrée du jour · ${price} 🍌 → ${S.start} jetons`;}
+    go.textContent=used?`${jetons()>0&&lancers()<=0?"Lancers du jour épuisés · ":""}Prochaine entrée dans ${hhmm(+S.nextDay-(Date.now()+skew))}`:ban<price?"Pas assez de bananes":`Entrée du jour · ${price} 🍌 → ${S.start} jetons`;}
   if(!S)return;
   const w=S.weights||{},tot=Object.keys(GIFT).reduce((n,k)=>n+(+w[k]||0),0)||1;
   $("#dzTab").innerHTML=Object.keys(GIFT).map(k=>`<tr><td>${esc(GIFT[k].l)}</td><td>${String(Math.round((+w[k]||0)/tot*1000)/10).replace(".",",")} %</td></tr>`).join("");
@@ -318,7 +324,7 @@ async function build3d(){
     for(let i=0;i<nC;i++){const b=sim.coins[i],t=b.translation(),q=b.rotation();dummy.position.set(t.x,t.y,t.z);dummy.quaternion.set(q.x,q.y,q.z,q.w);dummy.updateMatrix();coinMesh.setMatrixAt(i,dummy.matrix);}
     coinMesh.count=nC;coinMesh.instanceMatrix.needsUpdate=true;
     sim.gifts.forEach(g=>{const t=g.body.translation(),q=g.body.rotation();g.mesh.position.set(t.x,t.y,t.z);g.mesh.quaternion.set(q.x,q.y,q.z,q.w);});
-    ghost.position.set(aimX,DROPY,DROPZ);ghost.rotation.y+=dt;guide.position.set(aimX,DROPY-.85,DROPZ);ghost.visible=guide.visible=jetons()>0;
+    ghost.position.set(aimX,DROPY,DROPZ);ghost.rotation.y+=dt;guide.position.set(aimX,DROPY-.85,DROPZ);ghost.visible=guide.visible=playable()>0;
     renderer.render(scene,camera);raf=requestAnimationFrame(frame);}
   G={scene,giftMesh,frame,prev:0,acc:0,resize,ft:1/60,fc:0,lvl:0,renderer,camera};
   // plateau gardé sur l'appareil, sinon plateau neuf
@@ -344,12 +350,12 @@ function restore(){const d=ls.get(BOARD_KEY);if(!d||!Array.isArray(d.c)||d.c.len
   catch(e){return false;}}
 
 function drop(){if(!sim||!S)return;const now=performance.now();if(now-lastDrop<160)return;lastDrop=now;
-  if(jetons()<=0){render();return;}
+  if(playable()<=0){render();return;}
   if(sim.coins.length>=MAXC){toast("Plateau plein : attends que des pièces tombent");return;}
   pend.d++;sim.addCoin(aimX+(Math.random()-.5)*.06,DROPY,DROPZ,quat());sDrop();render();
-  if(nextGift()<=0||jetons()<=0)sync();}
+  if(nextGift()<=0||playable()<=0)sync();}
 
-async function buy(){if(!S||jetons()>0)return;ac();const b=$("#dzGo");b.disabled=true;
+async function buy(){if(!S||playable()>0)return;ac();const b=$("#dzGo");b.disabled=true;
   try{take(await rpc("mf_dozer_buy"));toast(`${S.start} jetons : à toi de jouer !`);bump("#dzJetC");}
   catch(e){toast(errText(e));try{take(await rpc("mf_dozer_status"));}catch(x){}}
   render();}
@@ -451,7 +457,7 @@ async function boot(){
   if(!ok||!window.MF_CASINO)return;
   window.MF_CASINO.add({id:"dozer",name:NAME,order:1,root:"mfDZ",open,
     icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20l2-7h12l2 7"/><ellipse cx="9" cy="11" rx="2.4" ry=".9"/><ellipse cx="14.5" cy="10.2" rx="2.4" ry=".9"/><path d="M12 3v4M10.5 5.5 12 7l1.5-1.5"/></svg>`,
-    status:async()=>{if(!(root&&!root.hidden))take(await rpc("mf_dozer_status"));const I=S;if(!I)return null;const j=jetons();
+    status:async()=>{if(!(root&&!root.hidden))take(await rpc("mf_dozer_status"));const I=S;if(!I)return null;const j=playable();
       if(j>0)return {line:`${lancers()} lancer${lancers()>1?"s":""} · cadeau dans ${nextGift()} pièce${nextGift()>1?"s":""}`,hot:false};
       if(+I.left>0)return {line:`Entrée du jour : ${I.price} 🍌 → ${I.start} jetons`,hot:false};
       return {line:"Entrée du jour utilisée",pre:"Nouvelle entrée dans ",in:+I.nextDay-(Date.now()+skew),hot:false};}});
