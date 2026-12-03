@@ -193,6 +193,8 @@
     const ex = (window.MF_EXCL_CARDS ? window.MF_EXCL_CARDS() : []).sort((a, b) => (b.ev - a.ev) || a.name.localeCompare(b.name, "fr"));
     const exName = k => { const c = ex.find(x => x.key === k); return c ? c.name : k; };
     const now = Date.now(), start = e.starts || now, end = e.ends || now + 2 * 86400000;
+    const tgsOf = x => (x.targets && x.targets.length) ? x.targets : x.target ? [x.target] : [];
+    const tgs = tgsOf(e);
     const GIFT = k => k !== "speed";  // gifts are handed out at one fixed date and time
     const state = x => GIFT(x.kind) ? (x.starts > now ? "Programmé" : "Distribué") : x.ends <= now ? "Terminé" : x.starts > now ? "À venir" : "En cours";
     const BANNER = 2 * 86400000;  // a gift stays announced on the players' screen for 2 days
@@ -209,14 +211,14 @@
         <label id="evAtWrap"><span>Offert le</span><input id="evAt" type="datetime-local" value="${localInput(start)}"></label>
         <label id="evSWrap"><span>Début</span><input id="evStart" type="datetime-local" value="${localInput(start)}"></label>
         <label id="evEWrap"><span>Fin</span><input id="evEnd" type="datetime-local" value="${localInput(end)}"></label>
-        <label id="evTWrap" class="full"><span>Pour qui ?</span><select id="evTarget"><option value="">Tout le monde</option>${meId ? `<option value="${meId}" ${e.target === meId ? "selected" : ""}>Moi (admin, pour tester)</option>` : ""}${members.filter(m => m.uid !== meId).map(m => `<option value="${m.uid}" ${e.target === m.uid ? "selected" : ""}>${esc(m.pseudo || "?")}${m.active === false ? " (en pause)" : ""}</option>`).join("")}</select></label>
+        <div id="evTWrap" class="full"><span class="evwl">Pour qui ? <small id="evTCount"></small></span><div class="evwho"><label><input type="checkbox" id="evTAll" ${tgs.length ? "" : "checked"}>Tout le monde</label>${meId ? `<label><input type="checkbox" data-tg="${meId}" ${tgs.includes(meId) ? "checked" : ""}>Moi (admin, pour tester)</label>` : ""}${members.filter(m => m.uid !== meId).map(m => `<label><input type="checkbox" data-tg="${m.uid}" ${tgs.includes(m.uid) ? "checked" : ""}>${esc(m.pseudo || "?")}${m.active === false ? " (en pause)" : ""}</label>`).join("")}</div></div>
         <label class="full"><span>Message (facultatif)</span><input id="evMsg" maxlength="200" value="${esc(e.message || "")}" placeholder="Joyeux Noël la famille !"></label>
         <p class="shint full" id="evHelp"></p>
         <div class="mfbtns full">${e.id ? `<button type="button" class="sbtn" id="evCancel">Annuler</button>` : ""}<button type="submit" class="sbtn">${e.id ? "Enregistrer" : "Créer l'événement"}</button></div>
         <p class="shint full" id="evNote" role="status"></p>
       </form>
       <h3 class="mfh">Événements</h3>
-      ${list.length ? list.map(x => `<div class="sitem" style="display:grid;grid-template-columns:minmax(0,1fr)"><span class="sname">${esc(x.title)} <small style="display:block;line-height:1.45">${KINDS[x.kind] || x.kind}${x.kind === "speed" ? ` · 1 toutes les ${x.hours} h` : `${x.kind === "card" || x.kind === "bananas" ? "" : ` · ${x.boosters} booster${x.boosters > 1 ? "s" : ""}`}${+x.bananas > 0 ? ` · ${x.kind === "bananas" ? "" : "+ "}${x.bananas} 🍌` : ""}${x.kind === "xpack" ? ` de ${(x.cards || []).length} carte${(x.cards || []).length > 1 ? "s" : ""} : ${(x.cards || []).map(k => esc(exName(k))).join(", ")}` : ""}${x.card ? ` · 🃏 ${esc(exName(x.card))}` : ""} · reçu par ${x.claims} joueur${x.claims > 1 ? "s" : ""}`}<br>${GIFT(x.kind) ? `Offert le ${fmt(x.starts)}${x.target ? ` · <b>pour ${esc(who(x.target))} seulement</b>` : ""}` : `${fmt(x.starts)} → ${fmt(x.ends)}`} · <b>${state(x)}</b>${x.message ? `<br>« ${esc(x.message)} »` : ""}</small></span>
+      ${list.length ? list.map(x => `<div class="sitem" style="display:grid;grid-template-columns:minmax(0,1fr)"><span class="sname">${esc(x.title)} <small style="display:block;line-height:1.45">${KINDS[x.kind] || x.kind}${x.kind === "speed" ? ` · 1 toutes les ${x.hours} h` : `${x.kind === "card" || x.kind === "bananas" ? "" : ` · ${x.boosters} booster${x.boosters > 1 ? "s" : ""}`}${+x.bananas > 0 ? ` · ${x.kind === "bananas" ? "" : "+ "}${x.bananas} 🍌` : ""}${x.kind === "xpack" ? ` de ${(x.cards || []).length} carte${(x.cards || []).length > 1 ? "s" : ""} : ${(x.cards || []).map(k => esc(exName(k))).join(", ")}` : ""}${x.card ? ` · 🃏 ${esc(exName(x.card))}` : ""} · reçu par ${x.claims} joueur${x.claims > 1 ? "s" : ""}`}<br>${GIFT(x.kind) ? `Offert le ${fmt(x.starts)}${tgsOf(x).length ? ` · <b>pour ${tgsOf(x).map(u => esc(who(u))).join(", ")} seulement</b>` : ""}` : `${fmt(x.starts)} → ${fmt(x.ends)}`} · <b>${state(x)}</b>${x.message ? `<br>« ${esc(x.message)} »` : ""}</small></span>
         <span class="mfbtns"><button class="sbtn" data-ed="${x.id}">Modifier</button><button class="sbtn" data-del="${x.id}">Supprimer</button></span></div>`).join("") : `<p class="shint">Aucun événement pour l'instant.</p>`}`;
     const kind = $("evKind");
     const fillCards = () => { const need = kind.value === "card";
@@ -230,17 +232,22 @@
       $("evHelp").textContent = sp ? "Pendant l'événement, chaque joueur reçoit un booster plus souvent (au lieu de toutes les 8 h). Le stock reste limité à 3."
         : xp ? (ex.length ? "Chaque joueur reçoit ce booster une fois, dès la date choisie, à sa prochaine visite (même s'il revient plus tard). Il contient exactement les cartes choisies, et passe avant les boosters normaux. Crée les cartes dans le Studio (« Carte exclusive », offerte pendant un événement)." : "Crée d'abord les cartes exclusives dans le Studio (« Carte exclusive », offerte pendant un événement).")
         : cd ? "Chaque joueur reçoit la carte une fois, dès la date choisie, à sa prochaine visite (même s'il revient plus tard), avec une notification à l'heure dite."
-        : bn ? "Dès la date choisie, chaque joueur (ou seulement le pote choisi dans « Pour qui ? ») reçoit les bananes à sa prochaine visite, avec une fenêtre de cadeau. Sans message, il sera « 50 bananes t'attendent ! »."
+        : bn ? "Dès la date choisie, chaque joueur (ou seulement les potes cochés dans « Pour qui ? ») reçoit les bananes à sa prochaine visite, avec une fenêtre de cadeau. Sans message, il sera « 50 bananes t'attendent ! »."
         : kind.value === "special" ? "Booster spécial : les deux dernières cartes ont de bien meilleures chances (Épique minimum sur la dernière). Il passe avant les boosters normaux."
         : "Dès la date choisie, chaque joueur reçoit les boosters à sa prochaine visite (même s'il revient plus tard). Ils s'ajoutent à son stock, même s'il est déjà plein.";
       if (!sp) $("evHelp").textContent += " Une notification part à l'heure dite, et l'annonce reste affichée 2 jours."; };
     kind.addEventListener("change", sync); sync();
+    // « Pour qui ? » : « Tout le monde » ou un ou plusieurs joueurs cochés
+    const tgBoxes = () => [...body.querySelectorAll("[data-tg]")];
+    const tgSync = () => { const n = tgBoxes().filter(b => b.checked).length; $("evTAll").checked = !n; $("evTCount").textContent = n ? `· ${n} joueur${n > 1 ? "s" : ""}` : ""; };
+    $("evTAll").addEventListener("change", () => { if ($("evTAll").checked) tgBoxes().forEach(b => b.checked = false); tgSync(); });
+    tgBoxes().forEach(b => b.addEventListener("change", tgSync)); tgSync();
     if ($("evCancel")) $("evCancel").addEventListener("click", () => renderEvents());
     $("evStart").addEventListener("change", () => { if (new Date($("evEnd").value) <= new Date($("evStart").value)) $("evEnd").value = localInput(new Date($("evStart").value).getTime() + 86400000); });
     $("mfEvForm").addEventListener("submit", async ev => {
       ev.preventDefault();
       const p = {id:e.id || null, title:$("evTitle").value.trim(), kind:kind.value, boosters:+$("evBoosters").value || 0, hours:+$("evHours").value || 8,
-        starts:new Date(GIFT(kind.value) ? $("evAt").value : $("evStart").value).getTime(), ends:new Date($("evEnd").value).getTime(), message:$("evMsg").value.trim(), card:$("evCard").value || null, target:GIFT(kind.value) ? ($("evTarget").value || null) : null,
+        starts:new Date(GIFT(kind.value) ? $("evAt").value : $("evStart").value).getTime(), ends:new Date($("evEnd").value).getTime(), message:$("evMsg").value.trim(), card:$("evCard").value || null, target:null, targets:GIFT(kind.value) ? tgBoxes().filter(b => b.checked).map(b => b.dataset.tg) : [],
         bananas:kind.value === "speed" ? 0 : Math.max(0, Math.floor(+$("evBananas").value || 0))};
       if (p.kind === "bananas"){ p.card = null; p.boosters = 0; if (!(p.bananas > 0)){ $("evNote").innerHTML = `<span class="mferr">Indique combien de bananes offrir.</span>`; return; } }
       if (p.kind === "xpack"){ p.card = null; p.skin = $("evSkin").value; p.cards = [...body.querySelectorAll("[data-xc]")].map(x => x.value).filter(Boolean);
@@ -254,7 +261,8 @@
       if (p.bananas > 0){  // without the v17 script the server would drop the bananas without a word
         const {error:be} = await MF_SB.from("mf_events").select("bananas").limit(1);
         if (be && /bananas|column/i.test(be.message)){ $("evNote").innerHTML = `<span class="mferr">Les bananes offertes ne sont pas encore installées : lance le script supabase-v17-bananes.sql dans Supabase.</span>`; return; } }
-      if (p.target){  // without the v12 script the server would ignore "Pour qui ?" and give the gift to everyone
+      if (p.targets.length === 1) p.target = p.targets[0];
+      if (p.targets.length){  // without the v12 script the server would ignore "Pour qui ?" and give the gift to everyone
         const {error:te} = await MF_SB.from("mf_events").select("target").limit(1);
         if (te && /target|column/i.test(te.message)){ $("evNote").innerHTML = `<span class="mferr">« Pour qui ? » n'est pas encore installé : lance le script supabase-v12.sql dans Supabase.</span>`; return; } }
       try{ await window.MF_RPC("mf_event_save", {p}); renderEvents(); }
