@@ -11,13 +11,17 @@ const IMG={logo:"packs/dozer-titre.webp",fond:"packs/dozer-fond.webp",piece:"pac
 const GIFT={
   b10:{c:0x27ae60,t:"+10 🍌 !",img:"bananes",l:"+10 bananes"},
   b15:{c:0xf39c12,t:"+15 🍌 !",img:"bananes",l:"+15 bananes"},
-  rain:{c:0x2e86de,t:"Pluie de pièces !",img:"pluie",l:"Pluie de 12 pièces"},
+  b25:{c:0x2e86de,t:"+25 🍌 !",img:"bananes",l:"+25 bananes"},
   pack:{c:0x8e44ad,t:"Booster offert !",img:"booster",l:"1 booster"},
-  rwheel:{c:0xe2553f,t:"Roulette des boosters !",img:"rare",l:"Roulette des boosters rareté"}};
-const lotImg=k=>`packs/dozer-lot-${GIFT[k].img}.webp`;
+  rwheel:{c:0xe2553f,t:"Roulette des boosters !",img:"rare",l:"Roulette des boosters rareté"},
+  // cadeaux piégés : déguisés en cadeau de bananes (même boîte), révélés quand ils tombent
+  trap:{c:0x27ae60,fake:1,t:"Piège ! −10 🍌",src:"packs/dozer-singe.webp",l:"Piège : −10 bananes"},
+  thief:{c:0x27ae60,fake:1,t:"Piège ! Un singe te vole 5 lancers",src:"packs/dozer-singe.webp",l:"Piège : −5 lancers"}};
+const LOOKS=["b10","b15","b25"],look=(t,id)=>GIFT[t]&&GIFT[t].fake?LOOKS[[...String(id)].reduce((n,c)=>n+c.charCodeAt(0),0)%3]:t;
+const lotImg=k=>GIFT[k].src||`packs/dozer-lot-${GIFT[k].img}.webp`;
 const RAR={"Légendaire":{s:"legendaire",c:"#ffc21a"},"Mythique":{s:"mythique",c:"#e8352b"},"Secret":{s:"secret",c:"#ff8a1f"},"Originel":{s:"originel",c:"#a55bff"}};
 const RLIST=Object.keys(RAR),rimg=r=>`packs/r-${(RAR[r]||RAR.Originel).s}-front.webp`;
-const BOARD_KEY="mf_dozer_board_v1",CLAIM_KEY="mf_dozer_claims_v1";
+const BOARD_KEY="mf_dozer_board_v2",CLAIM_KEY="mf_dozer_claims_v1";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ERR={no_bananas:"Pas assez de bananes.",dozer_closed:"Le Banana Dozer est fermé pour le moment.",dozer_has_jetons:"Tu as encore des jetons : joue-les d'abord !",dozer_limit:"Tu as déjà utilisé ton entrée du jour : reviens demain !",not_member:"Ton accès est en pause."};
 const errText=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:"Connexion impossible : réessaie dans un instant.";};
@@ -26,33 +30,36 @@ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 
 /* ---------- physique (les mêmes réglages que le prototype testé) ---------- */
-const DROPZ=-1.5,DROPY=2.2,FRONT=2.4,MAXC=220;
+const DROPZ=-1.5,DROPY=2.2,FRONT=2.4,MAXC=220,PW=2.4,MID=-.75;   // PW : demi-largeur de l'avant du plateau (plus étroit : pertes sur les côtés)
 function createSim(R){
   // réglages légers pour les téléphones : 2 itérations du solveur, pas de CCD, collision des pièces en pavé plat (3 à 4 fois plus rapide qu'en cylindre)
   const world=new R.World({x:0,y:-9.81,z:0});world.timestep=1/60;try{world.integrationParameters.numSolverIterations=2;}catch(e){}
   const fixed=(hx,hy,hz,x,y,z,fr)=>{const b=world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(x,y,z));world.createCollider(R.ColliderDesc.cuboid(hx,hy,hz).setFriction(fr),b);};
-  fixed(3.2,.25,3.8,0,-.25,-1.4,.4);          // plateau (dessus à y=0, bord avant à z=2.4)
-  fixed(.1,1.5,3.2,-3.3,1.5,-2,.1);           // vitres (s'arrêtent à z=1.2 : pertes sur les côtés)
-  fixed(.1,1.5,3.2,3.3,1.5,-2,.1);
+  // plateau (dessus à y=0) : l'arrière (sous le pousseur) fait toute la largeur, l'avant (z = -0,75 → 2,4) est plus étroit ;
+  // vitres arrêtées au bout du pousseur : les pièces poussées sur les bords tombent sur les côtés et sont perdues (03/12, demande de Kévin)
+  fixed(3.2,.25,(5.2+MID)/2,0,-.25,(-5.2+MID)/2,.4);
+  fixed(PW,.25,(FRONT-MID)/2,0,-.25,(FRONT+MID)/2,.4);
+  fixed(.1,1.5,(MID+5.2)/2,-3.3,1.5,(MID-5.2)/2,.1);
+  fixed(.1,1.5,(MID+5.2)/2,3.3,1.5,(MID-5.2)/2,.1);
   fixed(3.2,1.2,.12,0,1.83,-3.95,.2);         // mur du fond, juste au-dessus du pousseur
   const PY=.305,pusher=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,PY,-3));
   world.createCollider(R.ColliderDesc.cuboid(3.18,.3,1.5).setFriction(.35),pusher);
   const coins=[],gifts=[];let t=0;
   const pz=tt=>-3+.75*Math.sin(tt*Math.PI*2/3.2);
-  const body=(x,y,z,q)=>world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q||{x:0,y:0,z:0,w:1}).setLinearDamping(.05).setAngularDamping(.4));
+  const body=(x,y,z,q,dom)=>{const d=R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q||{x:0,y:0,z:0,w:1}).setLinearDamping(.05).setAngularDamping(.4);if(dom)try{d.setDominanceGroup(dom);}catch(e){}return world.createRigidBody(d);};
   function addCoin(x,y,z,q){const b=body(x,y,z,q);world.createCollider(R.ColliderDesc.cuboid(.285,.045,.285).setDensity(8).setFriction(.45).setRestitution(.05),b);coins.push(b);return b;}
-  function addGift(id,type,x,y,z,q){const b=body(x,y,z,q);world.createCollider(R.ColliderDesc.cuboid(.3,.3,.3).setDensity(3).setFriction(.6).setRestitution(.05),b);const g={id,type,body:b};gifts.push(g);return g;}
+  function addGift(id,type,x,y,z,q){const b=body(x,y,z,q,-1);/* dominance -1 : les pièces poussent les cadeaux, jamais l'inverse */world.createCollider(R.ColliderDesc.cuboid(.3,.3,.3).setDensity(3).setFriction(.6).setRestitution(.05),b);const g={id,type,body:b};gifts.push(g);return g;}
   function removeGift(g){const i=gifts.indexOf(g);if(i<0)return;world.removeRigidBody(g.body);gifts.splice(i,1);}
   function setT(v){t=v;pusher.setTranslation({x:0,y:PY,z:pz(t)},true);}
   function step(){t+=world.timestep;pusher.setNextKinematicTranslation({x:0,y:PY,z:pz(t)});world.step();}
-  const isWin=p=>p.z>FRONT-.1&&Math.abs(p.x)<3.3;
+  const isWin=p=>p.z>FRONT-.1&&Math.abs(p.x)<PW+.1;
   function collect(){const out=[];
     for(let i=coins.length-1;i>=0;i--){const p=coins[i].translation();if(p.y<-1||p.y>30||!isFinite(p.y)){world.removeRigidBody(coins[i]);coins.splice(i,1);out.push({kind:"coin",win:isWin(p)});}}
     for(let i=gifts.length-1;i>=0;i--){const p=gifts[i].body.translation();if(p.y<-1||p.y>30||!isFinite(p.y)){const g=gifts[i];world.removeRigidBody(g.body);gifts.splice(i,1);out.push({kind:"gift",win:isWin(p),obj:g});}}
     return out;}
   function prefill(){const j=()=>(Math.random()-.5)*.06;
-    for(let r=0;r<4;r++)for(let c=0;c<9;c++)addCoin(-2.72+c*.68+j(),.05,-.4+r*.68+j());
-    for(let r=0;r<3;r++)for(let c=0;c<8;c++)addCoin(-2.38+c*.68+j(),.15,-.06+r*.68+j());
+    for(let r=0;r<4;r++)for(let c=0;c<7;c++)addCoin(-2.04+c*.68+j(),.05,-.4+r*.68+j());
+    for(let r=0;r<3;r++)for(let c=0;c<6;c++)addCoin(-1.7+c*.68+j(),.15,-.06+r*.68+j());
     for(let c=0;c<9;c++)addCoin(-2.72+c*.68+j(),.66,-3.3+j());}
   return {world,coins,gifts,pusher,addCoin,addGift,removeGift,step,collect,prefill,setT,get t(){return t;}};
 }
@@ -139,6 +146,7 @@ function beep(f,t0,dur,vol,type){const a=AC;if(!a)return;try{const o=a.createOsc
 const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
 const sDrop=()=>beep(900+Math.random()*200,0,.05,.03);
 const sWin=()=>{beep(1320,0,.08,.04);beep(1760,.06,.1,.035);};
+const sTrap=()=>{[392,330,262,196].forEach((f,i)=>beep(f,i*.12,.2,.06));vib([120,60,120]);};
 const sGift=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*.08,.16,.06));vib([40,30,80]);};
 
 /* ---------- affichage ---------- */
@@ -197,11 +205,12 @@ async function flushClaims(){
     claims.shift();ls.set(CLAIM_KEY,claims);take(r.info);render();await reward(r);}
   while(losts.length){try{take(await rpc("mf_dozer_lost",{p_id:losts[0]}));}catch(e){if(!/dozer/.test(String(e&&e.message||e)))return;}losts.shift();}
 }
-async function reward(r){const k=r.t;if(!GIFT[k])return;sGift();
+async function reward(r){const k=r.t;if(!GIFT[k])return;
+  if(GIFT[k].fake){sTrap();prize(lotImg(k),GIFT[k].t);bump(k==="trap"?"#dzBanC":"#dzJetC");return;}
+  sGift();
   if(k==="rwheel"){prize(lotImg(k),GIFT[k].t);await new Promise(x=>setTimeout(x,reduce?200:1300));await roulette(r.rarity);return;}
   prize(lotImg(k),GIFT[k].t);
-  if(k==="rain")for(let i=0;i<12;i++)setTimeout(()=>{if(sim&&sim.coins.length<MAXC)sim.addCoin((Math.random()-.5)*5.4,DROPY+Math.random(),DROPZ+(Math.random()-.5)*.8,quat());},300+i*90);
-  if(k==="b10"||k==="b15")bump("#dzBanC");
+  if(/^b\d/.test(k))bump("#dzBanC");
 }
 
 /* ---------- 3D ---------- */
@@ -249,10 +258,11 @@ async function build3d(){
   const gold=std({color:0xf4c430,metalness:1,roughness:.25});
   let stone=std({color:0x6b5a45,roughness:.9});
   if(floorImg){const w=floorImg.clone();w.repeat.set(2,.75);w.needsUpdate=true;stone=std({map:w,roughness:.9,color:0xbfae94});}
-  box(6.4,.5,7.6,floorImg?std({map:floorImg,roughness:.85}):std({color:0x3e6e4c,roughness:.85}),0,-.25,-1.4);
-  box(6.44,.08,.14,gold,0,-.03,2.35);
+  const floorMat=floorImg?std({map:floorImg,roughness:.85}):std({color:0x3e6e4c,roughness:.85});
+  box(6.4,.5,5.2+MID,floorMat,0,-.25,(-5.2+MID)/2);box(PW*2,.5,FRONT-MID,floorMat,0,-.25,(FRONT+MID)/2);
+  box(PW*2+.04,.08,.14,gold,0,-.03,2.35);[-1,1].forEach(k=>box(.08,.08,FRONT-MID,gold,k*(PW+.02),-.03,(FRONT+MID)/2));
   const glass=NEW?new T.MeshPhysicalMaterial({color:0xcff7e0,transparent:true,opacity:.13,roughness:.05,depthWrite:false}):lin(new T.MeshBasicMaterial({color:0xcff7e0,transparent:true,opacity:.07,depthWrite:false}));
-  [-3.3,3.3].forEach(x=>{box(.2,3,6.4,glass,x,1.5,-2,false);box(.24,.1,6.4,gold,x,3.02,-2);});
+  [-3.3,3.3].forEach(x=>{box(.2,3,MID+5.2,glass,x,1.5,(MID-5.2)/2,false);box(.24,.1,MID+5.2,gold,x,3.02,(MID-5.2)/2);});
   box(6.4,2.4,.24,stone,0,1.82,-3.95);box(6.6,.1,.3,gold,0,.66,-3.8);
   [-3.45,3.45].forEach(x=>box(.42,4.6,.42,stone,x,2,-3.95));
   const wood=canvasTex(T,512,256,g=>{for(let i=0;i<6;i++){g.fillStyle=["#8a5a2b","#7d5026","#94622f"][i%3];g.fillRect(0,i*43,512,43);g.fillStyle="rgba(0,0,0,.35)";g.fillRect(0,i*43,512,3);}});
@@ -267,7 +277,7 @@ async function build3d(){
   const guide=new T.Mesh(new T.CylinderGeometry(.015,.015,1.6,6),new T.MeshBasicMaterial({color:0xfff1a8,transparent:true,opacity:.35}));scene.add(guide);
   const ribbon=std({color:0xfff4d6,roughness:.4}),giftGeo=new T.BoxGeometry(.6,.6,.6),rib1=new T.BoxGeometry(.62,.62,.13),rib2=new T.BoxGeometry(.13,.62,.62),bow=new T.TorusGeometry(.1,.035,8,18);
   const giftMat={};Object.keys(GIFT).forEach(k=>giftMat[k]=std({color:GIFT[k].c,roughness:.45}));
-  function giftMesh(type){const g=new T.Group();const add=(geo,mat,y=0,ry=0)=>{const x=new T.Mesh(geo,mat);x.position.y=y;x.rotation.y=ry;x.castShadow=x.receiveShadow=true;g.add(x);};
+  function giftMesh(type,id){type=look(type,id);const g=new T.Group();const add=(geo,mat,y=0,ry=0)=>{const x=new T.Mesh(geo,mat);x.position.y=y;x.rotation.y=ry;x.castShadow=x.receiveShadow=true;g.add(x);};
     add(giftGeo,giftMat[type]||giftMat.b10);add(rib1,ribbon);add(rib2,ribbon);add(bow,ribbon,.36,.7);add(bow,ribbon,.36,-.9);scene.add(g);return g;}
   const ray=new T.Raycaster(),ndc=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),-DROPY),hit=new T.Vector3(),dummy=new T.Object3D();
   let lw=0,lh=0;
@@ -302,10 +312,10 @@ function out(o){
   if(o.kind==="coin"){if(o.win){pend.w++;sWin();bump("#dzJetC");render();}return;}
   G.scene.remove(o.obj.mesh);
   if(o.win){claims.push(o.obj.id);ls.set(CLAIM_KEY,claims);flushClaims();}
-  else{losts.push(o.obj.id);toast("Cadeau tombé sur le côté…");flushClaims();}
+  else{losts.push(o.obj.id);toast(GIFT[o.obj.type]&&GIFT[o.obj.type].fake?"Ouf ! C'était un cadeau piégé, tombé sur le côté 😅":"Cadeau tombé sur le côté…");flushClaims();}
 }
 function spawnGift(g,fresh){if(!sim||!GIFT[g.t]||sim.gifts.some(x=>x.id===g.id)||claims.includes(g.id))return;
-  const o=sim.addGift(g.id,g.t,(Math.random()-.5)*4.4,DROPY+.5,DROPZ,quat());o.mesh=G.giftMesh(g.t);if(fresh)toast("Un cadeau tombe… 🎁");}
+  const o=sim.addGift(g.id,g.t,(Math.random()-.5)*4.4,DROPY+.5,DROPZ,quat());o.mesh=G.giftMesh(g.t,g.id);if(fresh)toast("Un cadeau tombe… 🎁");}
 // les cadeaux du plateau suivent le serveur (gagnés ailleurs, oubliés, ou pas encore posés sur cet appareil)
 function reconcile(){if(!sim||!S)return;const ids=new Set((S.gifts||[]).map(g=>g.id));
   sim.gifts.slice().forEach(g=>{if(!ids.has(g.id)){G.scene.remove(g.mesh);sim.removeGift(g);}});
@@ -314,7 +324,7 @@ const pack=b=>{const p=b.translation(),q=b.rotation();return [p.x,p.y,p.z,q.x,q.
 function save(){if(!sim)return;ls.set(BOARD_KEY,{t:sim.t,c:sim.coins.map(pack),g:sim.gifts.map(g=>[g.id,g.type,...pack(g.body)])});}
 function restore(){const d=ls.get(BOARD_KEY);if(!d||!Array.isArray(d.c)||d.c.length<20)return false;
   try{sim.setT(+d.t||0);d.c.forEach(a=>sim.addCoin(a[0],a[1],a[2],{x:a[3],y:a[4],z:a[5],w:a[6]}));
-    (d.g||[]).forEach(a=>{if(!GIFT[a[1]])return;const o=sim.addGift(a[0],a[1],a[2],a[3],a[4],{x:a[5],y:a[6],z:a[7],w:a[8]});o.mesh=G.giftMesh(a[1]);});return true;}
+    (d.g||[]).forEach(a=>{if(!GIFT[a[1]])return;const o=sim.addGift(a[0],a[1],a[2],a[3],a[4],{x:a[5],y:a[6],z:a[7],w:a[8]});o.mesh=G.giftMesh(a[1],a[0]);});return true;}
   catch(e){return false;}}
 
 function drop(){if(!sim||!S)return;const now=performance.now();if(now-lastDrop<160)return;lastDrop=now;
@@ -354,6 +364,7 @@ function build(){
     <li>Le pousseur avance et recule : choisis ton moment pour que la pièce tombe juste devant lui.</li>
     <li>Une pièce qui tombe à l'avant te rend un jeton. Sur les côtés, elle est perdue.</li>
     <li>Un cadeau qui tombe à l'avant est à toi. Sur les côtés, il est perdu.</li>
+    <li>Attention aux cadeaux piégés : ils ressemblent aux autres. À l'avant, ils te coûtent des bananes ou des lancers ; mieux vaut qu'ils tombent sur les côtés !</li>
     <li>Ton plateau est gardé : tu retrouves ta pile en revenant.</li>
    </ul>
    <h3>Cadeaux</h3><table class="dz-tab" id="dzTab"></table>
