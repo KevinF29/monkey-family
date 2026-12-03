@@ -24,7 +24,7 @@ const LOOKS=["b3","b5","b10"],look=(t,id)=>GIFT[t]&&GIFT[t].look?GIFT[t].look:GI
 const lotImg=k=>GIFT[k].src||`packs/dozer-lot-${GIFT[k].img}.webp`;
 const RAR={"Légendaire":{s:"legendaire",c:"#ffc21a"},"Mythique":{s:"mythique",c:"#e8352b"},"Secret":{s:"secret",c:"#ff8a1f"},"Originel":{s:"originel",c:"#a55bff"}};
 const RLIST=Object.keys(RAR),rimg=r=>`packs/r-${(RAR[r]||RAR.Originel).s}-front.webp`;
-const BOARD_KEY="mf_dozer_board_v2",CLAIM_KEY="mf_dozer_claims_v1";
+const BOARD_KEY="mf_dozer_board_v3",CLAIM_KEY="mf_dozer_claims_v2";   // v3 / v2 : tout remis à zéro le 03/12 vers 21 h 20 (demande de Kévin)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ERR={no_bananas:"Pas assez de bananes.",dozer_closed:"Le Banana Dozer est fermé pour le moment.",dozer_has_jetons:"Tu as encore des jetons : joue-les d'abord !",dozer_limit:"Tu as déjà utilisé ton entrée du jour : reviens demain !",not_member:"Ton accès est en pause."};
 const errText=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:"Connexion impossible : réessaie dans un instant.";};
