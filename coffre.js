@@ -182,7 +182,7 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
     $("cofWeek").innerHTML=w.map(x=>`<div class="cwd ${x.s}">J${x.t}${miniArt(x.t)}<span class="mk">${x.s==="done"?"✓":""}</span><small>${TIERS[x.t].short}</small></div>`).join("");}
   function render(){if(!ST)return;const t=+ST.tier||1,T=TIERS[t],c=ST.claimed;
     const sk=+ST.streak||0;
-    $("cofKick").textContent=`Jour ${t} · ${T.name}${sk>=7?` · Série de ${sk+(c?0:1)} jours`:""}`;
+    $("cofKick").textContent=`${ST.catchup&&/^\d{4}-\d\d-\d\d$/.test(ST.day)?`Rattrapage du ${ST.day.slice(8,10)}/${ST.day.slice(5,7)} · `:""}Jour ${t} · ${T.name}${sk>=7?` · Série de ${sk+(c?0:1)} jours`:""}`;
     $("cofSub").textContent=c?"Coffre du jour ouvert !":"Choisis un coffre : un seul s'ouvre aujourd'hui.";
     renderWeek();
     const row=$("cofRow");row.className="cofrow"+(c?"":" pick");const bigOk=SHUT.has(t)&&OPEN.has(t);
@@ -255,7 +255,7 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
 
   /* ---------- ouverture automatique : une fois par jour, au premier lancement, si un coffre attend ---------- */
   const busyElsewhere=()=>!!document.querySelector('[aria-modal="true"]:not([hidden]):not(#coffre),.giftpop:not([hidden])');
-  function autoOpen(){if(autoTried||!pending())return;autoTried=true;const k="mf-chest-auto";let seen="";try{seen=localStorage.getItem(k)||"";}catch(e){}
+  function autoOpen(){if(autoTried||!pending())return;autoTried=true;let uid="";try{uid=localStorage.getItem("mf-uid")||"";}catch(e){}const k="mf-chest-auto"+(uid?":"+uid:"");let seen="";try{seen=localStorage.getItem(k)||"";}catch(e){}
     if(seen===ST.day)return;let n=0;
     (function tryOpen(){if(!pending())return;if(busyElsewhere()&&n++<30)return setTimeout(tryOpen,2000);if(busyElsewhere())return;
       try{localStorage.setItem(k,ST.day);}catch(e){}show();})();}

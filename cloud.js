@@ -3,12 +3,29 @@
    Ce fichier fournit les mêmes fonctions au-dessus de Supabase, via window.claude.use(nom). */
 (function(){
   const CFG = window.MF_CONFIG;
-  const sb = supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true, autoRefreshToken:true, storageKey:"mf-auth"}});
+  const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); };
+  const lsGet = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  const lsSet = (k, v) => { try{ if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} };
+
+  /* ---------- plusieurs comptes sur le même appareil (ex. : admin + compte joueur) ----------
+     Chaque compte garde sa propre session Supabase, rangée sous sa propre clé (« emplacement »).
+     « mf-slots » liste les comptes déjà ouverts ici, « mf-slot » dit lequel est actif.
+     Changer de compte = changer d'emplacement et recharger : on ne se déconnecte jamais
+     (une déconnexion fermerait aussi la session sur les autres appareils). */
+  const SLOTS_KEY = "mf-slots", ACTIVE_KEY = "mf-slot", DEF_SLOT = "mf-auth";
+  const slotsGet = () => { try{ const l = JSON.parse(lsGet(SLOTS_KEY) || "[]"); return Array.isArray(l) ? l.filter(s => s && s.k) : []; }catch(e){ return []; } };
+  const slotsSet = l => lsSet(SLOTS_KEY, JSON.stringify(l));
+  let SLOT = lsGet(ACTIVE_KEY) || DEF_SLOT;
+  if (SLOT !== DEF_SLOT && !slotsGet().some(s => s.k === SLOT)) SLOT = DEF_SLOT;
+  // lien personnel ouvert alors qu'un compte est déjà connecté ici : le nouveau compte prend un nouvel emplacement
+  const LINK_K = new URLSearchParams(location.search).get("k");
+  if (LINK_K && lsGet(SLOT)) SLOT = "mf-auth-" + rnd(4);
+
+  const sb = supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true, autoRefreshToken:true, storageKey:SLOT}});
   window.MF_SB = sb;
   const EMAIL_DOMAIN = "joueurs.monkey-family.app";
   const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
   const unb64u = s => decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/"))));
-  const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); };
   const linkFor = (email, secret) => location.origin + location.pathname + "?k=" + b64u(JSON.stringify({e:email, p:secret}));
 
   /* ---------- session ---------- */
@@ -29,36 +46,82 @@
     if (k){
       try{
         const {e, p} = JSON.parse(unb64u(k));
-        await sb.auth.signOut().catch(()=>{});
         const {data, error} = await sb.auth.signInWithPassword({email:e, password:p});
         if (error) throw error;
         session = data.session;
-      }catch(err){ gate("badlink"); return; }
+      }catch(err){ lsSet(SLOT, null); gate("badlink"); return; }
       qs.delete("k"); history.replaceState(null, "", location.pathname + (qs.toString() ? "?" + qs : "") + location.hash);
     }
     if (!session){ const {data} = await sb.auth.getSession(); session = data.session; }
-    if (!session){ gate(qs.has("setup") ? "setup" : "nolink"); return; }
-    if (switchedAccount(session.user.id)) return;
+    if (!session){
+      // la session de ce compte a expiré : on passe sur un autre compte encore ouvert ici, s'il y en a un
+      const other = slotsGet().find(s => s.k !== SLOT && lsGet(s.k));
+      slotsSet(slotsGet().filter(s => s.k !== SLOT));
+      if (other && !k){ lsSet(ACTIVE_KEY, other.k); location.replace(location.pathname); return; }
+      gate(qs.has("setup") ? "setup" : "nolink"); return;
+    }
     try{ await loadMe(); }catch(e){ gate("offline"); return; }
+    rememberSlot(); lsSet(ACTIVE_KEY, SLOT);
+    if (switchedAccount(session.user.id)) return;
     if (!isAdmin && !(member && member.active)){ gate("disabled"); return; }
     document.documentElement.classList.add("mf-in");
     hideGate();
     readyResolve();
   }
 
+  /* l'emplacement actif est noté avec le pseudo du compte ; un même compte n'a qu'un emplacement */
+  function rememberSlot(){
+    const uid = session.user.id;
+    const list = slotsGet();
+    list.filter(s => s.uid === uid && s.k !== SLOT).forEach(s => lsSet(s.k, null));
+    const me = {k:SLOT, uid, pseudo:(member && member.pseudo) || "Admin", admin:isAdmin};
+    const others = list.filter(s => s.uid !== uid && s.k !== SLOT);
+    const at = list.findIndex(s => s.k === SLOT);
+    if (at >= 0 && at <= others.length) others.splice(at, 0, me); else others.push(me);
+    slotsSet(others);
+  }
+
+  /* données de jeu gardées sur l'appareil pour le compte actif : vidées quand on change de compte
+     (le serveur renvoie la vraie collection au chargement) */
+  function clearLocalGame(){
+    try{
+      localStorage.removeItem("booster-proto-v1");
+      const pr = JSON.parse(localStorage.getItem("mf-prefs") || "{}"); delete pr.pseudo; localStorage.setItem("mf-prefs", JSON.stringify(pr));
+    }catch(e){}
+  }
+
   /* Un autre compte s'ouvre sur cet appareil (ex. : tu testes le lien d'un pote) : la collection locale du compte
      précédent ne doit pas lui être donnée. On vide les données de jeu locales et on recharge. */
   function switchedAccount(uid){
-    let last = null; try{ last = localStorage.getItem("mf-uid"); }catch(e){}
-    try{ localStorage.setItem("mf-uid", uid); }catch(e){}
+    const last = lsGet("mf-uid");
+    lsSet("mf-uid", uid);
     if (!last || last === uid) return false;
-    try{
-      Object.keys(localStorage).filter(k => k.startsWith("booster-proto-v1")).forEach(k => localStorage.removeItem(k));
-      const pr = JSON.parse(localStorage.getItem("mf-prefs") || "{}"); delete pr.pseudo; localStorage.setItem("mf-prefs", JSON.stringify(pr));
-    }catch(e){}
+    clearLocalGame();
     location.replace(location.pathname);
     return true;
   }
+
+  window.MF_ACCOUNTS = {
+    list: () => slotsGet().filter(s => s.k === SLOT || lsGet(s.k)),
+    current: () => SLOT,
+    switchTo(k){
+      const s = slotsGet().find(x => x.k === k);
+      if (!s || k === SLOT || !lsGet(k)) return false;
+      lsSet(ACTIVE_KEY, k); lsSet("mf-uid", s.uid); clearLocalGame();
+      location.replace(location.pathname);
+      return true;
+    },
+    // retire un compte de cet appareil seulement (pas de déconnexion : les autres appareils restent connectés)
+    forget(k){ if (k === SLOT) return; lsSet(k, null); slotsSet(slotsGet().filter(s => s.k !== k)); },
+    // ajoute un compte à partir de son lien personnel (utile dans l'appli installée sur iPhone, où l'on ne peut pas ouvrir de lien)
+    addFromLink(text){
+      let k = null;
+      try{ k = new URL(String(text).trim(), location.href).searchParams.get("k"); }catch(e){}
+      if (!k) return false;
+      location.replace(location.pathname + "?k=" + encodeURIComponent(k));
+      return true;
+    }
+  };
 
   /* ---------- écran d'accueil (pas connecté) ---------- */
   function gate(kind){
@@ -322,12 +385,16 @@
   const pushOff = () => { try{ return localStorage.getItem(PUSH_OFF) === "1"; }catch(e){ return false; } };
   const setPushOff = v => { try{ if (v) localStorage.setItem(PUSH_OFF, "1"); else localStorage.removeItem(PUSH_OFF); }catch(e){} };
   const within = (p, ms, fallback) => Promise.race([p, new Promise((res, rej) => setTimeout(() => fallback === undefined ? rej(new Error("timeout")) : res(fallback), ms))]);
+  /* Un navigateur n'a qu'un abonnement aux notifications : il appartient à un seul compte (« mf-push-uid »).
+     Passer sur un autre compte de l'appareil ne le lui prend pas ; il faut les réactiver depuis ce compte. */
+  const PUSH_UID = "mf-push-uid";
+  const pushMine = () => { const o = lsGet(PUSH_UID); return !o || o === session.user.id; };
   window.MF_PUSH = {
     supported: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && !!CFG.vapid,
     ios: () => /iphone|ipad|ipod/i.test(navigator.userAgent),
     standalone: () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true,
     async current(){ try{ const r = await within(navigator.serviceWorker.ready, 6000, null); return r ? await within(r.pushManager.getSubscription(), 6000, null) : null; }catch(e){ return null; } },
-    async isOn(){ return Notification.permission === "granted" && !pushOff() && !!(await this.current()); },
+    async isOn(){ return Notification.permission === "granted" && !pushOff() && pushMine() && !!(await this.current()); },
     async enable(){
       const perm = await Notification.requestPermission();
       if (perm !== "granted") throw new Error(perm === "denied" ? "denied" : "dismissed");
@@ -335,17 +402,58 @@
       let sub = await within(reg.pushManager.getSubscription(), 10000);
       if (!sub) sub = await within(reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64ToU8(CFG.vapid)}), 15000);
       await within(window.MF_RPC("mf_push_save", {p_sub:sub.toJSON()}), 10000);
-      setPushOff(false);
+      setPushOff(false); lsSet(PUSH_UID, session.user.id);
       return true;
     },
     async disable(){
+      if (!pushMine()) return;  // elles appartiennent à un autre compte de l'appareil : on n'y touche pas
       setPushOff(true);
       const sub = await this.current(); if (!sub) return;
       try{ await within(window.MF_RPC("mf_push_delete", {p_endpoint:sub.endpoint}), 10000); }catch(e){}
     }
   };
   // keeps the server copy up to date (a browser can renew the subscription), unless notifications were turned off on this device
-  ready.then(async () => { try{ if (!window.MF_PUSH.supported() || Notification.permission !== "granted" || pushOff()) return; const s = await window.MF_PUSH.current(); if (s) await window.MF_RPC("mf_push_save", {p_sub:s.toJSON()}); }catch(e){} });
+  // or belong to another account of this device. First time (no owner noted yet): the admin account never takes them.
+  ready.then(async () => { try{
+    if (!window.MF_PUSH.supported() || Notification.permission !== "granted" || pushOff()) return;
+    const o = lsGet(PUSH_UID);
+    if (o ? o !== session.user.id : isAdmin) return;
+    const s = await window.MF_PUSH.current(); if (!s) return;
+    await window.MF_RPC("mf_push_save", {p_sub:s.toJSON()}); lsSet(PUSH_UID, session.user.id);
+  }catch(e){} });
+
+  /* ---------- Réglages → « Compte » : passer d'un compte de l'appareil à l'autre ---------- */
+  function accountRow(){
+    const box = document.querySelector("#settings .sheetbox"); if (!box || document.getElementById("mfAcc")) return;
+    const st = document.createElement("style");
+    st.textContent = "#mfAcc{display:grid;gap:8px}#mfAcc .sl{display:grid}#mfAcc .sl small{color:var(--muted);font-size:13px}#mfAcc .acchead{display:flex;align-items:center;justify-content:space-between;gap:12px}"
+      + "#mfAcc .acclist{display:flex;flex-wrap:wrap;gap:8px}#mfAcc .accgo{flex:1 1 auto;min-width:0;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--fg);font:600 14px var(--ui);cursor:pointer;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+      + "#mfAcc .accgo:hover{background:rgba(255,255,255,.12)}#mfAcc .accx{flex:none;width:36px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--muted);cursor:pointer}"
+      + "#mfAcc .accadd{background:none;border:0;padding:0;color:var(--muted);font:13px var(--ui);text-decoration:underline;cursor:pointer;justify-self:start}"
+      + "#mfAcc form{display:flex;gap:8px}#mfAcc form input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--fg);font:14px var(--ui)}"
+      + "#mfAcc form button{padding:8px 12px;border-radius:10px;border:0;background:var(--acc,#f5c542);color:#1b1b1b;font:600 14px var(--ui);cursor:pointer}#mfAcc .accmsg{color:var(--muted);font-size:13px}";
+    document.head.appendChild(st);
+    const row = document.createElement("div"); row.id = "mfAcc";
+    const first = box.querySelector(".srow");
+    box.insertBefore(row, first || null);
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    const label = s => esc(s.pseudo || "Compte") + (s.admin ? " · admin" : "");
+    function render(){
+      const all = window.MF_ACCOUNTS.list(), me = all.find(s => s.k === SLOT), others = all.filter(s => s.k !== SLOT);
+      row.innerHTML = `<div class="acchead"><span class="sl"><b>Compte</b><small>Connecté : ${me ? label(me) : "—"}</small></span></div>`
+        + (others.length ? `<div class="acclist">${others.map(s => `<button type="button" class="accgo" data-k="${esc(s.k)}">⇄ Passer sur ${label(s)}</button><button type="button" class="accx" data-x="${esc(s.k)}" aria-label="Retirer ${esc(s.pseudo)} de cet appareil" title="Retirer de cet appareil">✕</button>`).join("")}</div>` : "")
+        + `<button type="button" class="accadd">+ Ajouter un compte sur cet appareil</button>`
+        + `<form hidden><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Colle le lien personnel du compte" autocomplete="off" aria-label="Lien personnel"><button type="submit">Ajouter</button></form><span class="accmsg" hidden></span>`;
+      row.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Changement…"; window.MF_ACCOUNTS.switchTo(b.dataset.k) || render(); });
+      row.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { window.MF_ACCOUNTS.forget(b.dataset.x); render(); });
+      const f = row.querySelector("form"), msg = row.querySelector(".accmsg");
+      row.querySelector(".accadd").onclick = () => { f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus(); };
+      f.onsubmit = ev => { ev.preventDefault();
+        if (!window.MF_ACCOUNTS.addFromLink(f.querySelector("input").value)){ msg.hidden = false; msg.textContent = "Ce n'est pas un lien personnel Monkey Family."; } };
+    }
+    render();
+  }
+  ready.then(accountRow);
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
