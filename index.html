@@ -3321,7 +3321,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const BASE_N=()=>BC.filter(c=>!c.excl).length,ownedN=()=>BC.filter(c=>!c.excl&&own(c)>0).length;  // the binder counts only booster cards, not the exclusives
 
     function faceHTML(f){
-      if(f.type==="cover")return `<div class="cover cover-img" role="img" aria-label="Classeur ${setName()}, ${BASE_N()} cartes"><img class="cimg" src="${bCoverSrc()}" alt="" draggable="false">${SET==="pop"&&!popOn()?`<span class="popsoon">Avant-première · l'extension arrive en janvier</span>`:""}${SET==="pop"?"":`<div class="ccount">${BASE_N()} cartes</div>`}<div class="copen">Touche pour ouvrir</div></div>`;
+      if(f.type==="cover")return `<div class="cover cover-img" role="img" aria-label="Classeur ${setName()}, ${BASE_N()} cartes"><img class="cimg" src="${bCoverSrc()}" alt="" draggable="false">${SET==="pop"&&!popOn()?`<span class="popsoon">Avant-première · l'extension arrive le 25 décembre</span>`:""}${SET==="pop"?"":`<div class="ccount">${BASE_N()} cartes</div>`}<div class="copen">Touche pour ouvrir</div></div>`;
       if(f.type==="toc"){
         const firstPage={};PAGES.forEach((p,i)=>{if(firstPage[p.cat]===undefined)firstPage[p.cat]=i;});
         const rows=cats.map(cat=>{const all=BC.filter(c=>bcat(c)===cat),got=all.filter(c=>own(c)).length;
@@ -3569,7 +3569,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
           if(SET!=="pop")x.fillText(`${BASE_N()} cartes`,W/2,H*.713);x.shadowOffsetY=0;x.globalAlpha=.85;x.font=`600 ${W*.032}px ${F_L}`;x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=W*.008;
           x.fillText("TOUCHE POUR OUVRIR",W/2,H*.93);x.globalAlpha=1;x.shadowColor="transparent";
           if(SET==="pop"&&!popOn()){const bw=W*.8,bh=H*.075,by=H*.835;x.fillStyle="rgba(20,8,40,.85)";rr(x,(W-bw)/2,by,bw,bh,bh*.3);x.fill();  // avant-première : l'extension n'est pas encore ouverte
-            x.fillStyle="#ffe7b0";x.font=`700 ${W*.04}px ${F_U}`;x.textBaseline="middle";x.fillText("Avant-première · arrive en janvier",W/2,by+bh/2);x.textBaseline="alphabetic";}
+            x.fillStyle="#ffe7b0";x.font=`700 ${W*.04}px ${F_U}`;x.textBaseline="middle";x.fillText("Avant-première · arrive à Noël",W/2,by+bh/2);x.textBaseline="alphabetic";}
           out.regions.push({x:0,y:0,w:1,h:1,act:"open"});return out;}
         if(f.type==="cover"){
           const g=x.createRadialGradient(W*.3,H*.2,W*.05,W*.45,H*.45,W*1.1);g.addColorStop(0,"#6b3aa6");g.addColorStop(.55,"#3a1a63");g.addColorStop(1,"#1e0d36");x.fillStyle=g;x.fillRect(0,0,W,H);
