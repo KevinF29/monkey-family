@@ -66,11 +66,12 @@
     const msg = {
       nolink: ["Monkey Family est un jeu privé.", "Ouvre le lien personnel que Kévin t'a envoyé pour entrer. Garde-le bien : il te permet de retrouver ta collection sur n'importe quel appareil."],
       badlink: ["Ce lien ne marche plus.", "Il a peut-être été remplacé. Demande un nouveau lien à Kévin."],
-      disabled: ["Ton accès est restreint.", ""],
+      disabled: ["Accès restreint.", "Merci d'avoir joué, le jeu reviendra... ou pas."],
       offline: ["Connexion impossible.", "Vérifie ta connexion internet puis recharge la page."],
       setup: ["Installation", "Crée le compte administrateur. Ce sera ton compte de joueur aussi."]}[kind];
     g.querySelector("h1").textContent = msg[0];
     { const p = g.querySelector("p"); p.textContent = msg[1]; p.hidden = !msg[1]; }
+    if (kind === "disabled"){ const im = g.querySelector(".logo"); if (im){ im.src = "packs/pause-adieu.webp"; im.width = im.height = 260; im.classList.add("adieu"); } }
     const f = g.querySelector("form");
     f.hidden = kind !== "setup";
     if (kind === "offline"){ const b = g.querySelector(".retry"); b.hidden = false; b.onclick = () => location.reload(); }
