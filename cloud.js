@@ -55,8 +55,8 @@
     if (!session){ const {data} = await sb.auth.getSession(); session = data.session; }
     if (!session){
       // la session de ce compte a expiré : on passe sur un autre compte encore ouvert ici, s'il y en a un
+      // (le compte reste dans la liste, marqué « à reconnecter » : il suffit de recoller son lien)
       const other = slotsGet().find(s => s.k !== SLOT && lsGet(s.k));
-      slotsSet(slotsGet().filter(s => s.k !== SLOT));
       if (other && !k){ lsSet(ACTIVE_KEY, other.k); location.replace(location.pathname); return; }
       gate(qs.has("setup") ? "setup" : "nolink"); return;
     }
@@ -102,7 +102,8 @@
   }
 
   window.MF_ACCOUNTS = {
-    list: () => slotsGet().filter(s => s.k === SLOT || lsGet(s.k)),
+    // live = sa session est encore sur l'appareil ; sinon il faut recoller son lien pour le reconnecter
+    list: () => slotsGet().map(s => Object.assign({}, s, {live: s.k === SLOT || !!lsGet(s.k)})),
     current: () => SLOT,
     switchTo(k){
       const s = slotsGet().find(x => x.k === k);
@@ -428,7 +429,7 @@
     const st = document.createElement("style");
     st.textContent = "#mfAcc{display:grid;gap:8px}#mfAcc .sl{display:grid}#mfAcc .sl small{color:var(--muted);font-size:13px}#mfAcc .acchead{display:flex;align-items:center;justify-content:space-between;gap:12px}"
       + "#mfAcc .acclist{display:flex;flex-wrap:wrap;gap:8px}#mfAcc .accgo{flex:1 1 auto;min-width:0;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--fg);font:600 14px var(--ui);cursor:pointer;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-      + "#mfAcc .accgo:hover{background:rgba(255,255,255,.12)}#mfAcc .accx{flex:none;width:36px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--muted);cursor:pointer}"
+      + "#mfAcc .accgo:hover{background:rgba(255,255,255,.12)}#mfAcc .accgo.off{color:var(--muted);border-style:dashed}"
       + "#mfAcc .accadd{background:none;border:0;padding:0;color:var(--muted);font:13px var(--ui);text-decoration:underline;cursor:pointer;justify-self:start}"
       + "#mfAcc form{display:flex;gap:8px}#mfAcc form input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--fg);font:14px var(--ui)}"
       + "#mfAcc form button{padding:8px 12px;border-radius:10px;border:0;background:var(--acc,#f5c542);color:#1b1b1b;font:600 14px var(--ui);cursor:pointer}#mfAcc .accmsg{color:var(--muted);font-size:13px}";
@@ -441,13 +442,16 @@
     function render(){
       const all = window.MF_ACCOUNTS.list(), me = all.find(s => s.k === SLOT), others = all.filter(s => s.k !== SLOT);
       row.innerHTML = `<div class="acchead"><span class="sl"><b>Compte</b><small>Connecté : ${me ? label(me) : "—"}</small></span></div>`
-        + (others.length ? `<div class="acclist">${others.map(s => `<button type="button" class="accgo" data-k="${esc(s.k)}">⇄ Passer sur ${label(s)}</button><button type="button" class="accx" data-x="${esc(s.k)}" aria-label="Retirer ${esc(s.pseudo)} de cet appareil" title="Retirer de cet appareil">✕</button>`).join("")}</div>` : "")
+        + (others.length ? `<div class="acclist">${others.map(s => s.live
+            ? `<button type="button" class="accgo" data-k="${esc(s.k)}">⇄ Passer sur ${label(s)}</button>`
+            : `<button type="button" class="accgo off" data-re="1">↻ Reconnecter ${label(s)} (colle son lien)</button>`).join("")}</div>` : "")
         + `<button type="button" class="accadd">+ Ajouter un compte sur cet appareil</button>`
         + `<form hidden><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Colle le lien personnel du compte" autocomplete="off" aria-label="Lien personnel"><button type="submit">Ajouter</button></form><span class="accmsg" hidden></span>`;
       row.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Changement…"; window.MF_ACCOUNTS.switchTo(b.dataset.k) || render(); });
-      row.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { window.MF_ACCOUNTS.forget(b.dataset.x); render(); });
       const f = row.querySelector("form"), msg = row.querySelector(".accmsg");
-      row.querySelector(".accadd").onclick = () => { f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus(); };
+      const openForm = () => { f.hidden = false; f.querySelector("input").focus(); };
+      row.querySelector(".accadd").onclick = () => { if (f.hidden) openForm(); else f.hidden = true; };
+      row.querySelectorAll("[data-re]").forEach(b => b.onclick = openForm);
       f.onsubmit = ev => { ev.preventDefault();
         if (!window.MF_ACCOUNTS.addFromLink(f.querySelector("input").value)){ msg.hidden = false; msg.textContent = "Ce n'est pas un lien personnel Monkey Family."; } };
     }
