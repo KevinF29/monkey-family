@@ -4784,8 +4784,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     window.addEventListener("resize",()=>{if(!root.hidden){size();lay();}});
     return {show};})();
 
-  const GIFTS=(function(){const root=$("giftpop");let q=[],inCeleb=false;
-    function next(){const g=q.shift();if(!g){root.hidden=true;return;}
+  const GIFTS=(function(){const root=$("giftpop");let q=[],inCeleb=false,rwPend="";
+    function next(){const g=q.shift();rwPend="";if(!g){root.hidden=true;return;}
       const cards=(g.cards||[]).map(cardOfKey).filter(Boolean);
       const xk=+g.xpack||0,sk=SKINS[g.skin]||SKINS.noel,ul=g.kind==="collection"&&(g.ultimate||g.cat===ULT_CAT);
       if(g.kind==="collection"){root.hidden=true;inCeleb=true;CELEB.show(g,cards,ul).then(()=>{inCeleb=false;next();});return;}
@@ -4797,14 +4797,19 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         ?`Tu as toutes les cartes de <b>${esc(g.cat)}</b>.<br>Tu gagnes <b>${g.boosters} boosters</b>${cards.length?` et ${cards.length>1?"les cartes exclusives":"la carte exclusive"} :`:"."}`
         :xk?`${g.message?esc(g.message)+"<br>":""}Tu reçois <b>${xk>1?xk+" boosters exclusifs":"un booster exclusif"}</b> avec ${g.n} carte${g.n>1?"s":""} exclusive${g.n>1?"s":""} à découvrir${cards.length?`, la carte exclusive <b>${esc(cards[0].name.trim())}</b>`:""}${gb?` et ${banTxt}`:""} !`
         :`${g.message?esc(g.message)+"<br>":""}Tu reçois ${[g.boosters>0?`<b>${g.boosters} booster${g.boosters>1?"s":""}${g.special?` spécia${g.boosters>1?"ux":"l"}`:""}</b>${g.special?" (meilleures chances sur les dernières cartes)":""}`:"",gb?banTxt:"",cards.length?`la carte exclusive <b>${esc(cards[0].name.trim())}</b> :`:""].filter(Boolean).join(cards.length?", ":" et ").replace(/, (?=[^,]*$)/," et ")}${cards.length?"":"."}`;
+      /* cadeau avec roulette des boosters de rareté (mf_events.rw) : la rareté est déjà tirée et donnée par le serveur */
+      rwPend=g.rw&&window.MF_ROULETTE?String(g.rw):"";
+      if(rwPend)$("gpText").innerHTML+=`<br>En bonus : <b>la roulette des boosters de rareté</b> 🎡 !`;
+      $("gpOk").textContent=rwPend?"Lancer la roulette 🎡":"Super !";
       const box=$("gpCards");box.innerHTML="";
       if(xk){const im=document.createElement("img");im.className="gppack";im.src=sk.src[0];im.alt=sk.name;box.appendChild(im);gsap.fromTo(im,{scale:.5,rotation:-8,opacity:0},{scale:1,rotation:0,opacity:1,duration:.8,ease:"back.out(1.6)",delay:.2});}
       cards.forEach(c=>{const cv=document.createElement("canvas");cv.width=750*ZOOM_K;cv.height=1050*ZOOM_K;cv.setAttribute("role","img");cv.setAttribute("aria-label",c.name.trim());box.appendChild(cv);paint(cv,c,0);
         setTimeout(()=>paint(cv,c,0),800);gsap.fromTo(cv,{rotationY:180,scale:.5,opacity:0},{rotationY:0,scale:1,opacity:1,duration:.8,ease:"back.out(1.4)",delay:.25});});
       root.hidden=false;try{SFX.play(g.kind==="collection"?"coin":"flip");}catch(e){}try{if(PREFS.vib&&navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive)navigator.vibrate([30,40,60]);}catch(e){}
       gsap.fromTo(root.querySelector(".gpbox"),{scale:.8,opacity:0},{scale:1,opacity:1,duration:.4,ease:"back.out(1.6)"});$("gpOk").focus();}
-    $("gpOk").addEventListener("click",next);
-    root.addEventListener("keydown",e=>{if(e.key==="Escape")next();});
+    async function ok(){if(rwPend){const rar=rwPend;rwPend="";root.hidden=true;try{await window.MF_ROULETTE(rar);}catch(e){}}next();}
+    $("gpOk").addEventListener("click",ok);
+    root.addEventListener("keydown",e=>{if(e.key==="Escape")ok();});
     return {show(list){const was=q.length||!root.hidden||inCeleb;q.push(...list);if(!was)next();}};})();
 
   /* ---------- marché : échanges de doubles entre joueurs, carte contre carte, même rareté ---------- */
