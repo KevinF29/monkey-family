@@ -270,4 +270,7 @@ body:has(.cof:not([hidden])) .socialbtn,body:has(.cof:not([hidden])) .tabbar{dis
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!root.hidden&&$("cofRw").hidden&&!busy)hide();});
   setInterval(()=>{if(!document.hidden)refresh();},10*60*1000);
   window.MF_CHEST={refresh,show,hide,status:()=>ST};
+  /* la même roulette, utilisable ailleurs (calendrier de l'Avent) : elle passe au-dessus de tout le temps de tourner */
+  window.MF_ROULETTE=async rar=>{const o=$("cofRw");if(!o)return;const home=o.parentNode;document.body.appendChild(o);o.style.zIndex="400";
+    try{await roulette(rar);}finally{o.style.zIndex="";home.appendChild(o);}};
 })();

@@ -4590,7 +4590,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     function state(d){const o=opened();if(o.has(d))return "open";const L=lastDay();if(!ST||!ST.active||d>L)return "locked";
       return d===+ST.day?"today":"missed";}
     const pending=()=>{if(!ST||!ST.active)return 0;const o=opened(),L=lastDay();let n=0;for(let d=1;d<=L;d++)if(!o.has(d))n++;return n;};
-    const label=r=>!r?"":r[0]==="ban"?`${r[1]} bananes`:r[0]==="pack"?(r[1]>1?`${r[1]} boosters`:"1 booster")+(r[2]==="pop"?" + 1 booster Pop-Culture":""):`${r[1]} boosters + le Booster de Noël exclusif`;
+    const label=r=>(!r?"":r[0]==="ban"?`${r[1]} bananes`:r[0]==="pack"?(r[1]>1?`${r[1]} boosters`:"1 booster")+(r[2]==="pop"?" + 1 booster Pop-Culture":""):`${r[1]} boosters + le Booster de Noël exclusif`)+(r&&r[3]==="rw"?" + la roulette des boosters de rareté":"");
     const icon=r=>r&&r[0]==="ban"?A+"bananes.webp":r&&r[0]==="xmas"?A+"noel9-front.webp":(SEASON&&SKINS[SEASON]?SKINS[SEASON].src[0]:PACK_SRC[0]);
     function openArt(d,i){const g=giftOf(d,i),r=ST.plan&&ST.plan[d];
       return `<span class="og" style="--ox:${g[4]};--oy:${g[5]}"><img src="${A+g[3]}" alt=""><b${d===24?' class="g24"':""}>${d}</b></span>${r?`<span class="rw"><img src="${r[2]==="pop"?SKINS.pop.src[0]:icon(r)}" alt=""></span>`:""}`;}
@@ -4631,9 +4631,14 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         $("advRTitle").textContent=label(r);
         $("advRText").textContent=!r?"":pop?`Les ${r[1]} boosters t'attendent dans ton stock. En bonus, un booster de la future extension Pop-Culture, en avant-première : ouvre-le dans l'onglet Booster !`:r[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":r[0]==="pack"?(r[1]>1?"Ils t'attendent dans ton stock de boosters.":"Il t'attend dans ton stock de boosters."):
           `Les ${r[1]} boosters t'attendent dans ton stock. Le Booster de Noël exclusif contient les 9 cartes de Noël : ouvre-le dans l'onglet Booster !`;
+        rwPend=r&&r[3]==="rw"&&r[4]&&window.MF_ROULETTE?r[4]:"";
+        if(rwPend)$("advRText").textContent+=" Et en bonus : la roulette des boosters de rareté !";
+        $("advROk").textContent=rwPend?"Lancer la roulette 🎡":"Récupérer";
         $("advRew").hidden=false;$("advROk").focus();busyA=false;},reduce?0:650);}
+    let rwPend="";
     function toastA(t){$("advNote").textContent=t;}
-    function closeRew(){$("advRew").hidden=true;render();const c=lastCell&&grid.querySelector(`.acell[data-d="${lastCell}"]`);if(c)c.focus();}
+    async function closeRew(){if(rwPend){const rar=rwPend;rwPend="";$("advRew").hidden=true;try{await window.MF_ROULETTE(rar);}catch(e){}}
+      $("advRew").hidden=true;render();const c=lastCell&&grid.querySelector(`.acell[data-d="${lastCell}"]`);if(c)c.focus();}
     /* musique de fond du calendrier (« Boum Boum dans la jungle ») : en boucle tant que le calendrier est ouvert,
        lancée au toucher qui l'ouvre (obligatoire sur iPhone), coupée si l'appli passe en arrière-plan ; 🔊/🔇 gardé sur l'appareil */
     const MUS_K="mf-advent-sound",MUS_V=.55;let mus=null,musT=0,musOn=true;try{musOn=localStorage.getItem(MUS_K)!=="0";}catch(e){}
