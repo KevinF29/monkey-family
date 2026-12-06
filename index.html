@@ -250,8 +250,9 @@ header p{margin:4px 0 0;color:var(--muted);max-width:66ch}
 .card.pop .aura{inset:5%;border-radius:4%;box-shadow:0 0 44px 2px var(--glow,#fff),0 0 90px 18px var(--glow,#fff)}
 .tag{position:absolute;left:50%;bottom:-30px;translate:-50% 0;white-space:nowrap;font:700 13px var(--label);letter-spacing:.1em;text-transform:uppercase;opacity:0;color:var(--stage-fg)}
 
-.zoom{position:absolute;inset:0;z-index:8;background:rgba(5,6,12,.8);display:grid;place-items:center;cursor:zoom-out}
-.zoom canvas{height:min(88%,640px);width:auto;max-width:92%;border-radius:4%/3%;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.zoom{position:fixed;inset:0;z-index:10000;background:rgba(5,6,12,.8);display:flex;align-items:center;justify-content:center;cursor:zoom-out;box-sizing:border-box;padding:12px;overflow:hidden}
+.zoom canvas{display:block;width:min(92vw,calc(86vh * 5 / 7),457px);height:auto;max-height:86vh;max-width:100%;object-fit:contain;flex:none;border-radius:4%/3%;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+@supports(height:100dvh){.zoom canvas{width:min(92vw,calc(86dvh * 5 / 7),457px);max-height:86dvh}}
 
 /* ---- controls ---- */
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -2734,7 +2735,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function setBtn(t,dis){openBtn.textContent=t;openBtn.disabled=!!dis;}
   function zoom(c){const z=document.createElement("div");z.className="zoom";const cv=document.createElement("canvas");cv.width=750*ZOOM_K;cv.height=1050*ZOOM_K;paint(cv,c,0);if(c.pop)cv.style.cssText="box-shadow:none;border-radius:0;filter:drop-shadow(0 18px 30px rgba(0,0,0,.6))";z.appendChild(cv);formTicker(cv,c,()=>z.isConnected);
     if(LENTI.has(c.id)){const cache={};z.addEventListener("pointermove",e=>{const r=cv.getBoundingClientRect();lentRender(cv,c,0,lentT((e.clientX-r.left)/r.width),cache);});}
-    z.addEventListener("click",e=>{e.stopPropagation();z.remove();});stage.appendChild(z);}
+    z.addEventListener("click",e=>{e.stopPropagation();z.remove();});document.body.appendChild(z);}
   const COARSE=matchMedia("(pointer:coarse)").matches;
   function foilLoop(){cancelAnimationFrame(foilRaf);if(reduce)return;const t0=performance.now();
     let fr=0;const step=()=>{const ph=((performance.now()-t0)/40)%360,sum=mode==="summary";fr++;
@@ -3131,7 +3132,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function testAnim(rname){
     if(busy)return;
     cancelAnimationFrame(foilRaf);hidePack();
-    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";stage.querySelectorAll(".zoom").forEach(z=>z.remove());parts=[];
+    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";document.querySelectorAll("body > .zoom").forEach(z=>z.remove());parts=[];
     const pool=byR[RIDX[rname]];const c=pool[(Math.random()*pool.length)|0];
     XP=null;deckCards=[c];buildStack([c]);idx=0;gsap.set(shown[0].el,{opacity:1,x:0,y:0,scale:1,rotation:0});
     mode="special";armSpecial(shown[0]);busy=true;setTimeout(()=>{busy=false;revealSpecial();},450);
@@ -3140,7 +3141,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function testCardAnim(c){
     if(busy)return;
     cancelAnimationFrame(foilRaf);hidePack();
-    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";stage.querySelectorAll(".zoom").forEach(z=>z.remove());parts=[];
+    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";document.querySelectorAll("body > .zoom").forEach(z=>z.remove());parts=[];
     XP=null;deckCards=[c];buildStack([c]);idx=0;gsap.set(shown[0].el,{opacity:1,x:0,y:0,scale:1,rotation:0});
     if(c.r>=RIDX.Rare){mode="special";armSpecial(shown[0]);busy=true;setTimeout(()=>{busy=false;revealSpecial();},450);}
     else{mode="stack";busy=true;setTimeout(()=>flipUp(shown[0],.45,()=>{busy=false;mode="revealed";setHint("Touche pour voir le récap");setBtn("Voir le récap");}),300);}
@@ -3192,7 +3193,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function backToPack(){
     if(SFX.mute){SFX.mute=false;VOICE.stopMusic(1500);}
     XP=null;POPBAN=null;POPDECK=false;VOICE.stop();cancelAnimationFrame(foilRaf);stage.classList.remove("lite");stack.innerHTML="";stack.style.clipPath="";shown=[];idx=0;parts=[];
-    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";stage.querySelectorAll(".zoom").forEach(z=>z.remove());
+    gsap.set("#dim",{opacity:0});ov.innerHTML="";bov.innerHTML="";document.querySelectorAll("body > .zoom").forEach(z=>z.remove());
     if(use3d){P3.show(true);mode="pack";packHint();setBtn("Ouvrir le booster");renderPacks();return;}
     gsap.set(pack,{display:"block",x:0,y:0,rotation:0});gsap.set(pack.querySelectorAll(".top,.body"),{x:0,y:0,rotation:0,opacity:1});
     gsap.fromTo(pack,{scale:.7,opacity:0},{scale:1,opacity:1,duration:D(.4),ease:"back.out(1.6)"});
@@ -4018,6 +4019,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     shown.forEach(s=>{if(!s.lent)paint(s.cv,s.c,0);});
     document.querySelectorAll("#book .slot canvas[data-done]").forEach(cv=>{delete cv.dataset.done;});
     BIND.repaint&&BIND.repaint();STUDIO.refresh();},120);}
+  window.MF_POP_ART_READY=artRepaint;
   function artFor(c){const a=ART.get(c.key);if(a&&a.asset&&!(a.img&&a.img.complete&&a.img.naturalWidth))loadArt(a);return a&&a.img&&a.img.complete&&a.img.naturalWidth?a:null;}
   // the card's picture options: the zoom is relative to "fill the frame", the offset relative to the frame size
   if(window.__TEST)window.__TEST.render=(i,st,noArt)=>{const keep=testStyle;testStyle=st;const sv=noArt?ART.get(CARDS[i].key):null;if(noArt)ART.delete(CARDS[i].key);
