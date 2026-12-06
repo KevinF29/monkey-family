@@ -233,20 +233,36 @@
 
   /* ---------- médias : stockage privé + cache local (une image n'est téléchargée qu'une fois par appareil) ---------- */
   const MCACHE = "mf-media-v1", urls = new Map();
+  // Diagnostics locaux à la session : aucun envoi de télémétrie.
+  const mediaStats = {hits:0, misses:0, downloads:0, bytes:0, readErrors:0, writeErrors:0, downloadErrors:0, reused:0};
   async function mediaBlob(id){
     let cache = null;
-    try{ cache = await caches.open(MCACHE); const hit = await cache.match("/media/" + id); if (hit) return await hit.blob(); }catch(e){}
-    const {data, error} = await sb.storage.from("media").download(id);
-    if (error) throw error;
-    try{ if (cache) await cache.put("/media/" + id, new Response(data, {headers:{"Content-Type":data.type || "application/octet-stream"}})); }catch(e){}
+    try{
+      cache = await caches.open(MCACHE);
+      const hit = await cache.match("/media/" + id);
+      if (hit) { const blob = await hit.blob(); mediaStats.hits++; return blob; }
+    }catch(e){ mediaStats.readErrors++; }
+    mediaStats.misses++;
+    let data;
+    try{
+      const result = await sb.storage.from("media").download(id);
+      if (result.error) throw result.error;
+      data = result.data;
+      if (!data) throw new Error("Missing media response");
+      mediaStats.downloads++; mediaStats.bytes += data.size;
+    }catch(e){ mediaStats.downloadErrors++; throw e; }
+    try{ if (cache) await cache.put("/media/" + id, new Response(data, {headers:{"Content-Type":data.type || "application/octet-stream"}})); }catch(e){ mediaStats.writeErrors++; }
     return data;
   }
   window.MF_MEDIA = {
     url(id){
       if (!urls.has(id)) urls.set(id, ready.then(() => mediaBlob(id)).then(b => URL.createObjectURL(b)).catch(e => { urls.delete(id); throw e; }));
+      else mediaStats.reused++;
       return urls.get(id);
     },
-    has: async id => { try{ const c = await caches.open(MCACHE); return !!(await c.match("/media/" + id)); }catch(e){ return false; } }
+    has: async id => { try{ const c = await caches.open(MCACHE); return !!(await c.match("/media/" + id)); }catch(e){ return false; } },
+    stats: () => ({...mediaStats, memoized:urls.size}),
+    resetStats: () => { Object.keys(mediaStats).forEach(k => mediaStats[k]=0); }
   };
   const ASSETAPI = {
     async upload(blob){
