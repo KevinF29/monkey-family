@@ -200,17 +200,29 @@
       doc:id => doc(coll + "/" + id),
       get:query,
       onSnapshot(cb, onErr){
-        let alive = true, t = 0;
-        const run = () => query().then(s => { if (alive) cb(s); }, e => { if (alive && onErr) onErr(e); });
-        const later = () => { clearTimeout(t); t = setTimeout(run, 250); };
+        let alive = true, t = 0, running = false, dirty = false, last = 0;
+        const run = () => {
+          if (!alive) return;
+          if (document.hidden || running) { dirty = true; return; }
+          clearTimeout(t); t = 0; dirty = false; running = true;
+          return query().then(s => { if (alive) { last = Date.now(); cb(s); } }, e => { if (alive && onErr) onErr(e); })
+            .finally(() => { running = false; if (alive && dirty && !document.hidden) later(); });
+        };
+        const later = () => {
+          if (!alive) return;
+          dirty = true;
+          if (document.hidden || running) return;
+          clearTimeout(t); t = setTimeout(run, 350);
+        };
         run();
         const ch = sb.channel("mf-" + coll.replace(/[^a-z0-9]/gi, "_") + "-" + (++chanN))
           .on("postgres_changes", {event:"*", schema:"public", table:"docs", filter:"coll=eq." + coll}, later)
           .subscribe(st => { if (st === "SUBSCRIBED") later(); });
         // filet de sécurité si le temps réel est coupé (mise en veille du téléphone…)
-        const poll = setInterval(() => { if (!document.hidden) run(); }, 300000);
-        document.addEventListener("visibilitychange", () => { if (!document.hidden && alive) later(); });
-        return () => { alive = false; clearInterval(poll); sb.removeChannel(ch); };
+        const poll = setInterval(() => { if (!document.hidden && Date.now() - last >= 300000) run(); }, 300000 + Math.floor(Math.random()*20000));
+        const visible = () => { if (!document.hidden && alive && (dirty || Date.now() - last >= 60000)) later(); };
+        document.addEventListener("visibilitychange", visible);
+        return () => { alive = false; clearTimeout(t); clearInterval(poll); document.removeEventListener("visibilitychange", visible); sb.removeChannel(ch); };
       }
     };
   }
