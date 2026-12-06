@@ -287,15 +287,21 @@ function launch(id){
 }
 
 /* ---------- états ---------- */
-async function one(g){
-  try{const s=await g.status();if(s){g.line=s.line;g.hot=!!s.hot;g.n=s.n||0;g.until=s.in!=null?Date.now()+s.in:0;g.pre=s.pre||"";}}catch(e){}
+async function one(g,targeted=false){
+  try{const s=await g.status(targeted);if(s){g.line=s.line;g.hot=!!s.hot;g.n=s.n||0;g.until=s.in!=null?Date.now()+s.in:0;g.pre=s.pre||"";}}catch(e){}
 }
 let busy=null,at=0,again=false;
+const targeted=new Map();
+function refreshGame(id){const g=GAMES.find(x=>x.id===id);if(!g)return Promise.resolve();
+  if(targeted.has(id))return targeted.get(id);
+  const p=Promise.resolve(busy).catch(()=>{}).then(()=>one(g,true)).then(()=>{badge();paint();if(K.onTarget)K.onTarget();}).finally(()=>targeted.delete(id));
+  targeted.set(id,p);return p;}
+
 const FRESH=20000;
 // un appel pendant un rafraîchissement en relance un juste après (pour ne pas garder un état dépassé)
 function refresh(){
   if(busy){again=true;return busy;}
-  busy=Promise.all([loadCfg(),...GAMES.map(one)]).then(()=>{busy=null;at=Date.now();badge();paint();if(K.onRefresh)K.onRefresh();if(again){again=false;return refresh();}});
+  busy=Promise.all([loadCfg(),...GAMES.map(g=>one(g))]).then(()=>{busy=null;at=Date.now();badge();paint();if(K.onRefresh)K.onRefresh();if(again){again=false;return refresh();}});
   return busy;
 }
 const fresh=ms=>busy||(Date.now()-at<ms?Promise.resolve():refresh());
@@ -314,11 +320,11 @@ async function add(g){
 
 // rafraîchit la pastille : au retour dans l'appli, et toutes les 10 min (à minuit, le ticket gratuit revient sans relancer)
 if(K.btnId){
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&GAMES.length)refresh();});
-  setInterval(()=>{if(GAMES.length&&(!hub||hub.hidden))refresh();},10*60*1000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&GAMES.length)fresh(60000);});
+  setInterval(()=>{if(!document.hidden&&GAMES.length&&(!hub||hub.hidden))fresh(60000);},10*60*1000);
 }
 const names=()=>({week:shown().filter(inPool).map(g=>g.name),fixed:shown().filter(g=>!inPool(g)).map(g=>g.name)});
-return {add,refresh,fresh,open:openHub,find:id=>GAMES.find(g=>g.id===id),hotCount,names,count:()=>shown().length,has:()=>GAMES.length>0,inPool,featured};
+return {add,refresh,refreshGame,fresh,open:openHub,find:id=>GAMES.find(g=>g.id===id),hotCount,names,count:()=>shown().length,has:()=>GAMES.length>0,inPool,featured};
 }
 
 const nameOf=id=>{for(const h of [MAIN,CASINO,ARENA_HUB]){const g=h&&h.find(id);if(g)return g.name;}return NAMES[id]||id;};
@@ -329,9 +335,9 @@ const MAIN=makeHub({name:"Salle de jeux",btnId:"gamesBtn",rootId:"mfGames",cls:"
   // manette de jeu
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.3a2.4 2.4 0 0 1-4.2 1l-1.9-2.3h-3.8l-1.9 2.3a2.4 2.4 0 0 1-4.2-1l-.9-4.3A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="15.5" cy="10.6" r=".6" fill="currentColor"/><circle cx="17.2" cy="12.4" r=".6" fill="currentColor"/></svg>`});
 const CASINO=makeHub({name:"Casino",rootId:"mfCasino",parent:true,pool:"pool",logo:"packs/casino-titre.webp",alt:"Monkey Family Casino",
-  note:"N'oubliez jamais qu'à la fin, c'est toujours le Casino qui gagne 🎰",onAdd:()=>addRoom("casino"),onRefresh:()=>MAIN.refresh()});
+  note:"N'oubliez jamais qu'à la fin, c'est toujours le Casino qui gagne 🎰",onAdd:()=>addRoom("casino"),onRefresh:()=>MAIN.refresh(),onTarget:()=>MAIN.refreshGame("room-casino")});
 const ARENA_HUB=makeHub({name:"L'Arène",rootId:"mfArena",parent:true,rank:true,nameOf,cls:"arena",pool:["arena_pool","arena_alt"],logo:"packs/arene-titre.webp",alt:"L'Arène",
-  note:"Le classement ne ment jamais 🏆",onAdd:()=>addRoom("arena"),onRefresh:()=>MAIN.refresh()});
+  note:"Le classement ne ment jamais 🏆",onAdd:()=>addRoom("arena"),onRefresh:()=>MAIN.refresh(),onTarget:()=>MAIN.refreshGame("room-arena")});
 
 // les deux sous-menus sont des cartes de la salle de jeux, ajoutées dès qu'un de leurs jeux est inscrit
 const ROOMS={
@@ -340,7 +346,7 @@ const ROOMS={
 function addRoom(k){
   const R=ROOMS[k];if(R.added)return;R.added=true;
   MAIN.add({id:"room-"+k,room:true,name:R.name,order:R.order,root:R.root,logo:R.logo,icon:"",open:R.hub.open,
-    status:async()=>{await R.hub.fresh(20000);const {week,fixed}=R.hub.names(),all=fixed.concat(week);
+    status:async(targeted)=>{if(!targeted)await R.hub.fresh(20000);const {week,fixed}=R.hub.names(),all=fixed.concat(week);
       // « Aujourd'hui : Monkey Rush + Monkey Run » (jeux qui tournent d'abord, puis ceux toujours là)
       const line=rotOn()&&week.length?`Aujourd'hui : ${andList(week)}${fixed.length?" + "+andList(fixed):""}`:all.length<=4?andList(all):`${all.length} jeux ouverts`;
       return {line,hot:R.hub.hotCount()>0,n:R.hub.hotCount()};}});
@@ -356,8 +362,9 @@ function openGame(id){
 }
 // un jeu d'une sous-salle qui change d'état met aussi à jour la pastille du bouton
 const refresh=()=>refreshAll();
-window.MF_CASINO={add,refresh,openGame,open:()=>{MAIN.open();CASINO.open();}};
-window.MF_ARENA={add:g=>ARENA_HUB.add(g),refresh,openGame,open:()=>{MAIN.open();ARENA_HUB.open();}};
+const refreshGame=id=>hubOf(id).refreshGame(id);
+window.MF_CASINO={add,refresh,refreshGame,openGame,open:()=>{MAIN.open();CASINO.open();}};
+window.MF_ARENA={add:g=>ARENA_HUB.add(g),refresh,refreshGame,openGame,open:()=>{MAIN.open();ARENA_HUB.open();}};
 window.MF_GAMES={open:MAIN.open,refresh};
 
 // clic sur une notification de course : l'appli était fermée (#race) ou déjà ouverte (message du service worker)
