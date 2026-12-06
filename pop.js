@@ -266,7 +266,7 @@ const POP_PAINT=new WeakMap();
 function imgOf(asset){if(!asset)return null;let e=IMGS.get(asset);if(e&&(!e.retryAt||e.retryAt>Date.now()))return e.img;
   const im=new Image();im.decoding="async";e={img:im,pending:null,retryAt:0};IMGS.set(asset,e);
   e.pending=new Promise(resolve=>{
-    const finish=ok=>{im.onload=null;im.onerror=null;e.pending=null;if(!ok)e.retryAt=Date.now()+15000;else onArt();resolve(ok);};
+    const finish=ok=>{im.onload=null;im.onerror=null;e.pending=null;if(!ok)e.retryAt=Date.now()+15000;else {onArt();if(typeof window.MF_POP_ART_READY==="function")window.MF_POP_ART_READY();}resolve(ok);};
     im.onload=()=>finish(true);im.onerror=()=>finish(false);
     Promise.resolve().then(()=>window.MF_MEDIA.url(asset)).then(u=>{im.src=u;},()=>finish(false));
   });return im;}
