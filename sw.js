@@ -1,5 +1,5 @@
 /* Monkey Family : fonctionnement hors ligne de l'appli (les images sont mises en cache par la page elle-même) */
-const VERSION="mf-optim-medias-v1";
+const VERSION="mf-optim-medias-v2";
 const STATIC_CACHE=VERSION+"-static";
 const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
 // Ressources statiques versionnées : cache prioritaire, renouvelé à chaque version du SW.
