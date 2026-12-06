@@ -4963,9 +4963,10 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     let seenT=+lsGet("mf-auc-seen",0)||0;
     function badge(){const others=data.open.filter(x=>!mine(x)&&card(x.card));
       const n=others.filter(outbid).length+others.filter(x=>x.t>seenT&&!outbid(x)&&!lead(x)).length,b=$("mkBadge");b.hidden=!n;b.textContent=n;}
-    let lastLoad=0,lastFull=0;
+    let lastLoad=0,lastFull=0,loadsInFlight=0,marketDirty=false;
     // light=true : seulement les ventes (fin de vente imminente) ; les doubles et les recherches changent rarement
-    async function load(light){light=light===true;lastLoad=Date.now();if(!light)lastFull=lastLoad;if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
+    async function load(light){loadsInFlight++;try{return await loadCore(light);}finally{loadsInFlight--;if(marketDirty&&!loadsInFlight)refresh();}}
+    async function loadCore(light){light=light===true;lastLoad=Date.now();if(!light)lastFull=lastLoad;if(!SRV||!CLOUD){loaded=true;err=SRV?"":"local";render();return;}
       try{const [d]=await Promise.all([window.MF_RPC("mf_auctions"),open&&!light?window.MF_RPC("mf_card_owners").then(o=>{OWN=o;},()=>{}):null,light?null:window.MF_RPC("mf_wants").then(w=>{WANTS={open:w.open||[],done:w.done||[]};},()=>{}),open&&!light?window.MF_RPC("mf_want_sellers").then(o=>{WSELL=o||{};},()=>{}):null]);off=(+d.now||Date.now())-Date.now();
         const before=new Map(data.open.map(x=>[x.id,x.ends]));
         data={open:(d&&d.open)||[],done:(d&&d.done)||[],mybids:(d&&d.mybids)||[]};err="";
@@ -4981,7 +4982,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         // vieilles ventes (nouvel appareil…) : un simple message, pas toute la cérémonie
         const old=x.ends&&now()-x.ends>3*86400e3;
         if(old||c.pop)say(`Enchère remportée : ${c.name.trim()} pour ${ban(x.top)} ! Elle est dans ton classeur${c.pop?" Pop-Culture":""}.`);else ADJ.win(c,x.top,x.uid?who(x.uid,x.pseudo):"");});}
-    let lt=0;function refresh(){clearTimeout(lt);lt=setTimeout(load,400);}
+    let lt=0;function refresh(){marketDirty=true;clearTimeout(lt);if(document.hidden)return;lt=setTimeout(()=>{if(document.hidden||loadsInFlight||busyMk)return;marketDirty=false;load(!open);},600);}
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden&&CLOUD&&SRV&&(marketDirty||Date.now()-lastLoad>60000))refresh();});
     /* carte qu'on n'a pas : dos neutre (numéro, ?, rareté) pour ne pas gâcher la surprise de l'illustration */
     const HF='"Barlow","Segoe UI",system-ui,sans-serif';
     function paintHidden(cv,c){const x=cv.getContext("2d"),W=cv.width,H=cv.height,r=W*.07,col=pkColor(c.rarity);x.clearRect(0,0,W,H);
@@ -5001,7 +5003,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     const clock=x=>`<span class="aclock" data-ends="${x.ends}">${fmtLeft(x.ends-now())}</span>`;
     /* live countdowns; a sale that ends reloads the list */
     function tick(){let ended=false;body.querySelectorAll("[data-ends]").forEach(e=>{const ms=+e.dataset.ends-now();e.textContent=fmtLeft(ms);e.classList.toggle("soon",ms<3600e3);if(ms<=0)ended=true;});
-      if(ended&&!reloadT)reloadT=setTimeout(()=>{reloadT=0;load();},2500);}
+      if(ended&&!reloadT&&!loadsInFlight&&!busyMk&&!document.hidden)reloadT=setTimeout(()=>{reloadT=0;if(open&&!document.hidden&&!loadsInFlight&&!busyMk)load(true);},2500);}
     function render(){
       root.querySelectorAll("[data-mk]").forEach(b=>b.setAttribute("aria-selected",b.dataset.mk===tab));
       {const n=wantTodo(),e=$("mkWantN");if(e){e.hidden=!n;e.textContent=n;}}
@@ -5263,11 +5265,13 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         reset();});
       root.addEventListener("touchcancel",()=>{y0=null;reset();});}
     document.addEventListener("keydown",e=>{if(open&&e.key==="Escape"){const pop=root.querySelector(".spop");if(pop)pop.click();else hide();}});
-    setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV)load();},120000);
-    // écran ouvert : tout recharger toutes les 45 s ; quand une vente finit dans moins de 3 min (prolongations de 45 s),
+    // En arrière-plan du jeu : les événements du fil déclenchent déjà refresh(); le poll sert de secours.
+    const closedPollMs=240000+Math.floor(Math.random()*20000);
+    setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV&&!loadsInFlight&&!busyMk&&Date.now()-lastLoad>=240000){marketDirty=false;load(true);}},closedPollMs);
+    // écran ouvert : tout recharger toutes les 60 s ; quand une vente finit dans moins de 3 min (prolongations de 45 s),
     // seulement les ventes toutes les 6 s
-    setInterval(()=>{if(!open||document.hidden||!CLOUD||!SRV||busyMk)return;const soon=data.open.some(x=>x.ends-now()<180e3),t=Date.now();
-      if(t-lastFull>45000)load();else if(soon&&t-lastLoad>6000)load(true);},2000);
+    setInterval(()=>{if(!open||document.hidden||!CLOUD||!SRV||busyMk||loadsInFlight)return;const soon=data.open.some(x=>x.ends-now()<180e3),t=Date.now();
+      if(marketDirty||t-lastFull>60000){marketDirty=false;load();}else if(soon&&t-lastLoad>6000)load(true);},2000);
     return {show,hide,refresh,badge};
   })();
   $("marketBtn").addEventListener("click",()=>MARKET.show());
