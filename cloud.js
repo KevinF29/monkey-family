@@ -203,7 +203,7 @@
         let alive = true, t = 0, running = false, dirty = false, last = 0;
         const run = () => {
           if (!alive) return;
-          if (document.hidden || running) { dirty = true; return; }
+          if ((document.hidden && last > 0) || running) { dirty = true; return; }
           clearTimeout(t); t = 0; dirty = false; running = true;
           return query().then(s => { if (alive) { last = Date.now(); cb(s); } }, e => { if (alive && onErr) onErr(e); })
             .finally(() => { running = false; if (alive && dirty && !document.hidden) later(); });
