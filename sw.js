@@ -1,5 +1,8 @@
 /* Monkey Family : fonctionnement hors ligne de l'appli (les images sont mises en cache par la page elle-même) */
-const VERSION="mf-optim-medias-v2";
+// Isoler le cache du site de test : GitHub Pages partage la même origine avec la production.
+const IS_TEST=new URL(self.registration.scope).pathname.includes("/monkey-family-test/");
+const CACHE_PREFIX=IS_TEST?"monkey-family-test-shell-":"mf-";
+const VERSION=CACHE_PREFIX+"optim-requetes-v1";
 const STATIC_CACHE=VERSION+"-static";
 const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
 // Ressources statiques versionnées : cache prioritaire, renouvelé à chaque version du SW.
@@ -16,7 +19,7 @@ self.addEventListener("install",e=>{
   e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener("activate",e=>{
-  e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("mf-")&&k!==VERSION&&k!==STATIC_CACHE&&k!=="mf-media-v1").map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(CACHE_PREFIX)&&k!==VERSION&&k!==STATIC_CACHE&&k!=="mf-media-v1").map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
 async function store(cache,request,response){
   if(response.status===200&&response.type!=="opaque"&&!/no-store/i.test(response.headers.get("Cache-Control")||"")&&!response.headers.has("Content-Range")&&!response.redirected){
