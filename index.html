@@ -2034,13 +2034,13 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     try{if(mode==="pack"||mode==="summary")shown.forEach(s=>paint(s.cv,s.c,0));}catch(e){}}
   window.MF_APPLY=applyServer;  // la Banana Machine (slot.js) renvoie ici le nouvel état après chaque tour
   const SRV_MSG={no_pack:"Plus de booster pour le moment. Tu peux en acheter à la Boutique avec tes bananes.",no_bananas:"Pas assez de bananes.",owned:"Tu as déjà cette carte.",no_cards:"Le catalogue n'est pas encore prêt : réessaie dans un instant.",not_member:"Ton accès est en pause."};
-  let srvRefreshT=0;
-  function srvRefresh(){clearTimeout(srvRefreshT);srvRefreshT=setTimeout(()=>{window.MF_RPC("mf_state").then(applyServer,()=>{});},300);}
+  let srvRefreshT=0,srvRefreshing=false,srvDirty=false,srvLast=0;
+  function srvRefresh(){srvDirty=true;clearTimeout(srvRefreshT);if(document.hidden||srvRefreshing)return;srvRefreshT=setTimeout(()=>{if(document.hidden||srvRefreshing)return;srvDirty=false;srvRefreshing=true;window.MF_RPC("mf_state").then(st=>{srvLast=Date.now();applyServer(st);},()=>{}).finally(()=>{srvRefreshing=false;if(srvDirty&&!document.hidden)srvRefresh();});},300);}
   // the screen changes right away; the server's answer then becomes the truth (and undoes anything it refused)
   function serverDo(name,args){if(!SRV)return Promise.resolve(null);
     return window.MF_RPC(name,args||{}).then(r=>{applyServer(r);return r;},e=>{const m=String(e&&e.message||e);
       const k=Object.keys(SRV_MSG).find(x=>m.includes(x));say(k?SRV_MSG[k]:"Connexion impossible : réessaie dans un instant.");srvRefresh();throw e;});}
-  if(SRV){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&CLOUD){srvRefresh();try{ADVENT.refresh();}catch(e){}try{window.MF_CHEST&&MF_CHEST.refresh();}catch(e){}}});setInterval(()=>{if(!document.hidden&&CLOUD)srvRefresh();},5*60*1000);}
+  if(SRV){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&CLOUD){if(srvDirty||Date.now()-srvLast>=30000)srvRefresh();try{ADVENT.refresh();}catch(e){}try{window.MF_CHEST&&MF_CHEST.refresh();}catch(e){}}});setInterval(()=>{if(!document.hidden&&CLOUD&&Date.now()-srvLast>=300000)srvRefresh();},5*60*1000+Math.floor(Math.random()*20000));}
   /* per-device preferences */
   const PREFS={snd:true,vib:true,pseudo:""};try{Object.assign(PREFS,JSON.parse(localStorage.getItem("mf-prefs")||"{}"));}catch(e){}
   const savePrefs=()=>{try{localStorage.setItem("mf-prefs",JSON.stringify(PREFS));}catch(e){}};
@@ -4443,7 +4443,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   async function cloudInit(){
     if(SRV){try{
       if(ADMIN){await window.MF_RPC("mf_sync_cards",{p_cards:CARDS.map(c=>({key:c.key,name:c.orig.trim(),cat:c.cat,rarity:c.rarity,excl:!!c.excl}))});}
-      const st=await window.MF_RPC("mf_state");CLOUD=true;
+      const st=await window.MF_RPC("mf_state");srvLast=Date.now();CLOUD=true;
       if(!st.pseudo){let p=PREFS.pseudo;if(!p&&USER){try{const me=await USER.me();p=me&&me.name;}catch(e){}}
         if(p){try{applyServer(await window.MF_RPC("mf_pseudo",{p_pseudo:p}));}catch(e){applyServer(st);}}else applyServer(st);}
       else applyServer(st);
@@ -4982,7 +4982,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         // vieilles ventes (nouvel appareil…) : un simple message, pas toute la cérémonie
         const old=x.ends&&now()-x.ends>3*86400e3;
         if(old||c.pop)say(`Enchère remportée : ${c.name.trim()} pour ${ban(x.top)} ! Elle est dans ton classeur${c.pop?" Pop-Culture":""}.`);else ADJ.win(c,x.top,x.uid?who(x.uid,x.pseudo):"");});}
-    let lt=0;function refresh(){marketDirty=true;clearTimeout(lt);if(document.hidden)return;lt=setTimeout(()=>{if(document.hidden||loadsInFlight||busyMk)return;marketDirty=false;load(!open);},600);}
+    let lt=0;function refresh(){marketDirty=true;clearTimeout(lt);if(document.hidden)return;lt=setTimeout(()=>{if(document.hidden||loadsInFlight||busyMk)return;marketDirty=false;load();},600);}
     document.addEventListener("visibilitychange",()=>{if(!document.hidden&&CLOUD&&SRV&&(marketDirty||Date.now()-lastLoad>60000))refresh();});
     /* carte qu'on n'a pas : dos neutre (numéro, ?, rareté) pour ne pas gâcher la surprise de l'illustration */
     const HF='"Barlow","Segoe UI",system-ui,sans-serif';
@@ -5267,7 +5267,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     document.addEventListener("keydown",e=>{if(open&&e.key==="Escape"){const pop=root.querySelector(".spop");if(pop)pop.click();else hide();}});
     // En arrière-plan du jeu : les événements du fil déclenchent déjà refresh(); le poll sert de secours.
     const closedPollMs=240000+Math.floor(Math.random()*20000);
-    setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV&&!loadsInFlight&&!busyMk&&Date.now()-lastLoad>=240000){marketDirty=false;load(true);}},closedPollMs);
+    setInterval(()=>{if(!open&&!document.hidden&&CLOUD&&SRV&&!loadsInFlight&&!busyMk&&Date.now()-lastLoad>=240000){marketDirty=false;load(Date.now()-lastFull<600000);}},closedPollMs);
     // écran ouvert : tout recharger toutes les 60 s ; quand une vente finit dans moins de 3 min (prolongations de 45 s),
     // seulement les ventes toutes les 6 s
     setInterval(()=>{if(!open||document.hidden||!CLOUD||!SRV||busyMk||loadsInFlight)return;const soon=data.open.some(x=>x.ends-now()<180e3),t=Date.now();
