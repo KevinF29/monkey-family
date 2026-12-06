@@ -2118,9 +2118,11 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   /* cards with several artworks (forms) alternate between them: each form stays ~3 s, then a glowing cross-fade */
   const FORM_T=1500,FORM_X=500;let formOff=null;
   function formsOf(c){if(c&&c.pop){const n=window.MF_POP&&MF_POP.forms?MF_POP.forms(c.key):0;return n>1?new Array(n).fill(null):null;}  // cartes évolutives Pop-Culture (fondu dessiné par pop.js)
+    const meta=ART.get(c.key);if(meta&&meta.forms)meta.forms.slice(1).forEach(f=>{if(f&&f.asset&&!(f.img&&f.img.complete&&f.img.naturalWidth))loadArt(f);});
     const a=artFor(c);if(!a||!a.forms)return null;
     const l=[a].concat(a.forms.slice(1).filter(f=>f&&f.img&&f.img.complete&&f.img.naturalWidth));return l.length>1?l:null;}
   function paint(cv,c,ph){if(c&&c.pop){if(window.MF_POP)MF_POP.draw(cv,c.key,{phase:ph||0,fx:true});return;}
+    try{paintWhenArtReady(cv,c);}catch(e){}
     const x=cv.getContext("2d"),k=cv.width/750,fs=formsOf(c);
     if(!fs){x.setTransform(k,0,0,k,0,0);draw(x,cardOpts(c,ph));x.setTransform(1,0,0,1,0,0);return;}
     const n=fs.length,t=performance.now()%(n*FORM_T),i=Math.floor(t/FORM_T),loc=t-i*FORM_T,m=loc>FORM_T-FORM_X?(loc-(FORM_T-FORM_X))/FORM_X:0;
@@ -2138,7 +2140,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   // where the cross-fade of a multi-form card stands right now (changes only while it fades, so static frames are not redrawn)
   function formSig(c){const fs=formsOf(c);if(!fs)return -1;const n=fs.length,t=performance.now()%(n*FORM_T),i=Math.floor(t/FORM_T),loc=t-i*FORM_T;
     return i*100+(loc>FORM_T-FORM_X?1+Math.round((loc-(FORM_T-FORM_X))/FORM_X*14):0);}
-  function formTicker(cv,c,alive){if(!formsOf(c))return;let last=0;const f=now=>{if(!alive())return;if(now-last>33){last=now;paint(cv,c,0);}requestAnimationFrame(f);};requestAnimationFrame(f);}
+  function formTicker(cv,c,alive){if(!formsOf(c)&&!(c&&!c.pop&&hasForms(c)))return;let last=0;const f=now=>{if(!alive())return;if(now-last>33){last=now;paint(cv,c,0);}requestAnimationFrame(f);};requestAnimationFrame(f);}
   /* ---------- cartes lenticulaires (Originels) : version jeune à gauche, version actuelle à droite ----------
      Demo: provisional pictures drawn here. Later: two real artworks per card (e.g. P49-jeune.png / P49-actuel.png). */
   function lentFunny(c){
@@ -2711,7 +2713,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       const tag=el.querySelector(".tag");tag.textContent=c.label||c.rarity;tag.style.color=c.pop?c.color:RARITIES[c.r].rainbow?"#fff":RARITIES[c.r].tx;
       el.addEventListener("click",e=>{if(mode==="summary"){e.stopPropagation();zoom(c);}});
       gsap.set(el,{xPercent:-50,yPercent:-50});// centring lives in GSAP, so every x/y below is an offset from the stage centre
-      stack.appendChild(el);shown.push({el,cv,c,flip:el.querySelector(".flip"),aura:el.querySelector(".aura"),tilt:el.querySelector(".tilt"),lent:(LENTI.has(c.id)&&!artFor(c))?{t:1,cache:{}}:null});
+      stack.appendChild(el);shown.push({el,cv,c,flip:el.querySelector(".flip"),aura:el.querySelector(".aura"),tilt:el.querySelector(".tilt"),lent:(LENTI.has(c.id)&&!(ART.get(c.key)?.asset))?{t:1,cache:{}}:null});
     });
   }
   // the cards still in the pile sit behind the top one, slightly offset and tilted
@@ -2772,6 +2774,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       applyServer(res.state);deckCards=got;
     }else{deckCards=rollBooster();postPulls(deckCards);}
     save();idx=0;
+    await prepareDeckArt(deckCards);
     buildStack(deckCards);
     const els=shown.map(s=>s.el);
     gsap.killTweensOf(pack);
@@ -3957,12 +3960,56 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     top.addEventListener("pointerup",e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)&&popBinder())sw(BIND.set()==="pop"?"classic":"pop");});}}
   /* ---------- Studio des artworks: images stored with the artifact (assets), calibration per card (db) ---------- */
   const ART=new Map(); // card key -> {asset, zoom, fx, fy, fill, validated, img}
+  // Les métadonnées arrivent au démarrage ; les fichiers ne sont demandés qu'au dessin.
+  const ART_MEDIA=new Map(), ART_PAINT=new WeakMap();
+  function loadArt(f){
+    if(!f||!f.asset)return Promise.resolve(false);
+    if(f.img&&f.img.complete&&f.img.naturalWidth)return Promise.resolve(true);
+    let entry=ART_MEDIA.get(f.asset);
+    if(entry&&entry.img&&entry.img.complete&&entry.img.naturalWidth){f.img=entry.img;return Promise.resolve(true);}
+    if(entry&&entry.pending){f.img=entry.img;return entry.pending;}
+    if(entry&&entry.retryAt>Date.now())return Promise.resolve(false);
+    const im=new Image();im.decoding="async";f.img=im;
+    entry={img:im,pending:null,retryAt:0};ART_MEDIA.set(f.asset,entry);
+    const asset=f.asset;
+    entry.pending=new Promise(resolve=>{
+      const finish=ok=>{im.onload=null;im.onerror=null;entry.pending=null;if(!ok){entry.retryAt=Date.now()+15000;entry.img=null;}else artRepaint();resolve(ok);};
+      im.onload=()=>finish(true);im.onerror=()=>finish(false);
+      Promise.resolve().then(()=>MF_MEDIA.url(asset)).then(u=>{im.src=u;},()=>finish(false));
+    });
+    return entry.pending;
+  }
+  function cardArtPending(c){
+    if(!c||c.pop)return [];
+    const a=ART.get(c.key);
+    if(!a)return [];
+    return (a.forms||[a]).filter(f=>f&&f.asset&&!(f.img&&f.img.complete&&f.img.naturalWidth)).map(f=>loadArt(f));
+  }
+  // Attendre les cartes tirées, sans bloquer indéfiniment une ouverture déjà validée.
+  async function prepareDeckArt(cards){
+    const jobs=cards.flatMap(cardArtPending);if(!jobs.length)return;
+    let timer;try{await Promise.race([Promise.all(jobs),new Promise(resolve=>{timer=setTimeout(resolve,6000);})]);}finally{clearTimeout(timer);}
+  }
+  function paintWhenArtReady(cv,c){
+    if(!c||c.pop)return;
+    const a=ART.get(c.key);if(!a)return;
+    const missing=(a.forms||[a]).filter(f=>f&&f.asset&&!(f.img&&f.img.complete&&f.img.naturalWidth));
+    if(!missing.length){ART_PAINT.delete(cv);return;}
+    const sig=c.key+"|"+missing.map(f=>f.asset).join("|");
+    if(ART_PAINT.get(cv)?.sig===sig)return;
+    const token={sig};ART_PAINT.set(cv,token);
+    Promise.all(missing.map(loadArt)).then(results=>{
+      if(ART_PAINT.get(cv)!==token)return;
+      ART_PAINT.delete(cv);
+      if(results.some(Boolean)&&cv.isConnected)paint(cv,c,0);
+    });
+  }
   let artRepaintT=0;
   function artRepaint(){clearTimeout(artRepaintT);artRepaintT=setTimeout(()=>{
     shown.forEach(s=>{if(!s.lent)paint(s.cv,s.c,0);});
     document.querySelectorAll("#book .slot canvas[data-done]").forEach(cv=>{delete cv.dataset.done;});
     BIND.repaint&&BIND.repaint();STUDIO.refresh();},120);}
-  function artFor(c){const a=ART.get(c.key);return a&&a.img&&a.img.complete&&a.img.naturalWidth?a:null;}
+  function artFor(c){const a=ART.get(c.key);if(a&&a.asset&&!(a.img&&a.img.complete&&a.img.naturalWidth))loadArt(a);return a&&a.img&&a.img.complete&&a.img.naturalWidth?a:null;}
   // the card's picture options: the zoom is relative to "fill the frame", the offset relative to the frame size
   if(window.__TEST)window.__TEST.render=(i,st,noArt)=>{const keep=testStyle;testStyle=st;const sv=noArt?ART.get(CARDS[i].key):null;if(noArt)ART.delete(CARDS[i].key);
     const cv=document.createElement("canvas");cv.width=375;cv.height=525;let err=null;try{paint(cv,CARDS[i],0);}catch(e){err=String(e);}if(sv)ART.set(CARDS[i].key,sv);testStyle=keep;return {url:cv.toDataURL(),err,has:!!artFor(CARDS[i])};};
@@ -3991,12 +4038,10 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       const seen=new Set();
       snap.docs.forEach(d=>{const v=d.data()||{};seen.add(d.id);const prev=ART.get(d.id);
         const e={asset:v.asset||null,zoom:+v.zoom||1,fx:+v.fx||0,fy:+v.fy||0,fill:v.fill||"blur",validated:!!v.validated,file:v.file||"",title:typeof v.title==="string"?v.title:"",img:prev&&prev.asset===v.asset?prev.img:null};
-        if(e.asset&&!e.img){e.img=new Image();e.img.onload=artRepaint;e.img.onerror=()=>{};{const im=e.img;MF_MEDIA.url(e.asset).then(u=>{im.src=u;},()=>{});}}
         // extra artworks (forms 2 to 4) of a card that alternates
         e.forms=[e];(Array.isArray(v.forms)?v.forms:[]).slice(0,3).forEach((f,j)=>{
           if(!f||!f.asset){e.forms[j+1]=null;return;}const p=prev&&prev.forms&&prev.forms[j+1];
           const g={asset:f.asset,zoom:+f.zoom||1,fx:+f.fx||0,fy:+f.fy||0,fill:f.fill||"blur",img:p&&p.asset===f.asset?p.img:null};
-          if(!g.img){g.img=new Image();g.img.onload=artRepaint;g.img.onerror=()=>{};{const im=g.img;MF_MEDIA.url(g.asset).then(u=>{im.src=u;},()=>{});}}
           e.forms[j+1]=g;});
         ART.set(d.id,e);});
       // a card renamed in the Studio and since rebuilt under its new name: its artwork follows it
@@ -4019,7 +4064,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const root=$("studio");let open=false,cur=null,curF=0,filter={st:"",cat:""},pending=[],saveT=0,styleIdx=null;
     // the edited artwork: form 1 is the card's main picture, forms 2-4 are optional alternates
     const formOf=(a,f)=>!a?null:f===0?a:(a.forms&&a.forms[f])||null;
-    const formImg=f=>f&&f.img&&f.img.complete&&f.img.naturalWidth?f:null;
+    const formImg=f=>{if(f&&f.asset&&!(f.img&&f.img.complete&&f.img.naturalWidth))loadArt(f);return f&&f.img&&f.img.complete&&f.img.naturalWidth?f:null;};
     const extrasDb=a=>[1,2,3].map(j=>{const f=a.forms&&a.forms[j];return f&&f.asset?{asset:f.asset,zoom:f.zoom,fx:f.fx,fy:f.fy,fill:f.fill}:null;}).filter((f,j,arr)=>arr.slice(j).some(Boolean));
     const cv=$("stCard"),ctx=cv.getContext("2d");
     const status=c=>{const a=ART.get(c.key);return !a||!a.asset?"none":(a.validated?"ok":"todo");};
