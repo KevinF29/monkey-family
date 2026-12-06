@@ -2084,29 +2084,38 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     "Running gags":["4f639ed00c0bbb34cfc21b6561ce92f5","8b62640e529e4a675d1aafb6c9cfb5ce"],[ULT_CAT]:["cea991e11bf858c1b747ad87b6dff607","e13a7acfdd3f4fbc61bf12256df9f796"]};
   CARDS.forEach(c=>{if(c.excl&&!c.ev&&CAT_MUSIC[c.cat])CSND[c.key]=CAT_MUSIC[c.cat];});
   CSND["__pack-gaming"]=["991e25a18e33d0be5791361e79f9e419","36cebe09aa77299fcbecbb3737a45d57"];  // launch booster: music for the whole opening
-  const VOICE=(function(){const els={},mels={};let cur=null,mus=null,unlocked=false;
-    function mk(v,pre){if(!v||location.protocol==="file:")return null;let a;try{a=new Audio();}catch(e){return null;}a.preload=pre;
-      const mp4=a.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')||a.canPlayType("video/mp4"),webm=a.canPlayType('video/webm; codecs="opus"');
-      {const id=mp4||!webm?v[0]:v[1];MF_MEDIA.url(id).then(u=>{a.src=u;try{a.load();}catch(e){}},()=>{});}return a;}
-    function mel(k){return mels[k]||(mels[k]=mk(CSND[k],"metadata"));}
-    function fade(a,to,ms,done){if(!a)return;clearInterval(a._f);const from=a.volume,t0=performance.now();
+  const VOICE=(function(){
+    const els={},mels={};let cur=null,mus=null;
+    // Un seul élément audio par catégorie de lecture : déverrouillage local sans téléchargement.
+    // Les éléments sont réutilisés pour préserver l'autorisation de lecture sur mobile.
+    const SILENCE="data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQgAAAAAAAAAAAAAAA==";
+    const voice=new Audio(),musicEl=new Audio();let unlocked=false,voiceToken=0,musicToken=0;
+    function unlock(){if(unlocked||!PREFS.snd)return;unlocked=true;
+      for(const a of [voice,musicEl]){if(a.src)continue;try{a.src=SILENCE;a.muted=true;const p=a.play();
+        const finish=()=>{if(a.src===SILENCE){a.pause();a.muted=false;}};
+        if(p&&p.then)p.then(finish,finish);else finish();}catch(e){a.muted=false;}}}
+    ["pointerdown","keydown","touchend"].forEach(ev=>document.addEventListener(ev,unlock,{capture:true}));
+    function asset(v,a){if(!v)return null;const mp4=a.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')||a.canPlayType("video/mp4"),webm=a.canPlayType('video/webm; codecs="opus"');return mp4||!webm?v[0]:v[1];}
+    function load(k,kind){const cache=kind==="music"?mels:els,v=kind==="music"?CSND[k]:RSND[k],a=kind==="music"?musicEl:voice;
+      if(!v||location.protocol==="file:"||!PREFS.snd)return Promise.resolve(null);
+      if(!cache[k])cache[k]=Promise.resolve().then(()=>MF_MEDIA.url(asset(v,a))).catch(()=>{delete cache[k];return null;});return cache[k];}
+    function fade(a,to,ms,done){clearInterval(a._f);const from=a.volume,t0=performance.now();
       a._f=setInterval(()=>{const x=Math.min(1,(performance.now()-t0)/ms);try{a.volume=Math.max(0,Math.min(1,from+(to-from)*x));}catch(e){}if(x>=1){clearInterval(a._f);done&&done();}},40);}
-    function el(k){return els[k]||(els[k]=mk(RSND[k],"auto"));}
-    function unlock(){if(unlocked)return;unlocked=true;Object.keys(RSND).map(el).concat(Object.keys(CSND).map(mel)).forEach(a=>{if(!a||a===cur)return;try{a.muted=true;const p=a.play();
-      const back=()=>{if(a!==cur){a.pause();try{a.currentTime=0;}catch(e){}}a.muted=false;};if(p&&p.then)p.then(back,()=>{a.muted=false;});else back();}catch(e){a.muted=false;}});}
-    function stopMusic(ms){const m=mus;mus=null;if(m)fade(m,0,ms||900,()=>{try{m.pause();m.currentTime=0;}catch(e){}});}
-    function stop(){if(cur){const c=cur;cur=null;clearInterval(c._f);try{c.pause();c.volume=1;}catch(e){}}stopMusic();}
-    ["pointerdown","keydown","touchend"].forEach(ev=>document.addEventListener(ev,unlock,{once:true,capture:true}));
+    function halt(a){clearInterval(a._f);try{a.pause();a.currentTime=0;a.volume=1;}catch(e){}}
+    function stopVoice(){voiceToken++;cur=null;halt(voice);}
+    function stopMusic(ms){const token=++musicToken;const was=mus;mus=null;if(was&&ms!==0)fade(musicEl,0,ms||900,()=>{if(token===musicToken)halt(musicEl);});else halt(musicEl);}
+    function stop(){stopVoice();stopMusic();}
     document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
-    setTimeout(()=>Object.keys(RSND).forEach(el),1500);
+    function start(a,u,loop,vol){clearInterval(a._f);try{if(a.src!==u)a.src=u;a.muted=false;a.loop=!!loop;a.currentTime=0;a.volume=vol;const p=a.play();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
     return {has:k=>!!RSND[k],hasMusic:k=>!!CSND[k],stop,stopMusic,
-      prep(k){const m=mel(k);if(m&&m.preload!=="auto"){m.preload="auto";try{m.load();}catch(e){}}},
-      music(k,o){if(!PREFS.snd)return;const m=mel(k);if(!m)return;try{m.loop=!!(o&&o.loop);}catch(e){}
-        if(cur){const c=cur;cur=null;fade(c,0,500,()=>{try{c.pause();c.volume=1;}catch(e){}});}
-        if(mus&&mus!==m)stopMusic(400);mus=m;clearInterval(m._f);try{m.muted=false;m.currentTime=0;m.volume=.2;}catch(e){}
-        try{const p=m.play();if(p&&p.catch)p.catch(()=>{if(mus===m)mus=null;});}catch(e){mus=null;return;}fade(m,1,700);},
-      play(k){stop();if(!PREFS.snd)return false;const a=el(k);if(!a)return false;
-      try{a.muted=false;a.currentTime=0;}catch(e){}cur=a;try{const p=a.play();if(p&&p.catch)p.catch(()=>{if(cur===a)cur=null;});}catch(e){cur=null;return false;}return true;}};})();
+      prep:k=>load(k,"music"),
+      async prepareDeck(cards,fast){if(!PREFS.snd)return;const jobs=[];for(const c of cards){if(!c.pop&&!fast&&RSND[c.rarity])jobs.push(load(c.rarity,"voice"));if(CSND[c.key])jobs.push(load(c.key,"music"));}
+        if(!jobs.length)return;let timer;try{await Promise.race([Promise.all(jobs),new Promise(resolve=>{timer=setTimeout(resolve,2500);})]);}finally{clearTimeout(timer);}},
+      music(k,o){if(!PREFS.snd||!CSND[k])return;stopVoice();const token=++musicToken;clearInterval(musicEl._f);halt(musicEl);mus=k;
+        load(k,"music").then(u=>{if(!u||token!==musicToken||!PREFS.snd||document.hidden)return;start(musicEl,u,o&&o.loop,.2);fade(musicEl,1,700);});},
+      play(k){stop();if(!PREFS.snd||!RSND[k])return false;const token=++voiceToken;cur=k;
+        load(k,"voice").then(u=>{if(!u||token!==voiceToken||!PREFS.snd||document.hidden)return;start(voice,u,false,1);});return true;}
+    };})();
 
   /* ---------- drawing ---------- */
   let testStyle=null; // "Essayer un style": preview only, never saved
@@ -2679,7 +2688,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   let curSkin="";
   let SEASON="";  // seasonal look of the normal booster (December: "hiver"), given by the server
   function setSkin(k){k=SKINS[k]?k:"";if(k===curSkin)return;curSkin=k;pack.style.setProperty("--packimg",`url(${k?SKINS[k].src[0]:PACK_SRC[0]})`);
-    if(k){skinLoad(k);if(SKINS[k].music)VOICE.prep(SKINS[k].music);}P3.skin&&P3.skin(k?skinLoad(k):null);stage.classList.toggle("xmas",k==="noel");stage.classList.toggle("neon",k==="gaming");}
+    if(k){skinLoad(k);}P3.skin&&P3.skin(k?skinLoad(k):null);stage.classList.toggle("xmas",k==="noel");stage.classList.toggle("neon",k==="gaming");}
   let use3d=P3.ok;
   try{if(localStorage.getItem(KEY+"-3d")==="0")use3d=false;}catch(e){}
   $("three3d").checked=use3d;$("three3d").disabled=!P3.ok;
@@ -2774,7 +2783,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       applyServer(res.state);deckCards=got;
     }else{deckCards=rollBooster();postPulls(deckCards);}
     save();idx=0;
-    await prepareDeckArt(deckCards);
+    await Promise.all([prepareDeckArt(deckCards),VOICE.prepareDeck(deckCards,$("fast").checked)]);
     buildStack(deckCards);
     const els=shown.map(s=>s.el);
     gsap.killTweensOf(pack);
@@ -3987,7 +3996,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   }
   // Attendre les cartes tirées, sans bloquer indéfiniment une ouverture déjà validée.
   async function prepareDeckArt(cards){
-    const jobs=cards.flatMap(cardArtPending);if(!jobs.length)return;
+    const jobs=cards.flatMap(cardArtPending);const popIds=cards.filter(c=>c.pop).map(c=>c.key);if(popIds.length&&window.MF_POP?.prepareArt)jobs.push(MF_POP.prepareArt(popIds));if(!jobs.length)return;
     let timer;try{await Promise.race([Promise.all(jobs),new Promise(resolve=>{timer=setTimeout(resolve,6000);})]);}finally{clearTimeout(timer);}
   }
   function paintWhenArtReady(cv,c){
