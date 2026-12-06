@@ -349,7 +349,7 @@ function showResult(d){
 /* ---------- actions ---------- */
 async function refresh(){try{take(await rpc("mf_deg_status"));if(!SD)render();loadBoard();}catch(e){toast(errText(e));}schedule();}
 function schedule(){clearTimeout(poll);if(!root||root.hidden)return;
- const waiting=(S&&S.live||[]).some(d=>!myTurn(d));poll=setTimeout(()=>{if(SD&&SD.phase!=="shot"){schedule();return;}refresh();},waiting?10000:20000);}
+ const waiting=(S&&S.live||[]).some(d=>!myTurn(d));poll=setTimeout(()=>{if(document.hidden||busy||(SD&&SD.phase!=="shot")){schedule();return;}refresh();},waiting?10000:30000);}
 async function act(fn,args,msg){if(busy)return;busy=true;render();
  try{take(await rpc(fn,args));if(msg)toast(msg);}catch(e){toast(errText(e));try{take(await rpc("mf_deg_status"));}catch(_){}}
  busy=false;render();schedule();ping();loadBoard();}
@@ -444,7 +444,7 @@ async function ping(){clearTimeout(pingT);
     if(fresh.length&&(!root||root.hidden)&&!document.querySelector(".du-ban.on"))banner(fresh[fresh.length-1]);
     if(fresh.length){try{localStorage.setItem(INV_KEY,JSON.stringify(seen.concat(fresh.map(x=>x.id)).slice(-50)));}catch(e){}}
     const sig=JSON.stringify([(PING.invites||[]).map(x=>x.id),PING.results]);
-    if(sig!==lastSig){lastSig=sig;try{window.MF_CASINO&&window.MF_CASINO.refresh();}catch(e){}}}}
+    if(sig!==lastSig){lastSig=sig;try{window.MF_CASINO&&window.MF_CASINO.refreshGame("degaine");}catch(e){}}}}
   catch(e){}
   pinging=false;if(again){again=false;return ping();}}
  pingT=setTimeout(ping,60000);}
