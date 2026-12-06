@@ -1,14 +1,67 @@
 /* Monkey Family : fonctionnement hors ligne de l'appli (les images sont mises en cache par la page elle-même) */
-const VERSION="mf-1796472000";
+const VERSION="mf-optim-medias-v1";
+const STATIC_CACHE=VERSION+"-static";
 const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
-self.addEventListener("install",e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()));});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("mf-")&&k!==VERSION&&k!=="mf-media-v1").map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+// Ressources statiques versionnées : cache prioritaire, renouvelé à chaque version du SW.
+// Les documents, scripts et requêtes Supabase ne suivent pas cette stratégie.
+const SCOPE=new URL(self.registration.scope);
+const shellPath=new Set(SHELL.map(p=>new URL(p,SCOPE).pathname));
+function staticAsset(u){
+  if(u.search)return false; // les URL versionnées ou particulières gardent leur sémantique réseau
+  const p=u.pathname.slice(SCOPE.pathname.length);
+  return /^(packs|icons)\//.test(p)&&/\.(webp|png|jpe?g|gif|svg|ico)$/i.test(p)
+    || /^lib\//.test(p)&&/\.(js|wasm)$/i.test(p);
+}
+self.addEventListener("install",e=>{
+  e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()));
+});
+self.addEventListener("activate",e=>{
+  e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("mf-")&&k!==VERSION&&k!==STATIC_CACHE&&k!=="mf-media-v1").map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+});
+async function store(cache,request,response){
+  if(response.status===200&&response.type!=="opaque"&&!/no-store/i.test(response.headers.get("Cache-Control")||"")&&!response.headers.has("Content-Range")&&!response.redirected){
+    try{await cache.put(request,response.clone());}catch(e){}
+  }
+  return response;
+}
+async function fromStatic(request){
+  let cache;
+  try{
+    cache=await caches.open(STATIC_CACHE);
+    const hit=await cache.match(request);if(hit)return hit;
+    const shell=await caches.open(VERSION);
+    const preloaded=await shell.match(request);if(preloaded)return preloaded;
+  }catch(e){}
+  const response=await fetch(request);
+  return cache?store(cache,request,response):response;
+}
+async function networkFirst(request,navigation){
+  // Ne jamais mettre une URL de connexion personnelle (?k=...) dans Cache Storage.
+  const u=new URL(request.url);
+  const privateURL=u.searchParams.has("k");
+  let cache;
+  try{cache=await caches.open(VERSION);}catch(e){}
+  try{
+    const response=await fetch(request,{cache:"no-cache"});
+    if(cache&&!privateURL&&!u.search&&(navigation||shellPath.has(u.pathname)))return store(cache,request,response);
+    return response;
+  }catch(err){
+    if(cache&&!privateURL){
+      const hit=await cache.match(request);if(hit)return hit;
+      if(navigation){const page=await cache.match(new URL("index.html",SCOPE).href);if(page)return page;}
+    }
+    throw err;
+  }
+}
 self.addEventListener("fetch",e=>{
-  const u=new URL(e.request.url);
-  if(e.request.method!=="GET"||u.origin!==location.origin)return; // Supabase, polices : réseau normal
-  // page et scripts : le réseau d'abord, en revalidant toujours auprès du serveur (sinon le cache du navigateur peut servir une version vieille de 10 min), le cache si hors ligne
-  e.respondWith(fetch(e.request,{cache:"no-cache"}).then(r=>{if(r.ok){const c=r.clone();caches.open(VERSION).then(x=>x.put(e.request,c));}return r;})
-    .catch(()=>caches.match(e.request,{ignoreSearch:true}).then(r=>r||caches.match("index.html"))));
+  const r=e.request,u=new URL(r.url);
+  if(r.method!=="GET"||u.origin!==SCOPE.origin||!u.pathname.startsWith(SCOPE.pathname))return;
+  // Les réponses partielles audio/vidéo restent gérées par le navigateur (pas de cache 206).
+  if(r.headers.has("Range")||r.destination==="audio"||r.destination==="video")return;
+  // Aucun accès au cache privé des médias via le Service Worker.
+  if(u.pathname.includes("/media/"))return;
+  if(staticAsset(u)){e.respondWith(fromStatic(r));return;}
+  if(r.mode==="navigate"||shellPath.has(u.pathname)){e.respondWith(networkFirst(r,r.mode==="navigate"));return;}
 });
 
 /* notifications envoyées par le serveur (booster prêt, événement) */
