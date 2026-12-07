@@ -2128,10 +2128,11 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   /* cards with several artworks (forms) alternate between them: each form stays ~3 s, then a glowing cross-fade */
   const FORM_T=1500,FORM_X=500;let formOff=null;
   function formsOf(c){if(c&&c.pop){const n=window.MF_POP&&MF_POP.forms?MF_POP.forms(c.key):0;return n>1?new Array(n).fill(null):null;}  // cartes évolutives Pop-Culture (fondu dessiné par pop.js)
-    const meta=ART.get(c.key);if(meta&&meta.forms)meta.forms.slice(1).forEach(f=>{if(f&&f.asset&&!(f.img&&f.img.complete&&f.img.naturalWidth))loadArt(f);});
+    const meta=ART.get(c.key);if(meta&&meta.forms)meta.forms.slice(1).forEach(f=>{if(f&&f.asset&&!artReady(f))ensureArt(f);});
     const a=artFor(c);if(!a||!a.forms)return null;
-    const l=[a].concat(a.forms.slice(1).filter(f=>f&&f.img&&f.img.complete&&f.img.naturalWidth));return l.length>1?l:null;}
-  function paint(cv,c,ph){if(c&&c.pop){if(window.MF_POP)MF_POP.draw(cv,c.key,{phase:ph||0,fx:true});return;}
+    const l=[a].concat(a.forms.slice(1).filter(f=>f&&artImg(f)));return l.length>1?l:null;}
+  function paint(cv,c,ph){const prev=ART_HI;ART_HI=prev&&cv.width>ART_HI_MIN;try{paint0(cv,c,ph);}finally{ART_HI=prev;}}
+  function paint0(cv,c,ph){if(c&&c.pop){if(window.MF_POP)MF_POP.draw(cv,c.key,{phase:ph||0,fx:true,hi:ART_HI});return;}
     try{paintWhenArtReady(cv,c);}catch(e){}
     const x=cv.getContext("2d"),k=cv.width/750,fs=formsOf(c);
     if(!fs){x.setTransform(k,0,0,k,0,0);draw(x,cardOpts(c,ph));x.setTransform(1,0,0,1,0,0);return;}
@@ -3380,7 +3381,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       if(c&&c.pop){paint(cv,c,0);cv.classList.add("in");return;}
       if(hasForms(c)){paint(cv,c,0);cv.classList.add("in");let sig=null,last=0;const f=now=>{if(!cv.isConnected||!cv.dataset.done)return;requestAnimationFrame(f);
         if(now-last<45||root.hidden)return;last=now;const g=formSig(c);if(g!==sig){sig=g;paint(cv,c,0);}};requestAnimationFrame(f);return;}
-      x.setTransform(cv.width/750,0,0,cv.height/1050,0,0);draw(x,cardOpts(c,0));x.setTransform(1,0,0,1,0,0);cv.classList.add("in");}
+      x.setTransform(cv.width/750,0,0,cv.height/1050,0,0);lowRes(()=>draw(x,cardOpts(c,0)));x.setTransform(1,0,0,1,0,0);cv.classList.add("in");}
     function faces(){
       const L=[];
       if(B.spread){L.push([{type:"cover"},{type:"toc"}]);for(let i=0;i<PAGES.length;i+=2)L.push([{type:"page",i},PAGES[i+1]?{type:"page",i:i+1}:{type:"inside"}]);}
@@ -3566,8 +3567,8 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
         x.save();x.lineWidth=3*w/360;if(!logo(x,cx,cy,w*.58,"#3a2206"))monkey(x,cx,cy+w*.03,w*.2,"#3a2206");x.restore();}
       const thumbs=new Map();
       function thumb(c,w){const k=c.id+"@"+w;let t=thumbs.get(k);if(t){thumbs.delete(k);thumbs.set(k,t);return t;}if(thumbs.size>=54)thumbs.delete(thumbs.keys().next().value);t=document.createElement("canvas");t.width=w;t.height=Math.round(w*1.4);
-        if(c.pop){paint(t,c,0);thumbs.set(k,t);return t;}
-        const x=t.getContext("2d");x.setTransform(w/750,0,0,t.height/1050,0,0);draw(x,cardOpts(c,0));x.setTransform(1,0,0,1,0,0);thumbs.set(k,t);return t;}
+        if(c.pop){lowRes(()=>paint(t,c,0));thumbs.set(k,t);return t;}
+        const x=t.getContext("2d");x.setTransform(w/750,0,0,t.height/1050,0,0);lowRes(()=>draw(x,cardOpts(c,0)));x.setTransform(1,0,0,1,0,0);thumbs.set(k,t);return t;}
       function paper(x,W,H,sp){const g=x.createLinearGradient(sp?W:0,0,sp?0:W,0);g.addColorStop(0,"#d3ccbc");g.addColorStop(.07,"#ebe5d9");g.addColorStop(1,"#f6f2e9");x.fillStyle=g;x.fillRect(0,0,W,H);
         x.globalAlpha=.05;for(let i=0;i<220;i++){const a=(i*97%W),b=(i*389%H);x.fillStyle=i%2?"#000":"#fff";x.fillRect(a,b,W*.004,W*.004);}x.globalAlpha=1;}
       function holes(x,W,H,sp){[.17,.5,.83].forEach(k=>{const cx=sp?W-W*.034:W*.034,cy=H*k;
@@ -3972,6 +3973,36 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   const ART=new Map(); // card key -> {asset, zoom, fx, fy, fill, validated, img}
   // Les métadonnées arrivent au démarrage ; les fichiers ne sont demandés qu'au dessin.
   const ART_MEDIA=new Map(), ART_PAINT=new WeakMap();
+  // Contexte de dessin : true = grande carte (booster, zoom, studio) en haute définition ; false = vignettes (classeur).
+  let ART_HI=true;
+  const ART_HI_MIN=520; // un canvas plus large que ça mérite l'image d'origine
+  const imgOk=im=>!!(im&&im.complete&&im.naturalWidth);
+  // l'image à utiliser pour une illustration, selon le contexte
+  function artImg(f,hi){if(!f)return null;if(hi===undefined)hi=ART_HI;
+    return hi?(imgOk(f.img)?f.img:imgOk(f.timg)?f.timg:null):(imgOk(f.timg)?f.timg:imgOk(f.img)?f.img:null);}
+  // l'image est-elle déjà assez bonne pour ce contexte ?
+  function artReady(f,hi){if(hi===undefined)hi=ART_HI;return hi?imgOk(f.img):(imgOk(f.timg)||imgOk(f.img));}
+  // lance le bon chargement : l'original en haute définition, sinon la miniature
+  function ensureArt(f,hi){if(hi===undefined)hi=ART_HI;return hi?loadArt(f):loadThumb(f);}
+  function loadThumb(f){
+    if(!f||!f.asset)return Promise.resolve(false);
+    if(imgOk(f.timg)||imgOk(f.img))return Promise.resolve(true);
+    const key="t:"+f.asset;let entry=ART_MEDIA.get(key);
+    if(entry&&imgOk(entry.img)){f.timg=entry.img;return Promise.resolve(true);}
+    if(entry&&entry.pending){f.timg=entry.img;return entry.pending;}
+    if(entry&&entry.retryAt>Date.now())return Promise.resolve(false);
+    const im=new Image();im.decoding="async";f.timg=im;
+    entry={img:im,pending:null,retryAt:0};ART_MEDIA.set(key,entry);
+    const asset=f.asset;
+    entry.pending=new Promise(resolve=>{
+      const finish=ok=>{im.onload=null;im.onerror=null;entry.pending=null;if(!ok){entry.retryAt=Date.now()+15000;entry.img=null;}else artRepaint();resolve(ok);};
+      im.onload=()=>finish(true);im.onerror=()=>finish(false);
+      Promise.resolve().then(()=>MF_MEDIA.thumb?MF_MEDIA.thumb(asset):MF_MEDIA.url(asset)).then(u=>{im.src=u;},()=>finish(false));
+    });
+    return entry.pending;
+  }
+  // dessine en mode vignette (miniatures) le temps de fn
+  function lowRes(fn){const prev=ART_HI;ART_HI=false;try{return fn();}finally{ART_HI=prev;}}
   function loadArt(f){
     if(!f||!f.asset)return Promise.resolve(false);
     if(f.img&&f.img.complete&&f.img.naturalWidth)return Promise.resolve(true);
@@ -4003,12 +4034,13 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function paintWhenArtReady(cv,c){
     if(!c||c.pop)return;
     const a=ART.get(c.key);if(!a)return;
-    const missing=(a.forms||[a]).filter(f=>f&&f.asset&&!(f.img&&f.img.complete&&f.img.naturalWidth));
+    const hi=ART_HI;
+    const missing=(a.forms||[a]).filter(f=>f&&f.asset&&!artReady(f,hi));
     if(!missing.length){ART_PAINT.delete(cv);return;}
-    const sig=c.key+"|"+missing.map(f=>f.asset).join("|");
+    const sig=c.key+"|"+(hi?"H":"L")+"|"+missing.map(f=>f.asset).join("|");
     if(ART_PAINT.get(cv)?.sig===sig)return;
     const token={sig};ART_PAINT.set(cv,token);
-    Promise.all(missing.map(loadArt)).then(results=>{
+    Promise.all(missing.map(f=>ensureArt(f,hi))).then(results=>{
       if(ART_PAINT.get(cv)!==token)return;
       ART_PAINT.delete(cv);
       if(results.some(Boolean)&&cv.isConnected)paint(cv,c,0);
@@ -4020,12 +4052,12 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     document.querySelectorAll("#book .slot canvas[data-done]").forEach(cv=>{delete cv.dataset.done;});
     BIND.repaint&&BIND.repaint();STUDIO.refresh();},120);}
   window.MF_POP_ART_READY=artRepaint;
-  function artFor(c){const a=ART.get(c.key);if(a&&a.asset&&!(a.img&&a.img.complete&&a.img.naturalWidth))loadArt(a);return a&&a.img&&a.img.complete&&a.img.naturalWidth?a:null;}
+  function artFor(c){const a=ART.get(c.key);if(a&&a.asset&&!artReady(a))ensureArt(a);return a&&artImg(a)?a:null;}
   // the card's picture options: the zoom is relative to "fill the frame", the offset relative to the frame size
   if(window.__TEST)window.__TEST.render=(i,st,noArt)=>{const keep=testStyle;testStyle=st;const sv=noArt?ART.get(CARDS[i].key):null;if(noArt)ART.delete(CARDS[i].key);
     const cv=document.createElement("canvas");cv.width=375;cv.height=525;let err=null;try{paint(cv,CARDS[i],0);}catch(e){err=String(e);}if(sv)ART.set(CARDS[i].key,sv);testStyle=keep;return {url:cv.toDataURL(),err,has:!!artFor(CARDS[i])};};
-  function artOpts(c,style,form){const a=form||artFor(c);if(!a||!a.img)return null;const slot=slotFor({rarity:c.r,style});
-    return {img:a.img,zoom:a.zoom||1,ox:(a.fx||0)*slot.w,oy:(a.fy||0)*slot.h,fill:a.fill||"blur"};}
+  function artOpts(c,style,form){const a=form||artFor(c);const im=artImg(a);if(!a||!im)return null;const slot=slotFor({rarity:c.r,style});
+    return {img:im,zoom:a.zoom||1,ox:(a.fx||0)*slot.w,oy:(a.fy||0)*slot.h,fill:a.fill||"blur"};}
   let DB=null,ASSETS=null;
   function setAdmin(){if(ADMIN)return;ADMIN=true;document.body.classList.add("admin");renderPacks&&renderPacks();}
   (async()=>{
