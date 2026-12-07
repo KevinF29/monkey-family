@@ -708,12 +708,15 @@ function build(){
   boosterInit();
 }
 let revealCb=null;
-function open(t){if(typeof t!=="string")t="";if(t==="binder"||(!t&&tab==="binder")||(!ADMIN&&!revealCb)){if(window.MF_OPEN_BINDER){if(hub)close();window.MF_OPEN_BINDER("pop");return;}}
+function open(t){if(typeof t!=="string")t="";if(t==="binder"||(!ADMIN&&!revealCb)){if(window.MF_OPEN_BINDER){if(hub)close();window.MF_OPEN_BINDER("pop");return;}}
   if(!hub)build();if(t)tab=t;if(tab==="booster"&&!revealCb)tab="studio";hub.hidden=false;document.documentElement.style.overflow="hidden";show(tab);}
 function close(){hub.hidden=true;document.documentElement.style.overflow="";zoomClose();cancelAnimationFrame(pbRaf);
   if(revealCb){const f=revealCb;revealCb=null;pb={phase:"done",cards:[],i:0};try{f();}catch(e){}}}
 function toClassic(){close();if(window.MF_OPEN_BINDER)window.MF_OPEN_BINDER();}
-function show(t){tab=t;{const sw=$("#phSw",hub);if(sw)sw.hidden=t!=="binder";const nt=$("#pbNote",hub);if(nt)nt.hidden=!!revealCb;}$$(".ph-tabs button",hub).forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
+function show(t){
+  /* le classeur s'ouvre dans le livre du jeu : on ne le retient pas comme onglet, sinon le bouton admin renverrait toujours au classeur */
+  if(t==="binder"&&window.MF_OPEN_BINDER){if(tab==="binder")tab="studio";close();window.MF_OPEN_BINDER("pop");return;}
+  tab=t;{const sw=$("#phSw",hub);if(sw)sw.hidden=t!=="binder";const nt=$("#pbNote",hub);if(nt)nt.hidden=!!revealCb;}$$(".ph-tabs button",hub).forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
   $$(".ph-pane",hub).forEach(p=>p.hidden=p.dataset.pane!==t);
   if(t==="binder"){if(window.MF_OPEN_BINDER){close();window.MF_OPEN_BINDER("pop");return;}renderBinder();}else if(t==="studio")renderStudio();else if(t==="rates")renderRates();else if(t==="anims")renderAnims();else boosterIdle();}
 let artT=0;
