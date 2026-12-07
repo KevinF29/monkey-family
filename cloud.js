@@ -273,9 +273,124 @@
       return urls.get(id);
     },
     has: async id => { try{ const c = await caches.open(MCACHE); return !!(await c.match("/media/" + id)); }catch(e){ return false; } },
-    stats: () => ({...mediaStats, memoized:urls.size}),
+    // Miniature (classeur, vignettes) : la version allégée si elle existe, sinon l'image d'origine.
+    thumb(id){
+      return thumbsReady().then(set => {
+        if (!set || !set.has(id)) return window.MF_MEDIA.url(id);
+        mediaStats.thumbs++;
+        return window.MF_MEDIA.url(id + THUMB_SUFFIX).catch(() => { mediaStats.thumbFallbacks++; return window.MF_MEDIA.url(id); });
+      });
+    },
+    stats: () => ({...mediaStats, memoized:urls.size, thumbsKnown:THUMB_SET ? THUMB_SET.size : null}),
     resetStats: () => { Object.keys(mediaStats).forEach(k => mediaStats[k]=0); }
   };
+
+  /* ---------- miniatures : images allégées pour le classeur, générées une fois par l'admin ----------
+     Le manifeste « mediacfg/thumbs » liste les images qui ont une miniature (nommée <id>_t480).
+     Il est gardé sur l'appareil ; à chaque session on ne relit que son numéro de version. */
+  const THUMB_SUFFIX = "_t480", THUMB_W = 480, THUMB_DOC = "mediacfg/thumbs", THUMB_LS = "mf-thumbs-v1";
+  let THUMB_SET = null, thumbsP = null;
+  function thumbsReady(){
+    if (thumbsP) return thumbsP;
+    thumbsP = ready.then(async () => {
+      let cached = null;
+      try{ cached = JSON.parse(lsGet(THUMB_LS) || "null"); }catch(e){}
+      try{
+        const {data:head, error} = await sb.from("docs").select("v:data->v").eq("path", THUMB_DOC).maybeSingle();
+        if (error) throw error;
+        if (!head || head.v == null){ lsSet(THUMB_LS, null); THUMB_SET = new Set(); return THUMB_SET; }
+        if (!cached || cached.v !== head.v){
+          const {data:full, error:e2} = await sb.from("docs").select("data").eq("path", THUMB_DOC).maybeSingle();
+          if (e2) throw e2;
+          const d = full && full.data || {};
+          cached = {v:d.v, ids:Array.isArray(d.ids) ? d.ids : []};
+          lsSet(THUMB_LS, JSON.stringify(cached));
+        }
+      }catch(e){ /* hors ligne : on garde la dernière liste connue */ }
+      THUMB_SET = new Set(cached && Array.isArray(cached.ids) ? cached.ids : []);
+      return THUMB_SET;
+    }).catch(() => (THUMB_SET = new Set()));
+    return thumbsP;
+  }
+  mediaStats.thumbs = 0; mediaStats.thumbFallbacks = 0;
+
+  // Réduit une image (Blob) à THUMB_W de large ; null si l'original est déjà petit ou si le gain est faible.
+  async function makeThumb(blob){
+    let src, w, h;
+    try{ src = await createImageBitmap(blob); w = src.width; h = src.height; }
+    catch(e){ src = await new Promise((res, rej) => { const im = new Image(); const u = URL.createObjectURL(blob); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("image illisible")); }; im.src = u; }); w = src.naturalWidth; h = src.naturalHeight; }
+    if (!w || !h) throw new Error("image vide");
+    if (w <= THUMB_W * 1.2) { if (src.close) src.close(); return null; }
+    const tw = THUMB_W, th = Math.round(h * THUMB_W / w);
+    // réduction par paliers (meilleure netteté qu'un seul grand saut)
+    let cur = src, cw = w, ch = h;
+    while (cw / 2 >= tw){
+      const c = document.createElement("canvas"); c.width = Math.round(cw / 2); c.height = Math.round(ch / 2);
+      const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cur, 0, 0, c.width, c.height);
+      if (cur !== src) cur.width = cur.height = 0;
+      cur = c; cw = c.width; ch = c.height;
+    }
+    const out = document.createElement("canvas"); out.width = tw; out.height = th;
+    const x = out.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cur, 0, 0, tw, th);
+    if (src.close) src.close();
+    let t = await new Promise(r => out.toBlob(r, "image/webp", 0.82));
+    if (!t || t.type !== "image/webp") t = await new Promise(r => out.toBlob(r, "image/jpeg", 0.85)); // Safari n'encode pas le WebP
+    out.width = out.height = 0;
+    if (!t || t.size >= blob.size * 0.7) return null;
+    return t;
+  }
+
+  // Admin : crée les miniatures manquantes. files = fichiers locaux nommés <id>.<ext> (évite de retélécharger).
+  async function buildThumbs({files = [], allowDownload = false, dryRun = false, onProgress} = {}){
+    if (!isAdmin) throw new Error("Réservé à l'admin");
+    const {data:list, error} = await sb.storage.from("media").list("", {limit:10000});
+    if (error) throw error;
+    const objs = (list || []).filter(o => o && o.name && !o.name.endsWith(THUMB_SUFFIX) && /^image\//.test((o.metadata && o.metadata.mimetype) || ""));
+    const names = new Set((list || []).map(o => o.name));
+    const {data:cur} = await sb.from("docs").select("data").eq("path", THUMB_DOC).maybeSingle();
+    const ids = new Set(cur && cur.data && Array.isArray(cur.data.ids) ? cur.data.ids.filter(id => names.has(id + THUMB_SUFFIX)) : []);
+    const skip = new Set(cur && cur.data && Array.isArray(cur.data.skip) ? cur.data.skip.filter(id => names.has(id)) : []);  // déjà assez légères
+    const local = new Map(); [...files].forEach(f => { const id = f.name.replace(/\.[^.]+$/, ""); if (/^image\//.test(f.type || "") || /\.(webp|png|jpe?g)$/i.test(f.name)) local.set(id, f); });
+    const todo = [];
+    for (const o of objs){
+      if (ids.has(o.name) || skip.has(o.name)) continue;
+      const source = local.has(o.name) ? "local" : (await window.MF_MEDIA.has(o.name)) ? "cache" : "download";
+      todo.push({id:o.name, size:(o.metadata && o.metadata.size) || 0, source});
+    }
+    const plan = {total:objs.length, done:ids.size + skip.size, todo:todo.length,
+      download:todo.filter(t => t.source === "download").length,
+      downloadBytes:todo.filter(t => t.source === "download").reduce((s, t) => s + t.size, 0)};
+    if (dryRun) return plan;
+    const work = todo.filter(t => allowDownload || t.source !== "download");
+    let n = 0, made = 0, small = 0; const failed = [];
+    let i = 0;
+    async function worker(){
+      while (i < work.length){
+        const t = work[i++];
+        try{
+          const blob = t.source === "local" ? local.get(t.id) : await mediaBlob(t.id);
+          const th = await makeThumb(blob);
+          if (!th){ small++; skip.add(t.id); }
+          else{
+            const {error:e} = await sb.storage.from("media").upload(t.id + THUMB_SUFFIX, th, {contentType:th.type, upsert:true, cacheControl:"31536000"});
+            if (e) throw e;
+            ids.add(t.id); made++;
+            try{ const c = await caches.open(MCACHE); await c.put("/media/" + t.id + THUMB_SUFFIX, new Response(th, {headers:{"Content-Type":th.type}})); }catch(e2){}
+          }
+        }catch(e){ failed.push(t.id + " : " + (e.message || e)); }
+        n++; onProgress && onProgress(n, work.length);
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    if (made || small){
+      const v = Date.now();
+      const {error:e3} = await sb.from("docs").upsert({path:THUMB_DOC, coll:parentOf(THUMB_DOC), data:{v, w:THUMB_W, suffix:THUMB_SUFFIX, ids:[...ids].sort(), skip:[...skip].sort()}});
+      if (e3) failed.push("liste des miniatures : " + e3.message);
+      thumbsP = null; lsSet(THUMB_LS, null);
+    }
+    return {...plan, made, small, skipped:todo.length - work.length, failed};
+  }
+  window.MF_MEDIA.buildThumbs = buildThumbs;
   const ASSETAPI = {
     async upload(blob){
       const id = rnd(16);

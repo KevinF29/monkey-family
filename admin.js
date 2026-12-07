@@ -290,6 +290,44 @@
     };
     $("mfFiles").addEventListener("change", e => go([...e.target.files]));
     $("mfDir").addEventListener("change", e => go([...e.target.files]));
+    renderThumbs();
+  }
+
+  /* ---------- miniatures du classeur : des images allégées (480 px de large) pour les petites vignettes ---------- */
+  async function renderThumbs(){
+    const box = document.createElement("div"); box.id = "mfThumbs"; box.style.marginTop = "18px";
+    $("mfaBody").appendChild(box);
+    if (!window.MF_MEDIA || !MF_MEDIA.buildThumbs){ box.innerHTML = `<p class="shint">Miniatures indisponibles dans cette version.</p>`; return; }
+    box.innerHTML = `<p class="shint"><b>Miniatures du classeur</b><br>Calcul en cours…</p>`;
+    let local = [], lastMsg = "";
+    const mb = b => (b / 1e6).toFixed(1).replace(".", ",") + " Mo";
+    async function show(){
+      let plan;
+      try{ plan = await MF_MEDIA.buildThumbs({files:local, dryRun:true}); }
+      catch(err){ box.innerHTML = `<p class="shint mferr">Miniatures : ${esc(err.message || String(err))}</p>`; return; }
+      const free = plan.todo - plan.download;
+      box.innerHTML = `<p class="shint"><b>Miniatures du classeur</b><br>${plan.done} image(s) sur ${plan.total} ont déjà leur miniature.` +
+        (plan.todo ? ` Il en reste ${plan.todo} : ${free} sans téléchargement (déjà sur cet appareil ou dans tes fichiers), ${plan.download} à retélécharger (${mb(plan.downloadBytes)}).` : ` Tout est prêt.`) + `</p>` +
+        (plan.download ? `<label class="sbtn big mffile">Fournir les images d'origine (évite le téléchargement)<input type="file" id="mfThFiles" multiple accept="image/*" hidden></label>` : "") +
+        (free ? `<button type="button" class="sbtn big" id="mfThGo">Créer ${free} miniature(s) sans téléchargement</button>` : "") +
+        (plan.download ? `<button type="button" class="sbtn big" id="mfThAll">Tout créer (télécharge ${mb(plan.downloadBytes)})</button>` : "") +
+        `<div id="mfThOut">${lastMsg}</div>`;
+      const f = $("mfThFiles"); if (f) f.addEventListener("change", e => { local = local.concat([...e.target.files]); show(); });
+      const run = async allowDownload => {
+        box.querySelectorAll("button,label").forEach(b => b.setAttribute("disabled", ""));
+        const out = $("mfThOut");
+        out.innerHTML = `<p class="shint">Miniatures : <b id="mfThPct">0</b> / …</p><progress id="mfThBar" max="1" value="0" style="width:100%"></progress>`;
+        try{
+          const r = await MF_MEDIA.buildThumbs({files:local, allowDownload, onProgress:(d, n) => { $("mfThPct").textContent = d + " / " + n; $("mfThBar").max = n; $("mfThBar").value = d; }});
+          out.innerHTML = `<p class="shint"><b>Terminé.</b> ${r.made} miniature(s) créée(s), ${r.small} image(s) déjà assez légère(s).` + (r.skipped ? ` ${r.skipped} laissée(s) pour plus tard.` : "") + `</p>` +
+            (r.failed.length ? `<p class="shint mferr">${r.failed.length} erreur(s) :<br>${r.failed.slice(0, 8).map(esc).join("<br>")}</p>` : "");
+        }catch(err){ out.innerHTML = `<p class="shint mferr">Erreur : ${esc(err.message || String(err))}</p>`; }
+        lastMsg = out.innerHTML; show();
+      };
+      const g = $("mfThGo"); if (g) g.addEventListener("click", () => run(false));
+      const a = $("mfThAll"); if (a) a.addEventListener("click", () => { if (a.dataset.sure !== "1"){ a.dataset.sure = "1"; a.textContent = "Confirmer le téléchargement de " + mb(plan.downloadBytes); return; } run(true); });
+    }
+    show();
   }
 
   async function renderErrs(){
