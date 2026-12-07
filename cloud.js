@@ -417,13 +417,13 @@
   /* Un navigateur n'a qu'un abonnement aux notifications : il appartient à un seul compte (« mf-push-uid »).
      Passer sur un autre compte de l'appareil ne le lui prend pas ; il faut les réactiver depuis ce compte. */
   const PUSH_UID = "mf-push-uid";
-  const pushMine = () => { const o = lsGet(PUSH_UID); return !o || o === session.user.id; };
+  const pushMine = () => { const o = lsGet(PUSH_UID); return !o || (!!session && o === session.user.id); };
   window.MF_PUSH = {
     supported: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && !!CFG.vapid,
     ios: () => /iphone|ipad|ipod/i.test(navigator.userAgent),
     standalone: () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true,
     async current(){ try{ const r = await within(navigator.serviceWorker.ready, 6000, null); return r ? await within(r.pushManager.getSubscription(), 6000, null) : null; }catch(e){ return null; } },
-    async isOn(){ return Notification.permission === "granted" && !pushOff() && pushMine() && !!(await this.current()); },
+    async isOn(){ await ready; return Notification.permission === "granted" && !pushOff() && pushMine() && !!(await this.current()); },
     async enable(){
       const perm = await Notification.requestPermission();
       if (perm !== "granted") throw new Error(perm === "denied" ? "denied" : "dismissed");
@@ -435,6 +435,7 @@
       return true;
     },
     async disable(){
+      await ready;
       if (!pushMine()) return;  // elles appartiennent à un autre compte de l'appareil : on n'y touche pas
       setPushOff(true);
       const sub = await this.current(); if (!sub) return;

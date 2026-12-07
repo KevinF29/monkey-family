@@ -71,7 +71,8 @@
       return;
     }
     const refresh = async () => { sw.checked = P.isOn ? await P.isOn() : Notification.permission === "granted" && !!(await P.current()); syncNotif(); };
-    await refresh();
+    // ne bloque pas le branchement de l'interrupteur si l'état ne peut pas être lu (ex. : connexion pas encore prête)
+    refresh().catch(() => { sw.checked = false; syncNotif(); });
     if (Notification.permission === "denied") say("Bloquées dans les réglages du navigateur : autorise-les pour ce site.");
     let busyP = false;
     sw.addEventListener("change", async () => {
