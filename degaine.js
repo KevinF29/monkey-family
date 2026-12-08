@@ -138,7 +138,8 @@ const CSS=`
 .dg-sd .dg-big{max-width:420px;pointer-events:auto}
 .dg-sd .dg-lite{pointer-events:auto}
 /* résultat */
-.dg-ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(24,8,2,.82)}
+.dg-ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(24,8,2,.82);overflow-y:auto;overscroll-behavior:contain}
+.dg-ov>.dg-card{margin:auto}   /* écran bas : la carte défile au lieu d'être coupée */
 .dg-card{width:min(420px,100%);background:#4a2208;border:2px solid #ffcf4a;border-radius:20px;padding:18px 16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.5);animation:dgPop .4s both}
 .dg-card h3{margin:0;font:400 26px "Titan One",sans-serif;color:#ffcf4a}
 .dg-card p{margin:0}
@@ -177,6 +178,7 @@ const CSS=`
 @keyframes dgBang{from{transform:scale(1.6);opacity:.3}to{transform:none;opacity:1}}
 @keyframes dgShake{0%,100%{translate:0 0}50%{translate:0 -6px}}
 @media(max-height:640px){.dg-logo{height:52px}}
+@media(max-height:520px){.dg-ov{padding:10px}.dg-card{gap:6px;padding:12px 14px}.dg-card h3{font-size:22px}.dg-card .dg-char{height:72px}.dg-rvimg{height:96px}.dg-card .dg-big{min-height:46px;margin-top:4px}}
 @media(max-height:520px){.dg-sdc{gap:6px;min-height:0}.dg-cb{height:clamp(64px,22svh,110px)}.dg-emo{font-size:56px}.dg-say{font-size:30px}
  .dg-sd.go .dg-say{font-size:64px}.dg-sd .dg-ms{font-size:42px}.dg-sd .dg-big{min-height:46px;margin-top:4px}.dg-sdp{font-size:13.5px}}
 @media(prefers-reduced-motion:reduce){.dg-toast,.dg-panel,.dg-ban{transition:none}.dg-card,.dg-char,.dg-sd .dg-say,.dg-sd .dg-cb{animation:none!important}.dg-big:active{transform:none}}

@@ -123,7 +123,8 @@ const CSS=`
 .du-bd{padding:0 12px 10px 12px;font-size:13.5px}
 .du-bd p{margin:2px 0}
 /* résultat */
-.du-ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,4,2,.82)}
+.du-ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,4,2,.82);overflow-y:auto;overscroll-behavior:contain}
+.du-ov>.du-card{margin:auto}   /* écran bas : la carte défile au lieu d'être coupée */
 .du-card{width:min(400px,100%);background:#3a0e0a;border:2px solid #ffd23f;border-radius:20px;padding:18px 16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.5);animation:duPop .4s both}
 .du-card h3{margin:0;font:400 26px "Titan One",sans-serif;color:#ffd23f}
 .du-vs{display:flex;align-items:center;justify-content:center;gap:14px;width:100%}
@@ -171,6 +172,7 @@ const CSS=`
 @keyframes duWin{0%{transform:scale(.7)}60%{transform:scale(1.25)}100%{transform:scale(1.1)}}
 @keyframes duWinR{0%{transform:scaleX(-1) scale(.7)}60%{transform:scaleX(-1) scale(1.25)}100%{transform:scaleX(-1) scale(1.1)}}
 @media(max-height:640px){.du-logo{height:52px}}
+@media(max-height:520px){.du-ov{padding:10px}.du-card{gap:6px;padding:12px 14px}.du-card h3{font-size:22px}.du-h,.du-hi{height:60px}.du-h{font-size:44px}.du-char{height:72px;margin-bottom:0}.du-rvimg{height:96px}.du-big{min-height:46px;margin-top:4px}}
 @media(prefers-reduced-motion:reduce){.du-toast,.du-panel,.du-ban{transition:none}.du-card,.du-h.shake,.du-h.win{animation:none}.du-mv button.on,.du-big:active{transform:none}}
 `;
 
