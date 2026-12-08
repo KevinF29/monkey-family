@@ -2,6 +2,8 @@
    On défie un pote : mise 5, 10, 25 ou 50 🍌 (retirée tout de suite) et un coup secret. Le pote reçoit une invitation
    (notification + bandeau dans l'appli) et a 6 h pour accepter en jouant son coup, ou refuser. Une seule manche, le gagnant rafle tout ;
    égalité → on rejoue (6 h de nouveau, forfait pour celui qui ne joue pas). 3 duels lancés par jour.
+   Revanche « quitte ou double » (08/12/2026) : le perdant a 1 h pour redemander le même duel à double mise (mf_duel_revenge) ;
+   une seule fois, hors limite du jour, le gagnant accepte ou refuse comme un défi normal.
    Présence : l'appli signale au serveur chaque minute qu'elle est affichée (mf_duel_ping) → « en ligne » pendant 2 min.
    Tout se passe sur le serveur (mf_duel_*, supabase-duel.sql). Jeu de l'Arène, toujours là.
    Visible par l'admin seulement tant que le jeu n'est pas ouvert (« ? » → « Ouvrir à tous les joueurs »). Pas d'image : tout est en emoji / CSS. */
@@ -11,7 +13,10 @@
 const LOGO="packs/duel-logo.webp";   // logo de Kévin (01/12/2026) ; sans lui, titre en texte
 /* visuels de Kévin (ChatGPT, 01/12/2026) ; une image qui ne charge pas est remplacée par l'emoji */
 const ART={fond:"packs/duel-fond.webp",1:"packs/duel-pierre.webp",2:"packs/duel-feuille.webp",3:"packs/duel-ciseaux.webp",
- gagne:"packs/duel-gagne.webp",perdu:"packs/duel-perdu.webp",defi:"packs/duel-defi.webp",vide:"packs/duel-vide.webp"};
+ gagne:"packs/duel-gagne.webp",perdu:"packs/duel-perdu.webp",defi:"packs/duel-defi.webp",vide:"packs/duel-vide.webp",
+ revanche:"packs/duel-revanche.webp"};   // singe blessé qui demande sa revanche (08/12/2026 ; sans elle : singe du défi)
+const revArt=cls=>artImg("revanche",cls,artImg("defi",cls,"🩹"));
+const REVT="Demande de revanche, Quitte ou double";
 const ARTOK={};   // image chargée ?
 function preload(){Object.entries(ART).forEach(([k,u])=>{if(k in ARTOK)return;ARTOK[k]=false;const i=new Image();
  i.onload=()=>{ARTOK[k]=true;if(k==="fond"&&root)root.classList.add("du-bg");else if(root&&!root.hidden&&S&&!busy&&!document.querySelector(".du-ov"))render();};i.src=u;});}
@@ -21,7 +26,8 @@ const MV={1:{e:"✊",n:"Pierre"},2:{e:"✋",n:"Feuille"},3:{e:"✌️",n:"Ciseau
 const ERR={duel_closed:"Le Duel n'est pas ouvert en ce moment.",duel_bad:"Choix impossible.",duel_who:"Ce pote ne peut pas être défié.",
  duel_busy:"Vous avez déjà un duel en cours tous les deux.",duel_limit:"Tu as déjà lancé tes duels du jour : reviens demain !",
  duel_poor:"Pas assez de bananes pour cette mise.",duel_none:"Ce duel n'existe plus.",duel_over:"Ce duel est déjà terminé.",
- duel_wait:"Tu as déjà joué : on attend l'autre.",not_member:"Ton accès est en pause."};
+ duel_wait:"Tu as déjà joué : on attend l'autre.",not_member:"Ton accès est en pause.",
+ duel_rev_no:"Pas de revanche possible pour ce duel.",duel_rev_asked:"La revanche de ce duel a déjà été demandée.",duel_rev_late:"Trop tard : la revanche se demande dans l'heure qui suit le duel."};
 const errText=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:"Connexion impossible : réessaie dans un instant.";};
 const rpc=(n,a)=>window.MF_RPC(n,a||{});
 const dur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);return h?`${h} h ${String(m).padStart(2,"0")}`:`${Math.max(1,m)} min`;};
@@ -96,6 +102,11 @@ const CSS=`
 .du-hist .v.w{color:#8ff0a8}.du-hist .v.l{color:#ffab98}
 .du-hist small{display:block;font-size:11.5px;color:#d8b0a0}
 .du-eye{margin:0;padding:6px 10px;border-radius:10px;background:rgba(90,40,160,.45);border:1px dashed #c9a6ff;font-size:13.5px;color:#f1e6ff}
+.du-rtag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#ffd23f;color:#3b1408;font-size:11px;font-weight:700;vertical-align:1px;white-space:nowrap}
+.du-card .du-lite{width:100%}
+.du-revq{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.du-rvimg{display:block;height:clamp(110px,20svh,160px);width:auto;max-width:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));animation:duPop .45s both}
+.du-revt{margin:0;font:400 21px/1.15 "Titan One",sans-serif;color:#ffd23f;text-shadow:0 2px 0 #7a1e10}
 .du-god{display:block;margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid rgba(255,210,63,.45);color:#ffd23f;font:400 15px/1.35 "Titan One",sans-serif;letter-spacing:.2px}
 /* classement */
 .du-rank{list-style:none;margin:0;padding:0;display:grid;gap:4px}
@@ -165,7 +176,7 @@ const CSS=`
 
 /* ---------- état ---------- */
 let root=null,USER=null,ADMIN=false,CAN=false,S=null,PING=null,skew=0,busy=false,poll=0;
-const pick={to:null,stake:null,move:null},ans={};   // ans[id] = coup choisi pour un duel à jouer
+const pick={to:null,stake:null,move:null},ans={},rv={};   // rv[id] = coup choisi pour une revanche   // ans[id] = coup choisi pour un duel à jouer
 const $=s=>root.querySelector(s);
 const nowS=()=>Date.now()+skew;
 function take(info){if(!info)return;S=info;if(info.now)skew=+info.now-Date.now();try{if(info.state&&window.MF_APPLY)window.MF_APPLY(info.state);}catch(e){}}
@@ -179,7 +190,7 @@ function mvButtons(sel,attr,dis){return `<div class="du-mv" role="group" aria-la
   `<button type="button" ${attr}="${m}" class="${sel===m?"on":""}" aria-pressed="${sel===m}"${dis?" disabled":""}><span class="e" aria-hidden="true">${artImg(m,"",MV[m].e)}</span>${MV[m].n}</button>`).join("")}</div>`;}
 function turnHTML(){const L=(S.live||[]).filter(myTurn);if(!L.length)return "";
  return `<div class="du-box hot"><h3>À toi de jouer !<small>${L.length} duel${L.length>1?"s":""}</small></h3>${L.map(d=>{const m=ans[d.id]||null,inv=d.status==="invite";
-  return `<div class="du-d"><div class="du-dh"><b>${inv?`${artImg("defi","du-av","⚔️ ")}${esc(d.name)} te défie !`:`🔁 Égalité contre ${esc(d.name)} : on rejoue`}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
+  return `<div class="du-d">${inv&&d.rev?`<div class="du-revq">${revArt("du-rvimg")}<p class="du-revt">Demande de revanche,<br>Quitte ou double</p></div>`:""}<div class="du-dh"><b>${inv?(d.rev?`${esc(d.name)} veut sa revanche`:`${artImg("defi","du-av","⚔️ ")}${esc(d.name)} te défie !`):`🔁 Égalité contre ${esc(d.name)} : on rejoue`}${d.rev&&!inv?`<span class="du-rtag">Revanche</span>`:""}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
    <span class="du-tm">${inv?"Réponds":"Rejoue"} avant ${esc(dur(+d.dueAt-nowS()))}${inv?"":` · manche ${esc(d.round)}`}${!inv&&d.hisDone?` · ${esc(d.name)} a déjà rejoué`:""}</span>
    ${!inv&&(d.rounds||[]).length?`<span class="du-sub">Avant : ${(d.rounds||[]).map(r=>`${hand(d.me_a?r.a:r.b)} contre ${hand(d.me_a?r.b:r.a)}`).join(" · ")}</span>`:""}
    ${d.his&&MV[d.his]?(()=>{const win=d.his%3+1;   // coup qui bat le sien (pierre→feuille, feuille→ciseaux, ciseaux→pierre)
@@ -189,9 +200,18 @@ function turnHTML(){const L=(S.live||[]).filter(myTurn);if(!L.length)return "";
    ${inv?`<button type="button" class="du-lite" data-no="${d.id}"${busy?" disabled":""}>Refuser</button>`:""}</div></div>`;}).join("")}</div>`;}
 function waitHTML(){const L=(S.live||[]).filter(d=>!myTurn(d));if(!L.length)return "";
  return `<div class="du-box"><h3>En attente<small>${L.length}</small></h3>${L.map(d=>{const inv=d.status==="invite";
-  return `<div class="du-d"><div class="du-dh"><b>${inv?`En attente de ${esc(d.name)}`:`${esc(d.name)} doit rejouer`}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
+  return `<div class="du-d"><div class="du-dh"><b>${inv?`En attente de ${esc(d.name)}`:`${esc(d.name)} doit rejouer`}${d.rev?`<span class="du-rtag">Revanche</span>`:""}</b><span class="du-stk">${esc(d.stake)} 🍌</span></div>
    <div class="du-row"><span class="du-sub">Ton coup secret : ${hand(d.mine)} ${MV[d.mine]?MV[d.mine].n:""}${inv?"":` · manche ${esc(d.round)}`}<br><span class="du-tm">${inv?"Invitation valable encore":"Forfait pour lui dans"} ${esc(dur(+d.dueAt-nowS()))}</span></span>
    ${inv?`<button type="button" class="du-lite" data-cancel="${d.id}"${busy?" disabled":""}>Retirer</button>`:""}</div></div>`;}).join("")}</div>`;}
+/* revanches possibles : duels perdus il y a moins d'1 h (S.revs) */
+function revHTML(){const L=(S.revs||[]).filter(d=>+d.revUntil>nowS());if(!L.length)return "";
+ return `<div class="du-box hot" id="duRev"><h3>Quitte ou double !<small>${L.length>1?`${L.length} revanches`:"revanche"}</small></h3>${L.map(d=>{const m=rv[d.id]||null,st=2*d.stake,poor=st>bananas(),
+   f=(S.friends||[]).find(x=>x.uid===d.other),taken=f&&f.busy,off=busy||poor||taken;
+  return `<div class="du-d"><div class="du-dh"><b>🔁 Revanche contre ${esc(d.name)}</b><span class="du-stk">${esc(st)} 🍌</span></div>
+   <span class="du-tm">Tu as perdu ${esc(d.stake)} 🍌 · revanche à demander avant ${esc(dur(+d.revUntil-nowS()))}</span>
+   ${mvButtons(m,`data-rva="${d.id}" data-m`,off)}
+   <button type="button" class="du-big" data-rvgo="${d.id}" style="margin-top:0"${!m||off?" disabled":""}>${taken?"Vous avez déjà un duel en cours":poor?`Il te faut ${esc(st)} 🍌`:m?`Revanche : ${MV[m].e} ${MV[m].n} (−${esc(st)} 🍌)`:"Choisis ton coup"}</button>
+   <span class="du-sub">Mise doublée, ne compte pas dans tes duels du jour. ${esc(d.name)} a ${esc(Math.round((+S.waitMin||360)/60))} h pour accepter ou refuser (mise rendue s'il refuse). Une seule revanche.</span></div>`;}).join("")}</div>`;}
 function friendLine(f){const h=(+f.w||0)+(+f.l||0)?` · toi ${+f.w||0}-${+f.l||0}`:"";   // face-à-face : mes victoires - mes défaites
  if(f.busy)return {t:(online(f)?"en ligne · duel en cours":"duel en cours")+h,live:false};if(online(f))return {t:"en ligne"+h,live:true};
  return {t:(f.seen?`vu ${ago(nowS()-+f.seen)}`:"pas encore vu")+h,live:false};}
@@ -216,7 +236,7 @@ function launchHTML(){const F=S.friends||[],left=(+S.perDay||3)-(+S.today||0),ba
 function histLine(d){const me=S.me_uid,win=d.winner===me,ties=(d.rounds||[]).length-1;
  if(d.status==="done"){const last=(d.rounds||[]).slice(-1)[0],mine=last?(d.me_a?last.a:last.b):d.mine,his=last?(d.me_a?last.b:last.a):d.his;
   const how=d.forfeit?(win?"par forfait":"forfait"):`${hand(mine)} contre ${hand(his)}`;
-  return `<li><span aria-hidden="true">${win?"🏆":"💥"}</span><span>${win?"Victoire":"Défaite"} contre <b>${esc(d.name)}</b><small>${how}${ties>0&&!d.forfeit?` · après ${ties} égalité${ties>1?"s":""}`:""} · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v ${win?"w":"l"}">${win?"+":"−"}${esc(win?2*d.stake:d.stake)} 🍌</span></li>`;}
+  return `<li><span aria-hidden="true">${win?"🏆":"💥"}</span><span>${win?"Victoire":"Défaite"} contre <b>${esc(d.name)}</b>${d.rev?`<span class="du-rtag">Revanche</span>`:""}<small>${how}${ties>0&&!d.forfeit?` · après ${ties} égalité${ties>1?"s":""}`:""} · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v ${win?"w":"l"}">${win?"+":"−"}${esc(win?2*d.stake:d.stake)} 🍌</span></li>`;}
  const t=d.status==="declined"?(d.me_a?`${esc(d.name)} a refusé`:`Tu as refusé ${esc(d.name)}`):d.status==="cancelled"?(d.me_a?`Duel retiré (${esc(d.name)})`:`${esc(d.name)} a retiré son duel`):`Expiré avec ${esc(d.name)}`;
  return `<li><span aria-hidden="true">${d.status==="expired"?"⌛":"↩️"}</span><span>${t}<small>mise rendue · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v">0 🍌</span></li>`;}
 /* ---------- classement des duellistes (mf_duel_board) ---------- */
@@ -251,7 +271,7 @@ function histHTML(){const H=S.hist||[],st=S.stats||{};
 function render(){if(!root||!S)return;
  $("#duBan").textContent=S.state?S.state.bananas:"…";$("#duDay").textContent=`${S.today||0}/${S.perDay||3}`;
  const y=$("#duMain").scrollTop;
- $("#duMain").innerHTML=turnHTML()+launchHTML()+waitHTML()+boardHTML()+histHTML();
+ $("#duMain").innerHTML=turnHTML()+revHTML()+launchHTML()+waitHTML()+boardHTML()+histHTML();
  $("#duMain").scrollTop=y;
  if(ADMIN){const o=$("#duOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
   $("#duState").textContent=S.open?"Le Duel est ouvert à tous les joueurs (jeu de l'Arène, toujours là).":"Le Duel est visible par toi seulement.";}
@@ -281,14 +301,17 @@ function showResult(d){
   :d.status==="expired"&&(d.rounds||[]).length?`Personne n'a rejoué à temps contre ${esc(d.name)} : duel annulé, ta mise t'est rendue.`
   :d.me_a?`${esc(d.name)} n'a pas répondu à temps. Tes ${esc(d.stake)} 🍌 te sont rendues.`:`Le duel de ${esc(d.name)} a expiré.`;
  if(d.status==="done"&&!win&&d.oa)resTxt+=`<span class="du-god">« ${esc(godLine())} »</span>`;   // défaite contre l'admin
- const title=d.status==="done"?(win?"Victoire !":"Défaite…"):"Duel annulé";
+ const title=d.status==="done"?(d.rev?(win?"Revanche gagnée !":"Revanche perdue…"):(win?"Victoire !":"Défaite…")):d.rev?"Revanche annulée":"Duel annulé";
+ const canRev=d.status==="done"&&!win&&+d.revUntil>nowS();   // perdant : revanche quitte ou double proposée
  o.innerHTML=`<div class="du-card"><h3 id="duT">${anim?"Duel !":esc(title)}</h3>${anim?body:`${artImg(d.status==="done"?(win?"gagne":"perdu"):"vide","du-char",`<div class="du-h" aria-hidden="true">${d.status==="done"?(win?"🏆":"💥"):"↩️"}</div>`)}<p>${resTxt}</p>`}
-  <button type="button" class="du-big" id="duOk"${anim?" hidden":""}>Continuer</button></div>`;
+  ${canRev?`<button type="button" class="du-big" id="duRv"${anim?" hidden":""}>🔁 Revanche quitte ou double · ${esc(2*d.stake)} 🍌</button>`:""}
+  <button type="button" class="${canRev?"du-lite":"du-big"}" id="duOk"${anim?" hidden":""}>${canRev?"Non merci":"Continuer"}</button></div>`;
  root.appendChild(o);
- const ok=o.querySelector("#duOk");
- const done=()=>{o.remove();rpc("mf_duel_seen",{p_id:d.id}).then(x=>{take(x);render();},()=>{S.results=(S.results||[]).filter(x=>x.id!==d.id);render();});};
- ok.addEventListener("click",done);
- if(!anim){ok.focus({preventScroll:true});return;}
+ const ok=o.querySelector("#duOk"),rvb=o.querySelector("#duRv");
+ const done=then=>{o.remove();rpc("mf_duel_seen",{p_id:d.id}).then(x=>{take(x);render();},()=>{S.results=(S.results||[]).filter(x=>x.id!==d.id);render();}).then(()=>{if(then)then();});};
+ ok.addEventListener("click",()=>done());
+ if(rvb)rvb.addEventListener("click",()=>done(()=>{const b=$("#duRev");if(b)b.scrollIntoView({block:"start",behavior:"smooth"});toast("Choisis ton coup pour la revanche !");}));
+ if(!anim){(rvb||ok).focus({preventScroll:true});return;}
  const say=o.querySelector("#duSay"),reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,step=reduce?150:500;
  const words=["Pierre…","Feuille…","Ciseaux !"];let i=0;
  const finish=()=>{if(!o.isConnected||o.dataset.fin)return;o.dataset.fin="1";
@@ -297,10 +320,10 @@ function showResult(d){
   a.classList.add(win?"win":"lose");b.classList.add(win?"lose":"win");
   say.hidden=true;
   o.querySelector("#duT").textContent=title;const r=o.querySelector("#duRes");r.innerHTML=artImg(win?"gagne":"perdu","du-char","")+resTxt;r.hidden=false;
-  ok.hidden=false;ok.focus({preventScroll:true});vib(win?[40,60,40]:80);};
+  ok.hidden=false;if(rvb)rvb.hidden=false;(rvb||ok).focus({preventScroll:true});vib(win?[40,60,40]:80);};
  const tick=()=>{if(!o.isConnected||o.dataset.fin)return;i++;if(i<words.length){say.textContent=words[i];setTimeout(tick,step);}else setTimeout(finish,step*.6);};
  setTimeout(tick,step);
- o.addEventListener("click",e=>{if(e.target!==ok)finish();});   // toucher l'écran = voir tout de suite
+ o.addEventListener("click",e=>{if(e.target!==ok&&e.target!==rvb)finish();});   // toucher l'écran = voir tout de suite
 }
 
 /* ---------- actions ---------- */
@@ -315,6 +338,8 @@ function challenge(){const f=(S.friends||[]).find(x=>x.uid===pick.to);if(!f||!pi
  act("mf_duel_challenge",{p_to:pick.to,p_stake:pick.stake,p_move:pick.move},()=>{pick.to=null;pick.move=null;return `Défi envoyé à ${n} pour ${st} 🍌 !`;});}
 function play(id){const m=ans[id];if(!m)return;
  act("mf_duel_play",{p_id:id,p_move:m},()=>{delete ans[id];const d=(S.live||[]).find(x=>x.id===id);return d?(d.status==="play"&&d.round>1&&d.mine==null?"Égalité ! Rejouez…":"Coup joué : on attend l'autre."):"";});}
+function revenge(id){const m=rv[id],d=(S.revs||[]).find(x=>x.id===id);if(!m||!d)return;const n=d.name,st=2*d.stake;
+ act("mf_duel_revenge",{p_id:id,p_move:m},()=>{delete rv[id];return `Revanche demandée à ${n} pour ${st} 🍌 !`;});}
 let tt=0;function toast(m){if(!m)return;const e=$(".du-toast");e.textContent=m;e.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("on"),3500);}
 function panel(o){$("#duPanel").classList.toggle("open",o);$("#duTog").setAttribute("aria-expanded",String(o));}
 async function adm(a,m){try{take(await rpc("mf_duel_admin",{p_action:a}));render();if(m)toast(m);}catch(e){toast(errText(e));}}
@@ -339,6 +364,7 @@ function build(){
    <li><b>Une seule manche</b> : ✊ bat ✌️, ✌️ bat ✋, ✋ bat ✊. Le gagnant <b>rafle les deux mises</b>.</li>
    <li><b>Égalité</b> : on rejoue, chacun a de nouveau 6 h. Celui qui ne rejoue pas à temps perd par <b>forfait</b> ; si aucun ne rejoue, le duel est annulé et chacun récupère sa mise.</li>
    <li><b>3 duels lancés par jour</b>, un seul duel à la fois entre deux mêmes potes. Relever un défi ne compte pas.</li>
+   <li><b>Revanche quitte ou double</b> 🔁 : tu as perdu ? Pendant <b>1 h</b>, tu peux redemander le duel au gagnant pour <b>le double de la mise</b> (10 🍌 perdues → revanche à 20 🍌). Elle ne compte pas dans tes 3 duels du jour. Le gagnant a 6 h pour accepter ou refuser (ta mise t'est rendue). <b>Une seule revanche</b> par duel.</li>
    <li><b>Classement</b> : les duellistes sont classés selon les bananes gagnées ou perdues en duel. Touche un joueur pour voir ses séries, son plus gros gain et ton bilan contre lui. Ses coups, eux, restent secrets.</li>
    <li>Le point vert 🟢 : ce pote a l'appli ouverte en ce moment (vu il y a moins de 2 min). Les notifications de duel suivent le réglage « enchères ».</li>
   </ul>
@@ -366,6 +392,8 @@ function build(){
   else if(b.id==="duGo")challenge();
   else if(D.ans){ans[+D.ans]=+D.m;vib(10);render();}
   else if(D.go)play(+D.go);
+  else if(D.rva){rv[+D.rva]=+D.m;vib(10);render();}
+  else if(D.rvgo)revenge(+D.rvgo);
   else if(D.no){const d=(S.live||[]).find(x=>x.id===+D.no);if(d&&window.confirm(`Refuser le duel de ${d.name} ?`))act("mf_duel_decline",{p_id:+D.no},"Duel refusé.");}
   else if(D.row){openRow=openRow===D.row?null:D.row;render();}
   else if(D.dare){pick.to=D.dare;openRow=null;render();const g=root.querySelector(`[data-to="${window.CSS&&window.CSS.escape?window.CSS.escape(D.dare):D.dare}"]`);if(g)g.scrollIntoView({block:"center",behavior:"smooth"});toast("Choisis ta mise et ton coup !");}
@@ -392,7 +420,7 @@ function hideBanner(){if(banEl){banEl.classList.remove("on");clearTimeout(banT);
 function banner(inv){
  css();
  if(!banEl){banEl=document.createElement("div");banEl.className="du-ban";banEl.setAttribute("role","alert");document.body.appendChild(banEl);}
- banEl.innerHTML=`<span class="i" aria-hidden="true">${artImg("defi","","⚔️")}</span><p><b>${esc(inv.name)}</b> te défie en duel pour <b>${esc(inv.stake)} 🍌</b> !<br><small>Réponds avant ${esc(dur(+inv.dueAt-nowS()))}</small></p>
+ banEl.innerHTML=`<span class="i" aria-hidden="true">${inv.rev?revArt(""):artImg("defi","","⚔️")}</span><p>${inv.rev?`<b>${REVT}</b><br>${esc(inv.name)} · ${esc(inv.stake)} 🍌`:`<b>${esc(inv.name)}</b> te défie en duel pour <b>${esc(inv.stake)} 🍌</b> !`}<br><small>Réponds avant ${esc(dur(+inv.dueAt-nowS()))}</small></p>
   <button type="button" class="go">Voir</button><button type="button" class="x" aria-label="Plus tard">✕</button>`;
  banEl.querySelector(".go").onclick=()=>{hideBanner();open();};
  banEl.querySelector(".x").onclick=hideBanner;
@@ -408,7 +436,7 @@ async function ping(){clearTimeout(pingT);
     const seen=shownInv(),fresh=(PING.invites||[]).filter(x=>!seen.includes(x.id));
     if(fresh.length&&(!root||root.hidden)){banner(fresh[fresh.length-1]);}
     if(fresh.length){try{localStorage.setItem(INV_KEY,JSON.stringify(seen.concat(fresh.map(x=>x.id)).slice(-50)));}catch(e){}}
-    const sig=JSON.stringify([(PING.invites||[]).map(x=>x.id),PING.turn,PING.results]);
+    const sig=JSON.stringify([(PING.invites||[]).map(x=>x.id),PING.turn,PING.results,PING.revs]);
     if(sig!==lastSig){lastSig=sig;try{window.MF_CASINO&&window.MF_CASINO.refreshGame("duel");}catch(e){}}}}
   catch(e){}
   pinging=false;if(again){again=false;return ping();}}
@@ -432,9 +460,10 @@ function reg(){
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12L12 12"/><path d="M20 4L8.12 15.88"/><path d="M14.8 14.8L20 20"/></svg>`,
   status:async()=>{const P=PING||await rpc("mf_duel_ping").then(x=>(PING=x),()=>null);if(!P||P.open===false)return null;
    const inv=(P.invites||[]).length,turn=+P.turn||0,res=+P.results||0;
-   if(inv)return {line:inv>1?`${inv} potes te défient en duel !`:`${P.invites[0].name} te défie pour ${P.invites[0].stake} 🍌 !`,pre:"Réponds avant ",in:Math.min(...P.invites.map(x=>+x.dueAt))-nowS(),hot:true};
+   if(inv)return {line:inv>1?`${inv} potes te défient en duel !`:P.invites[0].rev?`${P.invites[0].name} demande sa revanche (${P.invites[0].stake} 🍌) !`:`${P.invites[0].name} te défie pour ${P.invites[0].stake} 🍌 !`,pre:"Réponds avant ",in:Math.min(...P.invites.map(x=>+x.dueAt))-nowS(),hot:true};
    if(turn)return {line:"Égalité : à toi de rejouer !",hot:true};
    if(res)return {line:"Résultat de duel à voir !",hot:true};
+   if(+P.revs)return {line:"Revanche quitte ou double possible !",hot:true};
    return {line:"Défie un pote à pierre-feuille-ciseaux",hot:false};}});
  if(location.hash==="#duel"){try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}open();}
 }

@@ -4,6 +4,8 @@
    le plus vite possible. Le pote a 6 h pour relever le défi et jouer son face-à-face (même délai), ou refuser.
    Meilleur temps = victoire (le gagnant rafle les deux mises) ; toucher avant le signal ou en moins de 100 ms = faux départ = défaite ;
    rien dans les 2 s = trop lent (2 000 ms) ; quitter un face-à-face lancé = faux départ ; deux faux départs ou même temps = nul.
+   Revanche « quitte ou double » (08/12/2026) : le perdant a 1 h pour redemander le duel à double mise (mf_deg_revenge, il joue son
+   face-à-face aussitôt) ; une seule fois, hors limite du jour, le gagnant relève ou refuse comme un défi normal.
    3 duels lancés par jour. Tout se décide sur le serveur (mf_deg_*, supabase-degaine.sql). Jeu de l'Arène, toujours là.
    Visible par l'admin seulement tant que le jeu n'est pas ouvert (« ? » → « Ouvrir à tous les joueurs »). */
 (function(){
@@ -13,7 +15,9 @@
 const ART={logo:["packs/degaine-logo.webp"],fond:["packs/degaine-fond.webp","packs/duel-fond.webp"],
  cowboy:["packs/degaine-cowboy.webp"],tir:["packs/degaine-tir.webp"],tot:["packs/degaine-tot.webp"],
  gagne:["packs/degaine-gagne.webp","packs/duel-gagne.webp"],perdu:["packs/degaine-perdu.webp","packs/duel-perdu.webp"],
- defi:["packs/degaine-defi.webp","packs/duel-defi.webp"],vide:["packs/degaine-vide.webp","packs/duel-vide.webp"]};
+ defi:["packs/degaine-defi.webp","packs/duel-defi.webp"],vide:["packs/degaine-vide.webp","packs/duel-vide.webp"],
+ revanche:["packs/degaine-revanche.webp","packs/duel-revanche.webp","packs/degaine-defi.webp","packs/duel-defi.webp"]};   // singe blessé qui demande sa revanche (08/12/2026)
+const REVT="Demande de revanche, Quitte ou double";
 const ARTOK={};   // clé → adresse de l'image qui a chargé (ou false)
 function preload(){Object.entries(ART).forEach(([k,L])=>{if(k in ARTOK)return;ARTOK[k]=false;
  const tryI=i=>{if(i>=L.length)return;const im=new Image();im.onload=()=>{ARTOK[k]=L[i];
@@ -26,7 +30,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const ERR={deg_closed:"La Dégaine n'est pas ouverte en ce moment.",deg_bad:"Choix impossible.",deg_who:"Ce pote ne peut pas être provoqué.",
  deg_busy:"Vous avez déjà une Dégaine en cours tous les deux.",deg_limit:"Tu as déjà lancé tes duels du jour : reviens demain !",
  deg_poor:"Pas assez de bananes pour cette mise.",deg_none:"Ce duel n'existe plus.",deg_over:"Ce duel est déjà terminé.",
- deg_shot:"Tu as déjà tiré dans ce duel.",not_member:"Ton accès est en pause."};
+ deg_shot:"Tu as déjà tiré dans ce duel.",not_member:"Ton accès est en pause.",
+ deg_rev_no:"Pas de revanche possible pour ce duel.",deg_rev_asked:"La revanche de ce duel a déjà été demandée.",deg_rev_late:"Trop tard : la revanche se demande dans l'heure qui suit le duel."};
 const errText=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:"Connexion impossible : réessaie dans un instant.";};
 const rpc=(n,a)=>window.MF_RPC(n,a||{});
 const dur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);return h?`${h} h ${String(m).padStart(2,"0")}`:`${Math.max(1,m)} min`;};
@@ -104,6 +109,11 @@ const CSS=`
 .dg-nm{font-size:14.5px;line-height:1.3}
 .dg-nm small{display:block;font-size:12px;font-weight:700;color:#d8b898}
 .dg-tag{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:#5a2a0a;color:#ffcf4a;font-size:11px;font-weight:700;vertical-align:1px}
+.dg-rtag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#ffcf4a;color:#3b1a06;font-size:11px;font-weight:700;vertical-align:1px;white-space:nowrap}
+.dg-card .dg-lite{width:100%}
+.dg-revq{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.dg-rvimg{display:block;height:clamp(110px,20svh,160px);width:auto;max-width:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));animation:dgPop .45s both}
+.dg-revt{margin:0;font:400 21px/1.15 "Titan One",sans-serif;color:#ffcf4a;text-shadow:0 2px 0 #6a1e00}
 .dg-tag.k{background:#ffcf4a;color:#3b1a06}
 .dg-bd{padding:0 12px 10px 12px;font-size:13.5px}
 .dg-bd p{margin:2px 0}
@@ -186,7 +196,7 @@ const myTurn=d=>d.status==="invite"&&!d.me_a&&!d.started;
 /* ---------- morceaux d'écran ---------- */
 function turnHTML(){const L=(S.live||[]).filter(myTurn);if(!L.length)return "";
  return `<div class="dg-box hot"><h3>On te provoque !<small>${L.length} duel${L.length>1?"s":""}</small></h3>${L.map(d=>`<div class="dg-d">
-  <div class="dg-dh"><b>${artImg("defi","dg-av","🤠 ")}${esc(d.name)} te provoque en duel !</b><span class="dg-stk">${esc(d.stake)} 🍌</span></div>
+  ${d.rev?`<div class="dg-revq">${artImg("revanche","dg-rvimg","🩹")}<p class="dg-revt">Demande de revanche,<br>Quitte ou double</p></div>`:""}<div class="dg-dh"><b>${d.rev?`${esc(d.name)} veut sa revanche`:`${artImg("defi","dg-av","🤠 ")}${esc(d.name)} te provoque en duel !`}</b><span class="dg-stk">${esc(d.stake)} 🍌</span></div>
   <span class="dg-tm">Réponds avant ${esc(dur(+d.dueAt-nowS()))} · ${d.hisDone?`${esc(d.name)} a déjà tiré, son temps est secret`:`${esc(d.name)} est en train de dégainer…`}</span>
   <div class="dg-row"><button type="button" class="dg-big" data-acc="${d.id}" style="flex:1;margin-top:0"${busy?" disabled":""}>Relever le défi (−${esc(d.stake)} 🍌)</button>
   <button type="button" class="dg-lite" data-no="${d.id}"${busy?" disabled":""}>Refuser</button></div></div>`).join("")}</div>`;}
@@ -194,8 +204,16 @@ function waitHTML(){const L=(S.live||[]).filter(d=>!myTurn(d));if(!L.length)retu
  return `<div class="dg-box"><h3>En attente<small>${L.length}</small></h3>${L.map(d=>{const mine=d.mine==null?"face-à-face en cours…":`ton temps : <b>${esc(T(d.mine))}</b>`;
   const who=d.status==="invite"?(d.me_a?`En attente de ${esc(d.name)}`:""):`${esc(d.name)} est en train de dégainer`;
   const tm=d.status==="invite"&&d.me_a?`Il a encore ${esc(dur(+d.dueAt-nowS()))} pour relever le défi`:d.mine==null?"Interrompu ? Il comptera comme faux départ dans une minute.":"Résultat dès qu'il a tiré";
-  return `<div class="dg-d"><div class="dg-dh"><b>${who||`Face-à-face contre ${esc(d.name)}`}</b><span class="dg-stk">${esc(d.stake)} 🍌</span></div>
+  return `<div class="dg-d"><div class="dg-dh"><b>${who||`Face-à-face contre ${esc(d.name)}`}${d.rev?`<span class="dg-rtag">Revanche</span>`:""}</b><span class="dg-stk">${esc(d.stake)} 🍌</span></div>
    <span class="dg-sub">${mine} <span style="opacity:.8">(secret pour lui)</span><br><span class="dg-tm">${tm}</span></span></div>`;}).join("")}</div>`;}
+/* revanches possibles : duels perdus il y a moins d'1 h (S.revs) */
+function revHTML(){const L=(S.revs||[]).filter(d=>+d.revUntil>nowS());if(!L.length)return "";
+ return `<div class="dg-box hot" id="dgRev"><h3>Quitte ou double !<small>${L.length>1?`${L.length} revanches`:"revanche"}</small></h3>${L.map(d=>{const st=2*d.stake,poor=st>bananas(),
+   f=(S.friends||[]).find(x=>x.uid===d.other),taken=f&&f.busy;
+  return `<div class="dg-d"><div class="dg-dh"><b>🔁 Revanche contre ${esc(d.name)}</b><span class="dg-stk">${esc(st)} 🍌</span></div>
+   <span class="dg-tm">Tu as perdu ${esc(d.stake)} 🍌 · revanche à demander avant ${esc(dur(+d.revUntil-nowS()))}</span>
+   <button type="button" class="dg-big" data-rev="${d.id}" style="margin-top:0"${busy||poor||taken?" disabled":""}>${taken?"Vous avez déjà une Dégaine en cours":poor?`Il te faut ${esc(st)} 🍌`:`Revanche : dégainer pour ${esc(st)} 🍌`}</button>
+   <span class="dg-sub">Mise doublée, ne compte pas dans tes duels du jour. Tu joues ton face-à-face tout de suite ; ${esc(d.name)} a ${esc(Math.round((+S.waitMin||360)/60))} h pour relever ou refuser (mise rendue s'il refuse). Une seule revanche.</span></div>`;}).join("")}</div>`;}
 function friendLine(f){const h=(+f.w||0)+(+f.l||0)?` · toi ${+f.w||0}-${+f.l||0}`:"";
  if(f.busy)return {t:(online(f)?"en ligne · duel en cours":"duel en cours")+h,live:false};if(online(f))return {t:"en ligne"+h,live:true};
  return {t:(f.seen?`vu ${ago(nowS()-+f.seen)}`:"pas encore vu")+h,live:false};}
@@ -218,7 +236,7 @@ function launchHTML(){const F=S.friends||[],left=(+S.perDay||3)-(+S.today||0),ba
 function histLine(d){const me=S.me_uid,win=d.winner===me;
  if(d.status==="done"||d.status==="draw"){const how=`${T(d.mine)} contre ${T(d.his)}`;
   if(d.status==="draw")return `<li><span aria-hidden="true">🤝</span><span>Nul contre <b>${esc(d.name)}</b><small>${esc(how)} · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v">0 🍌</span></li>`;
-  return `<li><span aria-hidden="true">${win?"🏆":"💥"}</span><span>${win?"Victoire":"Défaite"} contre <b>${esc(d.name)}</b><small>${esc(how)} · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v ${win?"w":"l"}">${win?"+":"−"}${esc(win?2*d.stake:d.stake)} 🍌</span></li>`;}
+  return `<li><span aria-hidden="true">${win?"🏆":"💥"}</span><span>${win?"Victoire":"Défaite"} contre <b>${esc(d.name)}</b>${d.rev?`<span class="dg-rtag">Revanche</span>`:""}<small>${esc(how)} · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v ${win?"w":"l"}">${win?"+":"−"}${esc(win?2*d.stake:d.stake)} 🍌</span></li>`;}
  const t=d.status==="declined"?(d.me_a?`${esc(d.name)} a refusé`:`Tu as refusé ${esc(d.name)}`):`Expiré avec ${esc(d.name)}`;
  return `<li><span aria-hidden="true">${d.status==="expired"?"⌛":"↩️"}</span><span>${t}<small>mise rendue · ${esc(ago(nowS()-+(d.endAt||d.at)))}</small></span><span class="v">0 🍌</span></li>`;}
 
@@ -252,18 +270,19 @@ function histHTML(){const H=S.hist||[],st=S.stats||{};
 function render(){if(!root||!S)return;
  $("#dgBan").textContent=S.state?S.state.bananas:"…";$("#dgDay").textContent=`${S.today||0}/${S.perDay||3}`;
  const y=$("#dgMain").scrollTop;
- $("#dgMain").innerHTML=turnHTML()+launchHTML()+waitHTML()+boardHTML()+histHTML();
+ $("#dgMain").innerHTML=turnHTML()+revHTML()+launchHTML()+waitHTML()+boardHTML()+histHTML();
  $("#dgMain").scrollTop=y;
  if(ADMIN){const o=$("#dgOpen");o.textContent=S.open?"Cacher aux joueurs":"Ouvrir à tous les joueurs";o.classList.toggle("on",!S.open);
   $("#dgState").textContent=S.open?"La Dégaine est ouverte à tous les joueurs (jeu de l'Arène, toujours là).":"La Dégaine est visible par toi seulement.";}
  if(!SD&&(S.results||[]).length&&!$(".dg-ov"))showResult(S.results[0]);}
 
 /* ---------- face-à-face ---------- */
-/* o = {kind:"dare", to, stake, name} (je provoque) ou {kind:"accept", id, stake, name} (je relève) */
+/* o = {kind:"dare", to, stake, name} (je provoque), {kind:"accept", id, stake, name} (je relève)
+   ou {kind:"rev", id (duel perdu), stake (doublée), name} (je demande ma revanche) */
 function sdHTML(){const o=SD,me="Toi",him=esc(o.name);
  let c="";
- if(o.phase==="intro")c=`<p class="dg-say">Face-à-face</p><p class="dg-sdp">Contre <b>${him}</b> pour <b>${esc(o.stake)} 🍌</b>.<br>Touche l'écran dès que <b>« DÉGAINE ! »</b> apparaît.<br>Avant le signal : <b>faux départ</b>, duel perdu.</p>
-   <button type="button" class="dg-big" id="dgReady"${o.sending?" disabled":""}>${o.sending?"…":o.kind==="accept"?`Je suis prêt (−${esc(o.stake)} 🍌)`:"Je suis prêt"}</button>
+ if(o.phase==="intro")c=`<p class="dg-say">${o.kind==="rev"?"Revanche !":"Face-à-face"}</p><p class="dg-sdp">${o.kind==="rev"?"Quitte ou double contre":"Contre"} <b>${him}</b> pour <b>${esc(o.stake)} 🍌</b>.<br>Touche l'écran dès que <b>« DÉGAINE ! »</b> apparaît.<br>Avant le signal : <b>faux départ</b>, duel perdu.</p>
+   <button type="button" class="dg-big" id="dgReady"${o.sending?" disabled":""}>${o.sending?"…":o.kind!=="dare"?`Je suis prêt (−${esc(o.stake)} 🍌)`:"Je suis prêt"}</button>
    <button type="button" class="dg-lite" id="dgBack"${o.sending?" disabled":""}>Pas maintenant</button>
    <p class="dg-sdp" style="opacity:.85;font-size:13px">Une fois prêt, pas de retour : quitter le face-à-face compte comme faux départ.</p>`;
  else if(o.phase==="wait")c=`<p class="dg-say" aria-live="assertive">Attends…</p><p class="dg-sdp">La main près du holster. Ne touche pas encore !</p>`;
@@ -276,7 +295,7 @@ function sdHTML(){const o=SD,me="Toi",him=esc(o.name);
    :o.sending?`<p class="dg-sdp">Envoi du tir…</p>`
    :o.srv!=null&&o.srv<0&&ms>=0?`<p class="dg-sdp" style="color:#ffab98">Le serveur a reçu ce tir trop tôt : compté comme faux départ.</p>`
    :o.done?`<p class="dg-sdp">${him} avait déjà tiré : voici le résultat !</p>`
-   :`<p class="dg-sdp">Ton temps reste secret. ${o.kind==="dare"?`${him} a ${esc(Math.round((+S.waitMin||360)/60))} h pour relever le défi.`:`On attend que ${him} tire.`}</p>`;
+   :`<p class="dg-sdp">Ton temps reste secret. ${o.kind!=="accept"?`${him} a ${esc(Math.round((+S.waitMin||360)/60))} h pour relever ${o.kind==="rev"?"ta revanche":"le défi"}.`:`On attend que ${him} tire.`}</p>`;
   c=big+st+(o.sending?"":`<button type="button" class="dg-big" id="dgSdOk">${o.done?"Voir le résultat":"Continuer"}</button>`);}
  const shot=o.phase==="shot"&&o.ms>=0,early=o.phase==="shot"&&o.ms<0;
  return `<div class="dg-sdh"><span>${me}</span><b style="color:#ffcf4a">${esc(o.stake)} 🍌</b><span>${him}</span></div>
@@ -292,11 +311,11 @@ function sdOpen(o){if(SD)return;panel(false);
   if(b.id==="dgReady")sdReady();else if(b.id==="dgBack")sdClose();else if(b.id==="dgSdOk")sdClose();});}
 function sdClose(){if(!SD)return;clearTimeout(SD.tm);clearTimeout(SD.tm2);SD.el.remove();SD=null;render();schedule();ping();loadBoard(true);}
 async function sdReady(){const o=SD;if(!o||o.phase!=="intro"||o.sending)return;o.sending=true;sdDraw();
- let r;try{r=o.kind==="dare"?await rpc("mf_deg_challenge",{p_to:o.to,p_stake:o.stake}):await rpc("mf_deg_start",{p_id:o.id});}
+ let r;try{r=o.kind==="dare"?await rpc("mf_deg_challenge",{p_to:o.to,p_stake:o.stake}):o.kind==="rev"?await rpc("mf_deg_revenge",{p_id:o.id}):await rpc("mf_deg_start",{p_id:o.id});}
  catch(e){if(SD===o){SD.el.remove();SD=null;}toast(errText(e));try{take(await rpc("mf_deg_status"));}catch(_){}render();return;}
  take(r);
  if(SD!==o)return;
- if(!r||!r.go){SD.el.remove();SD=null;toast("Trop tard : ce duel a expiré.");render();return;}
+ if(!r||!r.go){SD.el.remove();SD=null;toast(o.kind==="rev"?"Trop tard pour la revanche.":"Trop tard : ce duel a expiré.");render();return;}
  if(o.kind==="dare"){pick.to=null;pick.stake=null;}
  o.id=+r.go.id;o.slow=+r.go.slow||o.slow;o.sending=false;o.phase="wait";sdDraw();
  const delay=Math.max(0,+r.go.delay||0);
@@ -329,7 +348,7 @@ function showResult(d){
  const me=S.me_uid,win=d.winner===me,fin=d.status==="done"||d.status==="draw";
  let html;
  if(fin){const cls=(ms,w)=>`dg-p${d.status==="draw"?"":w?" win":" lose"}${+ms<0?" fd":""}`;
-  const title=d.status==="draw"?"Match nul":win?"Victoire !":"Défaite…";
+  const title=d.status==="draw"?"Match nul":d.rev?(win?"Revanche gagnée !":"Revanche perdue…"):win?"Victoire !":"Défaite…";
   const line=d.status==="draw"?(+d.mine<0?"Deux faux départs : personne ne gagne, chacun récupère sa mise.":"Même temps au millième près ! Chacun récupère sa mise.")
    :win?(+d.his<0?`${esc(d.name)} a fait un faux départ !`:`Tu as dégainé plus vite que ${esc(d.name)} !`)+`<br><b>+${esc(2*d.stake)} 🍌</b>`
    :(+d.mine<0?"Faux départ… ":`${esc(d.name)} a dégainé plus vite que toi. `)+`<br>−${esc(d.stake)} 🍌`;
@@ -340,11 +359,15 @@ function showResult(d){
  else{const t=d.status==="declined"?`${esc(d.name)} a refusé ta Dégaine. Tes ${esc(d.stake)} 🍌 te sont rendues.`
    :d.me_a?`${esc(d.name)} n'a pas relevé le défi à temps. Tes ${esc(d.stake)} 🍌 te sont rendues.`:`La Dégaine de ${esc(d.name)} a expiré.`;
   html=`<h3>Duel annulé</h3>${artImg("vide","dg-char",`<div class="dg-emo" aria-hidden="true">↩️</div>`)}<p>${t}</p>`;}
- o.innerHTML=`<div class="dg-card">${html}<button type="button" class="dg-big" id="dgOk">Continuer</button></div>`;
+ const canRev=d.status==="done"&&!win&&+d.revUntil>nowS(),st=2*d.stake;   // perdant : revanche quitte ou double proposée
+ o.innerHTML=`<div class="dg-card">${html}${canRev?`<button type="button" class="dg-big" id="dgRv"${st>bananas()?" disabled":""}>${st>bananas()?`Revanche : il te faut ${esc(st)} 🍌`:`🔁 Revanche quitte ou double · ${esc(st)} 🍌`}</button>`:""}
+  <button type="button" class="${canRev?"dg-lite":"dg-big"}" id="dgOk">${canRev?"Non merci":"Continuer"}</button></div>`;
  root.appendChild(o);
  if(fin)vib(win?[40,60,40]:80);
- const ok=o.querySelector("#dgOk");ok.focus({preventScroll:true});
- ok.addEventListener("click",()=>{o.remove();rpc("mf_deg_seen",{p_id:d.id}).then(x=>{take(x);render();loadBoard(true);},()=>{S.results=(S.results||[]).filter(x=>x.id!==d.id);render();});});}
+ const ok=o.querySelector("#dgOk"),rvb=o.querySelector("#dgRv");(rvb&&!rvb.disabled?rvb:ok).focus({preventScroll:true});
+ const done=then=>{o.remove();rpc("mf_deg_seen",{p_id:d.id}).then(x=>{take(x);render();loadBoard(true);},()=>{S.results=(S.results||[]).filter(x=>x.id!==d.id);render();}).then(()=>{if(then)then();});};
+ ok.addEventListener("click",()=>done());
+ if(rvb)rvb.addEventListener("click",()=>done(()=>{if(!SD)sdOpen({kind:"rev",id:d.id,name:d.name,stake:st});}));}
 
 /* ---------- actions ---------- */
 async function refresh(){try{take(await rpc("mf_deg_status"));if(!SD)render();loadBoard();}catch(e){toast(errText(e));}schedule();}
@@ -377,6 +400,7 @@ function build(){
    <li><b>Faux départ</b> = duel perdu : toucher avant le signal, en moins de 100 ms (c'est de l'anticipation), ou quitter le face-à-face une fois lancé. Rien dans les 2 s : <b>trop lent</b> (2 000 ms).</li>
    <li>Deux faux départs, ou le même temps : <b>match nul</b>, chacun récupère sa mise.</li>
    <li><b>3 duels lancés par jour</b>, un seul à la fois entre deux mêmes potes. Relever un défi ne compte pas.</li>
+   <li><b>Revanche quitte ou double</b> 🔁 : tu as perdu ? Pendant <b>1 h</b>, tu peux redemander le duel au gagnant pour <b>le double de la mise</b> (10 🍌 perdues → revanche à 20 🍌) et tu joues ton face-à-face aussitôt. Elle ne compte pas dans tes 3 duels du jour. Le gagnant a 6 h pour la relever ou la refuser (ta mise t'est rendue). <b>Une seule revanche</b> par duel.</li>
    <li>Le point vert 🟢 : ce pote a l'appli ouverte en ce moment. Les notifications suivent le réglage « enchères ».</li>
   </ul>
   <div id="dgAdm" hidden><h3>Réglages admin</h3><p id="dgState"></p>
@@ -401,6 +425,7 @@ function build(){
   if(D.to){pick.to=pick.to===D.to?null:D.to;render();}
   else if(D.st){pick.stake=+D.st;render();}
   else if(b.id==="dgGo"){const f=(S.friends||[]).find(x=>x.uid===pick.to);if(f&&pick.stake)sdOpen({kind:"dare",to:f.uid,name:f.name,stake:pick.stake});}
+  else if(D.rev){const d=(S.revs||[]).find(x=>x.id===+D.rev);if(d)sdOpen({kind:"rev",id:d.id,name:d.name,stake:2*d.stake});}
   else if(D.acc){const d=(S.live||[]).find(x=>x.id===+D.acc);if(d)sdOpen({kind:"accept",id:d.id,name:d.name,stake:d.stake});}
   else if(D.no){const d=(S.live||[]).find(x=>x.id===+D.no);if(d&&window.confirm(`Refuser la Dégaine de ${d.name} ?`))act("mf_deg_decline",{p_id:+D.no},"Duel refusé.");}
   else if(D.row){openRow=openRow===D.row?null:D.row;render();}
@@ -427,7 +452,7 @@ function hideBanner(){if(banEl){banEl.classList.remove("on");clearTimeout(banT);
 function banner(inv){
  css();
  if(!banEl){banEl=document.createElement("div");banEl.className="dg-ban";banEl.setAttribute("role","alert");document.body.appendChild(banEl);}
- banEl.innerHTML=`<span class="i" aria-hidden="true">${artImg("defi","","🤠")}</span><p><b>${esc(inv.name)}</b> te provoque à La Dégaine pour <b>${esc(inv.stake)} 🍌</b> !<br><small>Réponds avant ${esc(dur(+inv.dueAt-nowS()))}</small></p>
+ banEl.innerHTML=`<span class="i" aria-hidden="true">${inv.rev?artImg("revanche","","🩹"):artImg("defi","","🤠")}</span><p>${inv.rev?`<b>${REVT}</b><br>La Dégaine · ${esc(inv.name)} · ${esc(inv.stake)} 🍌`:`<b>${esc(inv.name)}</b> te provoque à La Dégaine pour <b>${esc(inv.stake)} 🍌</b> !`}<br><small>Réponds avant ${esc(dur(+inv.dueAt-nowS()))}</small></p>
   <button type="button" class="go">Voir</button><button type="button" class="x" aria-label="Plus tard">✕</button>`;
  banEl.querySelector(".go").onclick=()=>{hideBanner();open();};
  banEl.querySelector(".x").onclick=hideBanner;
@@ -443,7 +468,7 @@ async function ping(){clearTimeout(pingT);
     const seen=shownInv(),fresh=(PING.invites||[]).filter(x=>!seen.includes(x.id));
     if(fresh.length&&(!root||root.hidden)&&!document.querySelector(".du-ban.on"))banner(fresh[fresh.length-1]);
     if(fresh.length){try{localStorage.setItem(INV_KEY,JSON.stringify(seen.concat(fresh.map(x=>x.id)).slice(-50)));}catch(e){}}
-    const sig=JSON.stringify([(PING.invites||[]).map(x=>x.id),PING.results]);
+    const sig=JSON.stringify([(PING.invites||[]).map(x=>x.id),PING.results,PING.revs]);
     if(sig!==lastSig){lastSig=sig;try{window.MF_CASINO&&window.MF_CASINO.refreshGame("degaine");}catch(e){}}}}
   catch(e){}
   pinging=false;if(again){again=false;return ping();}}
@@ -467,8 +492,9 @@ function reg(){
   icon:`<svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h15l2-2 1 1-1 3H10l-1 2H7l-1 6H3l1-6z"/><path d="M10 11v3h3"/></svg>`,
   status:async()=>{const P=PING||await rpc("mf_deg_ping").then(x=>(PING=x),()=>null);if(!P||P.open===false)return null;
    const inv=(P.invites||[]).length,res=+P.results||0;
-   if(inv)return {line:inv>1?`${inv} potes te provoquent en duel !`:`${P.invites[0].name} te provoque pour ${P.invites[0].stake} 🍌 !`,pre:"Réponds avant ",in:Math.min(...P.invites.map(x=>+x.dueAt))-nowS(),hot:true};
+   if(inv)return {line:inv>1?`${inv} potes te provoquent en duel !`:P.invites[0].rev?`${P.invites[0].name} demande sa revanche (${P.invites[0].stake} 🍌) !`:`${P.invites[0].name} te provoque pour ${P.invites[0].stake} 🍌 !`,pre:"Réponds avant ",in:Math.min(...P.invites.map(x=>+x.dueAt))-nowS(),hot:true};
    if(res)return {line:"Résultat de duel à voir !",hot:true};
+   if(+P.revs)return {line:"Revanche quitte ou double possible !",hot:true};
    return {line:"Le plus rapide à dégainer rafle les bananes",hot:false};}});
  if(location.hash==="#degaine"){try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}open();}
 }
