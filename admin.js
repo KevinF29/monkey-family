@@ -177,7 +177,7 @@
   const KINDS = {gift:"🎁 Boosters offerts", bananas:"🍌 Bananes offertes", special:"✨ Boosters spéciaux offerts", xpack:"🎁 Booster exclusif (cartes choisies)", rpack:"🌈 Boosters de rareté offerts", card:"🃏 Carte exclusive offerte", speed:"⚡ Attente réduite"};
   // types no longer offered when creating an event (an old event of this type can still be opened and edited)
   const HIDDEN_KINDS = ["special", "card"];
-  const SKINS = {noel:"Noël", gaming:"Lancement (gaming)"};
+  const SKINS = {noel:"Noël", gaming:"Lancement (gaming)", legende:"Une légende est née (western)"};
   const RARITIES = {"Légendaire":"⭐ Légendaire (or)", "Mythique":"🍺 Mythique (rouge)", "Secret":"🎮 Secret (orange)", "Originel":"💎 Originel (arc-en-ciel)"};
   const pad = n => String(n).padStart(2, "0");
   const localInput = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
