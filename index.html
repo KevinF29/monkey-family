@@ -1126,6 +1126,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   let CARD_FONT=FONTS[0].css,CARD_W="";
   const CANDY_FONT="'Berkshire Swash', Georgia, serif";
   const ULT_FONT="'Cinzel', Georgia, serif";  // the ultimate card: gold letters
+  const WEST_FONT="'Rye', Georgia, serif";  // cadre Western : lettres de saloon (10/12/2026)
   const BANANA_FONT="'Titan One', 'Arial Black', sans-serif";  // collection rewards with the banana frame  // Christmas cards with the candy-cane frame always use this title font
   const FULL={x:22,y:22,w:706,h:1006,r:26};
 
@@ -1896,11 +1897,16 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     // name at the bottom, on a soft dark fade so it reads on any picture
     c.save();shape(c,A);c.clip();const g=c.createLinearGradient(0,H-330,0,H-30);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.78)");c.fillStyle=g;c.fillRect(A.x,H-330,A.w,300);c.restore();
     const title=(o.title||"").trim();c.save();c.textAlign="center";c.textBaseline="alphabetic";
-    c.font=`700 26px "Barlow Condensed","Arial Narrow",sans-serif`;c.fillStyle=kind==="candy"?"#ffd2d2":kind==="frost"?"#d8f0ff":kind==="gaming"?"#a8ecff":kind==="western"?"#ffd27a":"#ffe7a8";c.fillText(ult?"CARTE ULTIME":kind==="banana"&&o.cat?String(o.cat).toUpperCase():"CARTE EXCLUSIVE",W/2,ban?H-176-up:H-142);
-    c.fillStyle="#ffffff";c.shadowColor="rgba(0,0,0,.7)";c.shadowBlur=12;const sf=CARD_FONT,sw=CARD_W;if(kind==="candy"||kind==="banana"){CARD_FONT=kind==="candy"?CANDY_FONT:BANANA_FONT;CARD_W="";}if(ult){CARD_FONT=ULT_FONT;CARD_W="900";}c.font=`${CARD_W||400} 60px ${CARD_FONT}`;const fsz=fitText(c,title,ban?W-210:W-140,ult?58:64,30);c.textBaseline="middle";
+    c.font=kind==="western"?`400 24px ${WEST_FONT}`:`700 26px "Barlow Condensed","Arial Narrow",sans-serif`;c.fillStyle=kind==="candy"?"#ffd2d2":kind==="frost"?"#d8f0ff":kind==="gaming"?"#a8ecff":kind==="western"?"#ffd27a":"#ffe7a8";const lbl=ult?"CARTE ULTIME":kind==="banana"&&o.cat?String(o.cat).toUpperCase():"CARTE EXCLUSIVE";
+    if(kind==="western"){const fs=c.fillStyle;c.lineJoin="round";c.lineWidth=5;c.strokeStyle="#2a1204";c.strokeText(lbl,W/2,H-176-up);c.fillStyle=fs;}  // western : contour brun d'affiche
+    c.fillText(lbl,W/2,ban?H-176-up:H-142);
+    c.fillStyle="#ffffff";c.shadowColor="rgba(0,0,0,.7)";c.shadowBlur=12;const sf=CARD_FONT,sw=CARD_W;if(kind==="candy"||kind==="banana"||kind==="western"){CARD_FONT=kind==="candy"?CANDY_FONT:kind==="western"?WEST_FONT:BANANA_FONT;CARD_W="";}if(ult){CARD_FONT=ULT_FONT;CARD_W="900";}c.font=`${CARD_W||400} 60px ${CARD_FONT}`;const fsz=fitText(c,title,kind==="western"?W-160:ban?W-210:W-140,ult?58:64,30);c.textBaseline="middle";
     if(ult){const ty=H-134;// gold letters: dark outline glow, then a metallic gradient, then a thin light rim
       c.shadowColor="rgba(60,30,0,.95)";c.shadowBlur=10;c.fillStyle="#5a3400";fillTextSafe(c,title,W/2,ty+2,"center");c.shadowColor="rgba(255,200,60,.55)";c.shadowBlur=18;
       const g=c.createLinearGradient(0,ty-fsz*.55,0,ty+fsz*.5);[["#fffbe0",0],["#ffe27a",.28],["#d79a1e",.5],["#fff1a8",.62],["#b8740c",1]].forEach(([k,t])=>g.addColorStop(t,k));c.fillStyle=g;fillTextSafe(c,title,W/2,ty,"center");}
+    else if(kind==="western"){const ty=H-134-up;// lettres de saloon : contour brun épais, puis dorure
+      c.lineJoin="round";c.lineWidth=8;c.strokeStyle="#2a1204";c.strokeText(title,W/2,ty);c.shadowBlur=0;
+      const g=c.createLinearGradient(0,ty-fsz*.55,0,ty+fsz*.5);[["#fffbe0",0],["#ffe27a",.3],["#e0a12a",.55],["#fff1a8",.7],["#c27a12",1]].forEach(([k,t])=>g.addColorStop(t,k));c.fillStyle=g;fillTextSafe(c,title,W/2,ty,"center");}
     else fillTextSafe(c,title,W/2,ban?H-134-up:H-104,"center");CARD_FONT=sf;CARD_W=sw;c.restore();
     if(ban){const f=banFrame(kind),z=FRAME_ZOOM[kind];if(f&&z){const fw=W*z[0],fh=H*z[1];c.save();rr(c,0,0,W,H,40);c.clip();c.drawImage(f,(W-fw)/2,(H-fh)/2,fw,fh);c.restore();}else if(f)c.drawImage(f,0,0,W,H);else{c.save();shape(c,A);c.lineWidth=26;c.strokeStyle="#f2c230";c.stroke();c.restore();}return;}
     // inner edge of the frame
