@@ -115,6 +115,7 @@ const CSS=`
 .dg-rvimg{display:block;height:clamp(110px,20svh,160px);width:auto;max-width:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));animation:dgPop .45s both}
 .dg-revt{margin:0;font:400 21px/1.15 "Titan One",sans-serif;color:#ffcf4a;text-shadow:0 2px 0 #6a1e00}
 .dg-tag.k{background:#ffcf4a;color:#3b1a06}
+.dg-tag.lg{background:linear-gradient(135deg,#fff1a8,#e0a526 45%,#fff0b0 60%,#b9780f);color:#3b1a06;box-shadow:0 0 8px rgba(255,200,70,.55);white-space:nowrap}
 .dg-bd{padding:0 12px 10px 12px;font-size:13.5px}
 .dg-bd p{margin:2px 0}
 /* face-à-face */
@@ -252,8 +253,10 @@ function boardHTML(){const H="Les plus rapides de l'Ouest";if(!BOARD)return `<di
  if(!P.length)return `<div class="dg-box"><h3>${H}</h3><p class="dg-empty">Personne n'a encore terminé de duel. Le premier à dégainer prendra la tête !</p></div>`;
  const fast=P.filter(x=>x.best!=null).reduce((a,x)=>!a||+x.best<+a.best?x:a,null),med=["🥇","🥈","🥉"];
  const row=(x,i)=>{const isMe=x.uid===me,o=openRow===x.uid,f=(S.friends||[]).find(y=>y.uid===x.uid);
-  const badge=(i===0&&+x.net>0?`<span class="dg-tag k">⭐ Shérif</span>`:"")+(fast&&fast.uid===x.uid?`<span class="dg-tag">⚡ Plus rapide</span>`:"");
+  /* titre permanent (mf_deg_cfg.titles, ex. « 🤠 Légende de l'Ouest » pour Fredho le 10/12/2026), avant les badges qui changent de main */
+  const badge=(x.title?`<span class="dg-tag lg">${esc(x.title)}</span>`:"")+(i===0&&+x.net>0?`<span class="dg-tag k">⭐ Shérif</span>`:"")+(fast&&fast.uid===x.uid?`<span class="dg-tag">⚡ Plus rapide</span>`:"");
   const det=o?`<div class="dg-bd">
+    ${x.title?`<p><b>${esc(x.title)}</b> · titre permanent</p>`:""}
     <p>Meilleur temps : <b>${x.best!=null?esc(nf(x.best))+" ms":"—"}</b> · moyenne : <b>${x.avg!=null?esc(nf(x.avg))+" ms":"—"}</b></p>
     <p>Faux départs : <b>${esc(x.fd)}</b> sur ${esc(x.played)} duel${+x.played>1?"s":""}</p>
     ${!isMe&&f?`<div class="dg-row" style="margin-top:8px"><span>Toi contre ${esc(x.name)} : <b>${+f.w||0} V · ${+f.l||0} D</b></span>${!f.busy&&(S.open||ADMIN)&&(+S.perDay||3)>(+S.today||0)?`<button type="button" class="dg-lite" data-dare="${esc(x.uid)}">Le provoquer 🤠</button>`:""}</div>`:""}

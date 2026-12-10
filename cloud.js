@@ -268,6 +268,7 @@
   }
   window.MF_MEDIA = {
     url(id){
+      if (typeof id === "string" && id.startsWith("packs/")) return Promise.resolve(id);  // image livrée avec l'appli (pas dans le stockage)
       if (!urls.has(id)) urls.set(id, ready.then(() => mediaBlob(id)).then(b => URL.createObjectURL(b)).catch(e => { urls.delete(id); throw e; }));
       else mediaStats.reused++;
       return urls.get(id);

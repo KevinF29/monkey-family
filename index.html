@@ -941,7 +941,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
         <label><span class="lab">Rareté</span><select id="stNewRar"></select></label>
         <label class="stexcl"><input type="checkbox" id="stNewExcl"> <span>Carte exclusive (full art) : rangée à la fin du classeur dans « Cartes Exclusives », sans numéro ni rareté, jamais dans un booster.</span></label>
         <label class="stexo" hidden><span class="lab">Elle est offerte…</span><select id="stNewEk"><option value="reward">quand on complète une catégorie</option><option value="event">pendant un événement (Noël…)</option><option value="ultimate">quand on a toutes les cartes du jeu (carte ultime)</option></select></label>
-        <label class="stexo" hidden><span class="lab">Contour</span><select id="stNewFrame"><option value="gold">Doré</option><option value="candy">Sucre d'orge</option><option value="frost">Givré</option><option value="gaming">Gaming (manettes)</option></select></label>
+        <label class="stexo" hidden><span class="lab">Contour</span><select id="stNewFrame"><option value="gold">Doré</option><option value="candy">Sucre d'orge</option><option value="frost">Givré</option><option value="gaming">Gaming (manettes)</option><option value="western">Western (revolvers)</option></select></label>
       </div>
       <div class="stnewfoot"><p class="shint" id="stNewNum" aria-live="polite"></p><button type="button" class="sbtn" id="stNewGo">Créer la carte</button></div>
       <p class="shint stnewmsg" id="stNewMsg" role="status"></p>
@@ -1864,12 +1864,12 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     titleBlock(c,o,R,{x:40,y:42,w:W-80,h:116},{ink:"#ffffff",glow:S.edge==="neon"?glowOf(R,ph):"rgba(0,0,0,.85)",gemFill:frameFill(c,R,600,80,90,60,ph+120)});
   }
   /* full-art exclusive cards: the illustration covers the card, inside a decorative frame */
-  const FRAMES={gold:"Doré",candy:"Sucre d'orge",frost:"Givré",gaming:"Gaming",banana:"Bananes",goldbanana:"Bananes en or"};
+  const FRAMES={gold:"Doré",candy:"Sucre d'orge",frost:"Givré",gaming:"Gaming",western:"Western",banana:"Bananes",goldbanana:"Bananes en or"};
   const ULT_CAT="Collection complète";  // the ultimate card: given when a player owns every booster card
   /* the banana frame (collection rewards) is Kévin's painted artwork, laid over the picture */
-  const FRAME_IMG={},FRAME_SRC={banana:"packs/frame-bananes.webp",goldbanana:"packs/frame-or.webp",gaming:"packs/frame-gaming.webp"};
+  const FRAME_IMG={},FRAME_SRC={banana:"packs/frame-bananes.webp",goldbanana:"packs/frame-or.webp",gaming:"packs/frame-gaming.webp",western:"packs/frame-western.webp"};  // western : cadre de Kévin (10/12/2026, Légende de l'Ouest)
   /* where the picture shows through each painted frame (card units, 750 × 1050) */
-  const FRAME_WIN={banana:{x:64,y:80,w:622,h:890,r:64},goldbanana:{x:64,y:80,w:622,h:890,r:64},gaming:{x:68,y:92,w:614,h:866,r:34}};
+  const FRAME_WIN={banana:{x:64,y:80,w:622,h:890,r:64},goldbanana:{x:64,y:80,w:622,h:890,r:64},gaming:{x:68,y:92,w:614,h:866,r:34},western:{x:96,y:104,w:618,h:860,r:20}};
   const banFrame=(k="banana")=>{let f=FRAME_IMG[k];if(!f){f=FRAME_IMG[k]=new Image();f.decoding="async";f.onload=()=>{try{repaintAll();}catch(e){}};f.src=FRAME_SRC[k];}return f.complete&&f.naturalWidth?f:null;};
   function frameBand(c,kind,ph){
     if(kind==="candy"){
@@ -1887,14 +1887,14 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       rr(c,0,0,W,H,40);c.fillStyle=g;c.fill();}
   }
   function drawFrameArt(c,o,R,ph,kind){
-    const ban=!!FRAME_SRC[kind],ult=kind==="goldbanana",up=kind==="gaming"?24:0;  // the gaming frame has a keyboard and a mouse at the bottom  // painted frames (image laid over the picture)
-    if(ban){rr(c,0,0,W,H,40);c.fillStyle=kind==="gaming"?"#120c22":"#2a1250";c.fill();}else frameBand(c,kind,ph);
+    const ban=!!FRAME_SRC[kind],ult=kind==="goldbanana",up=kind==="gaming"?24:kind==="western"?120:0;  // western : le nom passe au-dessus du chapeau du bas  // the gaming frame has a keyboard and a mouse at the bottom  // painted frames (image laid over the picture)
+    if(ban){rr(c,0,0,W,H,40);c.fillStyle=kind==="gaming"?"#120c22":kind==="western"?"#1c0d06":"#2a1250";c.fill();}else frameBand(c,kind,ph);
     const A=ban?FRAME_WIN[kind]:{x:44,y:44,w:W-88,h:H-88,r:22};
     artImage(c,o,A,FULL,{empty:"#14151f",lines:"rgba(255,255,255,.06)",hint:"rgba(255,255,255,.6)"});
     // name at the bottom, on a soft dark fade so it reads on any picture
     c.save();shape(c,A);c.clip();const g=c.createLinearGradient(0,H-330,0,H-30);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.78)");c.fillStyle=g;c.fillRect(A.x,H-330,A.w,300);c.restore();
     const title=(o.title||"").trim();c.save();c.textAlign="center";c.textBaseline="alphabetic";
-    c.font=`700 26px "Barlow Condensed","Arial Narrow",sans-serif`;c.fillStyle=kind==="candy"?"#ffd2d2":kind==="frost"?"#d8f0ff":kind==="gaming"?"#a8ecff":"#ffe7a8";c.fillText(ult?"CARTE ULTIME":kind==="banana"&&o.cat?String(o.cat).toUpperCase():"CARTE EXCLUSIVE",W/2,ban?H-176-up:H-142);
+    c.font=`700 26px "Barlow Condensed","Arial Narrow",sans-serif`;c.fillStyle=kind==="candy"?"#ffd2d2":kind==="frost"?"#d8f0ff":kind==="gaming"?"#a8ecff":kind==="western"?"#ffd27a":"#ffe7a8";c.fillText(ult?"CARTE ULTIME":kind==="banana"&&o.cat?String(o.cat).toUpperCase():"CARTE EXCLUSIVE",W/2,ban?H-176-up:H-142);
     c.fillStyle="#ffffff";c.shadowColor="rgba(0,0,0,.7)";c.shadowBlur=12;const sf=CARD_FONT,sw=CARD_W;if(kind==="candy"||kind==="banana"){CARD_FONT=kind==="candy"?CANDY_FONT:BANANA_FONT;CARD_W="";}if(ult){CARD_FONT=ULT_FONT;CARD_W="900";}c.font=`${CARD_W||400} 60px ${CARD_FONT}`;const fsz=fitText(c,title,ban?W-210:W-140,ult?58:64,30);c.textBaseline="middle";
     if(ult){const ty=H-134;// gold letters: dark outline glow, then a metallic gradient, then a thin light rim
       c.shadowColor="rgba(60,30,0,.95)";c.shadowBlur=10;c.fillStyle="#5a3400";fillTextSafe(c,title,W/2,ty+2,"center");c.shadowColor="rgba(255,200,60,.55)";c.shadowBlur=18;
