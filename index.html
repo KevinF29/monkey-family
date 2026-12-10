@@ -68,6 +68,8 @@ body:not(.admin) .mfadminrow{display:none!important}
 .advhead p{margin:2px 0 0;color:#c9d6f5;font-weight:600}
 .advboard{position:relative;border-radius:22px;padding:16px 12px 22px;background:rgba(10,22,64,.38);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);box-shadow:0 0 0 2px rgba(255,255,255,.12) inset,0 22px 50px rgba(0,0,0,.35)}
 .advgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+*{-webkit-tap-highlight-color:transparent}
+:focus:not(:focus-visible){outline:none}
 .acell{position:relative;aspect-ratio:1/1.08;border:0;padding:0;background:transparent;cursor:default;font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 .acell .door{position:absolute;inset:0;background:var(--gift) center/contain no-repeat;filter:drop-shadow(0 6px 6px rgba(0,0,0,.45));transition:transform .45s ease-in,opacity .35s ease-in}
 .acell .door b,.acell .og b{position:absolute;left:var(--mx);top:var(--my);translate:-50% -50%;color:#8a1222;font:400 clamp(17px,5.2vw,26px)/1 "Titan One",cursive;text-shadow:0 1px 0 #fff6c8,0 2px 2px rgba(0,0,0,.25)}
@@ -4792,14 +4794,14 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
 
   window.MF_EXCL_CARDS=()=>CARDS.filter(c=>c.excl).map(c=>({key:c.key,name:c.name.trim(),ev:!!c.ev,cat:c.cat,frame:c.frame}));
   /* ---------- événements en cours (bandeau au-dessus du booster) ---------- */
-  let EVENTS=[];
+  let EVENTS=[];const RPK_SKIN={"Légendaire":"r-legendaire","Mythique":"r-mythique","Secret":"r-secret","Originel":"r-originel"};
   /* announcements the player closed (×), remembered on this device */
   const EVHIDE_K="mf-evhide";const evHidden=()=>{try{return JSON.parse(localStorage.getItem(EVHIDE_K))||[];}catch(e){return [];}};
   function renderEvents(){const bar=$("evBar");if(!bar)return;const now=Date.now(),hid=evHidden();const list=EVENTS.filter(e=>e.ends>now&&!hid.includes(String(e.id)));
     const until=t=>new Date(t).toLocaleString("fr-FR",{weekday:"long",hour:"2-digit",minute:"2-digit"});
     const hh=h=>(+h%1?String(+h).replace(".",","):String(+h))+" h";
-    bar.innerHTML=list.map(e=>{const ico=e.kind==="speed"?"⚡":e.kind==="bananas"?"🍌":e.kind==="special"?"✨":e.kind==="card"?"🃏":e.kind==="xpack"?((SKINS[e.skin]||SKINS.noel).ico):"🎁";const bn=+e.bananas||0;const cd=e.card&&cardOfKey(e.card);
-      const what=e.kind==="bananas"?`${bn} banane${bn>1?"s":""} offerte${bn>1?"s":""}`:e.kind==="xpack"?`Booster exclusif offert : ${e.n} carte${e.n>1?"s":""} exclusive${e.n>1?"s":""}`:e.kind==="card"?`Carte exclusive offerte${cd?` : ${esc(cd.name.trim())}`:""}`:e.kind==="speed"?`Un booster toutes les ${hh(e.hours)}`:e.kind==="special"?`${e.boosters} booster${e.boosters>1?"s":""} spécia${e.boosters>1?"ux":"l"} offert${e.boosters>1?"s":""}`:`${e.boosters} booster${e.boosters>1?"s":""} offert${e.boosters>1?"s":""}`;
+    bar.innerHTML=list.map(e=>{const ico=e.kind==="speed"?"⚡":e.kind==="bananas"?"🍌":e.kind==="special"?"✨":e.kind==="card"?"🃏":e.kind==="xpack"?((SKINS[e.skin]||SKINS.noel).ico):e.kind==="rpack"?((SKINS[RPK_SKIN[e.skin]]||{}).ico||"🌈"):"🎁";const bn=+e.bananas||0;const cd=e.card&&cardOfKey(e.card);
+      const what=e.kind==="bananas"?`${bn} banane${bn>1?"s":""} offerte${bn>1?"s":""}`:e.kind==="xpack"?`Booster exclusif offert : ${e.n} carte${e.n>1?"s":""} exclusive${e.n>1?"s":""}`:e.kind==="card"?`Carte exclusive offerte${cd?` : ${esc(cd.name.trim())}`:""}`:e.kind==="speed"?`Un booster toutes les ${hh(e.hours)}`:e.kind==="special"?`${e.boosters} booster${e.boosters>1?"s":""} spécia${e.boosters>1?"ux":"l"} offert${e.boosters>1?"s":""}`:e.kind==="rpack"?`${e.boosters} booster${e.boosters>1?"s":""} ${esc(e.skin||"")} offert${e.boosters>1?"s":""}`:`${e.boosters} booster${e.boosters>1?"s":""} offert${e.boosters>1?"s":""}`;
       return `<div class="evitem"><button type="button" class="evx" data-evx="${esc(String(e.id))}" aria-label="Fermer cette annonce">×</button><span class="ei" aria-hidden="true">${ico}</span><span><b>${esc(e.title)}</b> · ${what}${cd&&e.kind!=="card"?` + la carte exclusive ${esc(cd.name.trim())}`:""}${bn&&e.kind!=="bananas"&&e.kind!=="speed"?` + ${bn} banane${bn>1?"s":""}`:""}<small>${e.kind==="speed"?`${e.message?esc(e.message)+" · ":""}jusqu'à ${until(e.ends)}`:e.message?esc(e.message):"Ouvre ton cadeau !"}</small></span></div>`;}).join("");
     bar.hidden=!list.length;document.documentElement.style.setProperty("--evh",(list.length?bar.offsetHeight+10:0)+"px");}
   setInterval(renderEvents,60000);
@@ -4883,14 +4885,15 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
   const GIFTS=(function(){const root=$("giftpop");let q=[],inCeleb=false,rwPend="";
     function next(){const g=q.shift();rwPend="";if(!g){root.hidden=true;return;}
       const cards=(g.cards||[]).map(cardOfKey).filter(Boolean);
-      const xk=+g.xpack||0,sk=SKINS[g.skin]||SKINS.noel,ul=g.kind==="collection"&&(g.ultimate||g.cat===ULT_CAT);
+      const xk=+g.xpack||0,rk=+g.rpack||0,rsk=rk?SKINS[RPK_SKIN[g.rarity]]:null,sk=SKINS[g.skin]||SKINS.noel,ul=g.kind==="collection"&&(g.ultimate||g.cat===ULT_CAT);
       if(g.kind==="collection"){root.hidden=true;inCeleb=true;CELEB.show(g,cards,ul).then(()=>{inCeleb=false;next();});return;}
       const gb=+g.bananas||0,banTxt=gb?`<b>${gb} banane${gb>1?"s":""}</b> 🍌`:"";
-      $("gpIco").textContent=ul?"👑":g.kind==="collection"?"🏆":xk?sk.ico:g.special?"✨":gb&&!g.boosters&&!cards.length?"🍌":cards.length&&!g.boosters?"🃏":"🎁";
+      $("gpIco").textContent=ul?"👑":g.kind==="collection"?"🏆":xk?sk.ico:rk?((rsk&&rsk.ico)||"🌈"):g.special?"✨":gb&&!g.boosters&&!cards.length?"🍌":cards.length&&!g.boosters?"🃏":"🎁";
       $("gpTitle").textContent=ul?"Collection complète !":g.kind==="collection"?"Catégorie complète !":g.title||"Cadeau !";
       $("gpText").innerHTML=ul?`Tu as <b>toutes les cartes du jeu</b> !<br>Voici ta récompense, ${cards.length>1?"les cartes ultimes":"la carte ultime"} :`
         :g.kind==="collection"
         ?`Tu as toutes les cartes de <b>${esc(g.cat)}</b>.<br>Tu gagnes <b>${g.boosters} boosters</b>${cards.length?` et ${cards.length>1?"les cartes exclusives":"la carte exclusive"} :`:"."}`
+        :rk?`${g.message?esc(g.message)+"<br>":""}Tu reçois <b>${rk>1?rk+" boosters "+esc(g.rarity||""):"un booster "+esc(g.rarity||"")}</b> (1 carte ${esc(g.rarity||"")} au hasard${rk>1?" dans chacun":""})${cards.length?`, la carte exclusive <b>${esc(cards[0].name.trim())}</b>`:""}${gb?` et ${banTxt}`:""} !`
         :xk?`${g.message?esc(g.message)+"<br>":""}Tu reçois <b>${xk>1?xk+" boosters exclusifs":"un booster exclusif"}</b> avec ${g.n} carte${g.n>1?"s":""} exclusive${g.n>1?"s":""} à découvrir${cards.length?`, la carte exclusive <b>${esc(cards[0].name.trim())}</b>`:""}${gb?` et ${banTxt}`:""} !`
         :`${g.message?esc(g.message)+"<br>":""}Tu reçois ${[g.boosters>0?`<b>${g.boosters} booster${g.boosters>1?"s":""}${g.special?` spécia${g.boosters>1?"ux":"l"}`:""}</b>${g.special?" (meilleures chances sur les dernières cartes)":""}`:"",gb?banTxt:"",cards.length?`la carte exclusive <b>${esc(cards[0].name.trim())}</b> :`:""].filter(Boolean).join(cards.length?", ":" et ").replace(/, (?=[^,]*$)/," et ")}${cards.length?"":"."}`;
       /* cadeau avec roulette des boosters de rareté (mf_events.rw) : la rareté est déjà tirée et donnée par le serveur */
@@ -4898,7 +4901,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       if(rwPend)$("gpText").innerHTML+=`<br>En bonus : <b>la roulette des boosters de rareté</b> 🎡 !`;
       $("gpOk").textContent=rwPend?"Lancer la roulette 🎡":"Super !";
       const box=$("gpCards");box.innerHTML="";
-      if(xk){const im=document.createElement("img");im.className="gppack";im.src=sk.src[0];im.alt=sk.name;box.appendChild(im);gsap.fromTo(im,{scale:.5,rotation:-8,opacity:0},{scale:1,rotation:0,opacity:1,duration:.8,ease:"back.out(1.6)",delay:.2});}
+      if(xk||rsk){const pk=xk?sk:rsk;const im=document.createElement("img");im.className="gppack";im.src=pk.src[0];im.alt=pk.name;box.appendChild(im);gsap.fromTo(im,{scale:.5,rotation:-8,opacity:0},{scale:1,rotation:0,opacity:1,duration:.8,ease:"back.out(1.6)",delay:.2});}
       cards.forEach(c=>{const cv=document.createElement("canvas");cv.width=750*ZOOM_K;cv.height=1050*ZOOM_K;cv.setAttribute("role","img");cv.setAttribute("aria-label",c.name.trim());box.appendChild(cv);paint(cv,c,0);
         setTimeout(()=>paint(cv,c,0),800);gsap.fromTo(cv,{rotationY:180,scale:.5,opacity:0},{rotationY:0,scale:1,opacity:1,duration:.8,ease:"back.out(1.4)",delay:.25});});
       root.hidden=false;try{SFX.play(g.kind==="collection"?"coin":"flip");}catch(e){}try{if(PREFS.vib&&navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive)navigator.vibrate([30,40,60]);}catch(e){}

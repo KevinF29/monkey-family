@@ -174,10 +174,11 @@
     }));
   }
   /* ---------- événements : boosters offerts, boosters spéciaux, attente réduite ---------- */
-  const KINDS = {gift:"🎁 Boosters offerts", bananas:"🍌 Bananes offertes", special:"✨ Boosters spéciaux offerts", xpack:"🎁 Booster exclusif (cartes choisies)", card:"🃏 Carte exclusive offerte", speed:"⚡ Attente réduite"};
+  const KINDS = {gift:"🎁 Boosters offerts", bananas:"🍌 Bananes offertes", special:"✨ Boosters spéciaux offerts", xpack:"🎁 Booster exclusif (cartes choisies)", rpack:"🌈 Boosters de rareté offerts", card:"🃏 Carte exclusive offerte", speed:"⚡ Attente réduite"};
   // types no longer offered when creating an event (an old event of this type can still be opened and edited)
   const HIDDEN_KINDS = ["special", "card"];
   const SKINS = {noel:"Noël", gaming:"Lancement (gaming)"};
+  const RARITIES = {"Légendaire":"⭐ Légendaire (or)", "Mythique":"🍺 Mythique (rouge)", "Secret":"🎮 Secret (orange)", "Originel":"💎 Originel (arc-en-ciel)"};
   const pad = n => String(n).padStart(2, "0");
   const localInput = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const fmt = t => new Date(t).toLocaleString("fr-FR", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -204,6 +205,7 @@
         <label><span>Nom</span><input id="evTitle" maxlength="60" required value="${esc(e.title || "")}" placeholder="Noël, Week-end turbo…"></label>
         <label><span>Type</span><select id="evKind">${Object.entries(KINDS).filter(([k]) => !HIDDEN_KINDS.includes(k) || e.kind === k).map(([k, v]) => `<option value="${k}" ${e.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label id="evBWrap"><span>Nombre de boosters</span><input id="evBoosters" type="number" min="1" max="20" value="${e.boosters || 2}"></label>
+        <label id="evRWrap"><span>Rareté du booster</span><select id="evRar">${Object.entries(RARITIES).map(([k, v]) => `<option value="${k}" ${e.kind === "rpack" && e.skin === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label id="evNWrap"><span id="evNLab">Bananes en plus (facultatif)</span><input id="evBananas" type="number" min="0" max="100000" step="1" inputmode="numeric" value="${e.bananas || 0}"></label>
         <label id="evCWrap"><span id="evCLab">Carte exclusive offerte</span><select id="evCard"></select></label>
         <div id="evXWrap" class="full"><span class="shint">Cartes du booster, dans l'ordre où elles sortent (de 1 à 9 cartes exclusives)</span><div class="evxgrid" id="evXCards"></div>
@@ -219,7 +221,7 @@
         <p class="shint full" id="evNote" role="status"></p>
       </form>
       <h3 class="mfh">Événements</h3>
-      ${list.length ? list.map(x => `<div class="sitem" style="display:grid;grid-template-columns:minmax(0,1fr)"><span class="sname">${esc(x.title)} <small style="display:block;line-height:1.45">${KINDS[x.kind] || x.kind}${x.kind === "speed" ? ` · 1 toutes les ${x.hours} h` : `${x.kind === "card" || x.kind === "bananas" ? "" : ` · ${x.boosters} booster${x.boosters > 1 ? "s" : ""}`}${+x.bananas > 0 ? ` · ${x.kind === "bananas" ? "" : "+ "}${x.bananas} 🍌` : ""}${x.kind === "xpack" ? ` de ${(x.cards || []).length} carte${(x.cards || []).length > 1 ? "s" : ""} : ${(x.cards || []).map(k => esc(exName(k))).join(", ")}` : ""}${x.card ? ` · 🃏 ${esc(exName(x.card))}` : ""} · reçu par ${x.claims} joueur${x.claims > 1 ? "s" : ""}`}<br>${GIFT(x.kind) ? `Offert le ${fmt(x.starts)}${tgsOf(x).length ? ` · <b>pour ${tgsOf(x).map(u => esc(who(u))).join(", ")} seulement</b>` : ""}` : `${fmt(x.starts)} → ${fmt(x.ends)}`} · <b>${state(x)}</b>${x.message ? `<br>« ${esc(x.message)} »` : ""}</small></span>
+      ${list.length ? list.map(x => `<div class="sitem" style="display:grid;grid-template-columns:minmax(0,1fr)"><span class="sname">${esc(x.title)} <small style="display:block;line-height:1.45">${KINDS[x.kind] || x.kind}${x.kind === "speed" ? ` · 1 toutes les ${x.hours} h` : `${x.kind === "card" || x.kind === "bananas" ? "" : ` · ${x.boosters} booster${x.boosters > 1 ? "s" : ""}${x.kind === "rpack" ? " " + esc(x.skin || "") : ""}`}${+x.bananas > 0 ? ` · ${x.kind === "bananas" ? "" : "+ "}${x.bananas} 🍌` : ""}${x.kind === "xpack" ? ` de ${(x.cards || []).length} carte${(x.cards || []).length > 1 ? "s" : ""} : ${(x.cards || []).map(k => esc(exName(k))).join(", ")}` : ""}${x.card ? ` · 🃏 ${esc(exName(x.card))}` : ""} · reçu par ${x.claims} joueur${x.claims > 1 ? "s" : ""}`}<br>${GIFT(x.kind) ? `Offert le ${fmt(x.starts)}${tgsOf(x).length ? ` · <b>pour ${tgsOf(x).map(u => esc(who(u))).join(", ")} seulement</b>` : ""}` : `${fmt(x.starts)} → ${fmt(x.ends)}`} · <b>${state(x)}</b>${x.message ? `<br>« ${esc(x.message)} »` : ""}</small></span>
         <span class="mfbtns"><button class="sbtn" data-ed="${x.id}">Modifier</button><button class="sbtn" data-del="${x.id}">Supprimer</button></span></div>`).join("") : `<p class="shint">Aucun événement pour l'instant.</p>`}`;
     const kind = $("evKind");
     const fillCards = () => { const need = kind.value === "card";
@@ -227,13 +229,14 @@
       $("evCLab").textContent = need ? "Carte exclusive offerte" : "Carte exclusive en plus (facultatif)"; };
     const opts = sel => `<option value="">—</option>` + ex.map(c => `<option value="${c.key}" ${sel === c.key ? "selected" : ""}>${esc(c.name)}${c.ev ? "" : " (récompense)"}</option>`).join("");
     $("evXCards").innerHTML = Array.from({length:9}, (_, i) => `<label><span>Carte ${i + 1}</span><select data-xc="${i}">${opts((e.cards || [])[i] || "")}</select></label>`).join("");
-    const sync = () => { const sp = kind.value === "speed", cd = kind.value === "card", xp = kind.value === "xpack", bn = kind.value === "bananas"; $("evBWrap").hidden = sp || cd || bn;
+    const sync = () => { const sp = kind.value === "speed", cd = kind.value === "card", xp = kind.value === "xpack", bn = kind.value === "bananas", rp = kind.value === "rpack"; $("evRWrap").hidden = !rp; $("evBWrap").hidden = sp || cd || bn;
       $("evNWrap").hidden = sp; $("evNLab").textContent = bn ? "Nombre de bananes" : "Bananes en plus (facultatif)"; $("evBananas").min = bn ? 1 : 0; if (bn && !(+$("evBananas").value > 0)) $("evBananas").value = 50; $("evHWrap").hidden = !sp; $("evAtWrap").hidden = sp; $("evTWrap").hidden = sp; $("evSWrap").hidden = $("evEWrap").hidden = !sp; $("evCWrap").hidden = sp || xp || bn; $("evXWrap").hidden = !xp; fillCards();
-      $("evBoosters").max = xp ? 5 : 20; if (xp && +$("evBoosters").value > 5) $("evBoosters").value = 1;
+      $("evBoosters").max = xp ? 5 : rp ? 10 : 20; if (xp && +$("evBoosters").value > 5) $("evBoosters").value = 1; if (rp && +$("evBoosters").value > 10) $("evBoosters").value = 1;
       $("evHelp").textContent = sp ? "Pendant l'événement, chaque joueur reçoit un booster plus souvent (au lieu de toutes les 8 h). Le stock reste limité à 3."
         : xp ? (ex.length ? "Chaque joueur reçoit ce booster une fois, dès la date choisie, à sa prochaine visite (même s'il revient plus tard). Il contient exactement les cartes choisies, et passe avant les boosters normaux. Crée les cartes dans le Studio (« Carte exclusive », offerte pendant un événement)." : "Crée d'abord les cartes exclusives dans le Studio (« Carte exclusive », offerte pendant un événement).")
         : cd ? "Chaque joueur reçoit la carte une fois, dès la date choisie, à sa prochaine visite (même s'il revient plus tard), avec une notification à l'heure dite."
         : bn ? "Dès la date choisie, chaque joueur (ou seulement les potes cochés dans « Pour qui ? ») reçoit les bananes à sa prochaine visite, avec une fenêtre de cadeau. Sans message, il sera « 50 bananes t'attendent ! »."
+        : rp ? "Dès la date choisie, chaque joueur (ou seulement les potes cochés dans « Pour qui ? ») reçoit ces boosters de rareté à sa prochaine visite, comme ceux gagnés au casino : chacun contient 1 carte au hasard de la rareté choisie (de 1 à 10 boosters)."
         : kind.value === "special" ? "Booster spécial : les deux dernières cartes ont de bien meilleures chances (Épique minimum sur la dernière). Il passe avant les boosters normaux."
         : "Dès la date choisie, chaque joueur reçoit les boosters à sa prochaine visite (même s'il revient plus tard). Ils s'ajoutent à son stock, même s'il est déjà plein.";
       if (!sp) $("evHelp").textContent += " Une notification part à l'heure dite, et l'annonce reste affichée 2 jours."; };
@@ -255,6 +258,7 @@
         if (!p.cards.length){ $("evNote").innerHTML = `<span class="mferr">Choisis au moins une carte.</span>`; return; }
         if (new Set(p.cards).size !== p.cards.length){ $("evNote").innerHTML = `<span class="mferr">Une même carte est choisie deux fois.</span>`; return; }
         if (!p.boosters) p.boosters = 1; }
+      if (p.kind === "rpack"){ p.skin = $("evRar").value; if (!p.boosters) p.boosters = 1; }
       if (p.kind === "card" && !p.card){ $("evNote").innerHTML = `<span class="mferr">Choisis la carte à offrir.</span>`; return; }
       if (!isFinite(p.starts)){ $("evNote").innerHTML = `<span class="mferr">Choisis la date et l'heure.</span>`; return; }
       if (GIFT(p.kind)) p.ends = p.starts + BANNER;
