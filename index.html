@@ -1922,16 +1922,16 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     if(opts.frame)drawFrameArt(c,opts,R,ph,opts.frame);
     else if(m==="full")drawFull(c,opts,R,S,ph);else if(m==="half")drawHalf(c,opts,R,S,ph);else S.draw(c,opts,R,ph);
     sheen(c,R,ph,()=>rr(c,0,0,W,H,36));
-    if(R.glow)highlight(c,R,ph);
+    if(R.glow)highlight(c,R,ph,opts.frame==="western");  // western : pas de liseré beige, le cadre peint suffit (Kévin, 10/12/2026)
     c.restore();
   }
   /* Surbrillance for Mythique and Originel: glowing inner edge, twinkling sparkles, and (Originel) a rainbow sweep. */
   const glowColor=(R,ph)=>R.rainbow?`hsl(${(ph*2)%360} 95% 62%)`:R.glowC;
-  function highlight(c,R,ph){
+  function highlight(c,R,ph,noEdge){
     const pulse=.65+.35*Math.sin(ph*Math.PI/45);
     c.save();rr(c,0,0,W,H,36);c.clip();
     c.shadowColor=glowColor(R,ph);c.shadowBlur=46;c.globalAlpha=pulse;
-    rr(c,4,4,W-8,H-8,34);c.lineWidth=10;c.strokeStyle=R.rainbow?frameFill(c,R,0,0,W,H,ph*2):R.glowEdge;c.stroke();
+    if(!noEdge){rr(c,4,4,W-8,H-8,34);c.lineWidth=10;c.strokeStyle=R.rainbow?frameFill(c,R,0,0,W,H,ph*2):R.glowEdge;c.stroke();}
     c.shadowBlur=0;c.globalAlpha=1;
     if(R.rainbow){const p=((ph*1.5)%360)/360*(W+H)-H*.5;const g=c.createLinearGradient(p,0,p+420,H*.6);
       [0,.2,.4,.6,.8,1].forEach((t,i)=>g.addColorStop(t,`hsla(${(i*60+ph*2)%360},95%,65%,${t===0||t===1?0:.16})`));c.fillStyle=g;c.fillRect(0,0,W,H);}
