@@ -1869,7 +1869,9 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   /* the banana frame (collection rewards) is Kévin's painted artwork, laid over the picture */
   const FRAME_IMG={},FRAME_SRC={banana:"packs/frame-bananes.webp",goldbanana:"packs/frame-or.webp",gaming:"packs/frame-gaming.webp",western:"packs/frame-western.webp"};  // western : cadre de Kévin (10/12/2026, Légende de l'Ouest)
   /* where the picture shows through each painted frame (card units, 750 × 1050) */
-  const FRAME_WIN={banana:{x:64,y:80,w:622,h:890,r:64},goldbanana:{x:64,y:80,w:622,h:890,r:64},gaming:{x:68,y:92,w:614,h:866,r:34},western:{x:96,y:104,w:618,h:860,r:20}};
+  const FRAME_WIN={banana:{x:64,y:80,w:622,h:890,r:64},goldbanana:{x:64,y:80,w:622,h:890,r:64},gaming:{x:68,y:92,w:614,h:866,r:34},western:{x:63,y:91,w:692,h:886,r:20}};
+  /* cadres peints agrandis au-delà de la carte (largeur, hauteur) : bords plus fins, l'extérieur est rogné ; western : côtés amincis à la demande de Kévin (10/12/2026) */
+  const FRAME_ZOOM={western:[1.12,1.03]};
   const banFrame=(k="banana")=>{let f=FRAME_IMG[k];if(!f){f=FRAME_IMG[k]=new Image();f.decoding="async";f.onload=()=>{try{repaintAll();}catch(e){}};f.src=FRAME_SRC[k];}return f.complete&&f.naturalWidth?f:null;};
   function frameBand(c,kind,ph){
     if(kind==="candy"){
@@ -1900,7 +1902,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       c.shadowColor="rgba(60,30,0,.95)";c.shadowBlur=10;c.fillStyle="#5a3400";fillTextSafe(c,title,W/2,ty+2,"center");c.shadowColor="rgba(255,200,60,.55)";c.shadowBlur=18;
       const g=c.createLinearGradient(0,ty-fsz*.55,0,ty+fsz*.5);[["#fffbe0",0],["#ffe27a",.28],["#d79a1e",.5],["#fff1a8",.62],["#b8740c",1]].forEach(([k,t])=>g.addColorStop(t,k));c.fillStyle=g;fillTextSafe(c,title,W/2,ty,"center");}
     else fillTextSafe(c,title,W/2,ban?H-134-up:H-104,"center");CARD_FONT=sf;CARD_W=sw;c.restore();
-    if(ban){const f=banFrame(kind);if(f)c.drawImage(f,0,0,W,H);else{c.save();shape(c,A);c.lineWidth=26;c.strokeStyle="#f2c230";c.stroke();c.restore();}return;}
+    if(ban){const f=banFrame(kind),z=FRAME_ZOOM[kind];if(f&&z){const fw=W*z[0],fh=H*z[1];c.save();rr(c,0,0,W,H,40);c.clip();c.drawImage(f,(W-fw)/2,(H-fh)/2,fw,fh);c.restore();}else if(f)c.drawImage(f,0,0,W,H);else{c.save();shape(c,A);c.lineWidth=26;c.strokeStyle="#f2c230";c.stroke();c.restore();}return;}
     // inner edge of the frame
     c.save();shape(c,A);c.lineWidth=5;c.strokeStyle=kind==="candy"?"#ffffff":kind==="frost"?"rgba(255,255,255,.95)":"#5c3a08";c.stroke();c.restore();
     c.save();rr(c,2,2,W-4,H-4,39);c.lineWidth=4;c.strokeStyle=kind==="candy"?"#8c1018":kind==="frost"?"#3d86b8":"#6b4510";c.stroke();c.restore();
