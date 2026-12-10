@@ -248,6 +248,12 @@ header p{margin:4px 0 0;color:var(--muted);max-width:66ch}
 .stage.lite .card .aura{box-shadow:0 0 16px 3px var(--glow,#fff)}
 .card .aura{position:absolute;inset:1.5%;border-radius:7%/5%;opacity:0;pointer-events:none;box-shadow:0 0 40px 12px var(--glow,#fff),0 0 90px 30px var(--glow,#fff)}
 /* cartes Pop-Culture : rien ne dépasse du cadre (reflet holo découpé à la forme du cadre, halo sans bord net) */
+/* cartes au cadre Western : découpées à la forme du cadre (10/12/2026) */
+.card.wfr .face.front,.card.wfr .holo{-webkit-mask:url(packs/frame-western-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/frame-western-mask.png) 0 0/100% 100% no-repeat;border-radius:0}
+.slot.wfr.got{box-shadow:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.slot.wfr.got canvas{border-radius:0}
+.slot.wfr.got::after,.slot.wfr.foil::before{-webkit-mask:url(packs/frame-western-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/frame-western-mask.png) 0 0/100% 100% no-repeat;border-radius:0}
+.bzcard.wfr{box-shadow:none;border-radius:0;-webkit-mask:url(packs/frame-western-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/frame-western-mask.png) 0 0/100% 100% no-repeat}
 .card.pop .face.front,.card.pop .holo{-webkit-mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;border-radius:0}
 .card.pop .aura{inset:5%;border-radius:4%;box-shadow:0 0 44px 2px var(--glow,#fff),0 0 90px 18px var(--glow,#fff)}
 .tag{position:absolute;left:50%;bottom:-30px;translate:-50% 0;white-space:nowrap;font:700 13px var(--label);letter-spacing:.1em;text-transform:uppercase;opacity:0;color:var(--stage-fg)}
@@ -1872,7 +1878,10 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   /* where the picture shows through each painted frame (card units, 750 × 1050) */
   const FRAME_WIN={banana:{x:64,y:80,w:622,h:890,r:64},goldbanana:{x:64,y:80,w:622,h:890,r:64},gaming:{x:68,y:92,w:614,h:866,r:34},western:{x:96,y:104,w:618,h:860,r:20}};
   /* cadres peints agrandis au-delà de la carte (largeur, hauteur) : bords plus fins, l'extérieur est rogné ; western : côtés amincis à la demande de Kévin (10/12/2026) */
-  const FRAME_ZOOM={};  // ex. western:[1.12,1.03] essayé le 10/12/2026, Kévin a préféré le cadre à sa taille d'origine
+  const FRAME_ZOOM={};
+  /* silhouette du cadre (opaque dedans, transparent dehors) : la carte est découpée à sa forme */
+  const FRAME_MASK_SRC={western:"packs/frame-western-mask.png"},FRAME_MASK={};
+  const frameMask=k=>{let m=FRAME_MASK[k];if(!m){m=FRAME_MASK[k]=new Image();m.decoding="async";m.onload=()=>{try{repaintAll();}catch(e){}};m.src=FRAME_MASK_SRC[k];}return m.complete&&m.naturalWidth?m:null;};  // ex. western:[1.12,1.03] essayé le 10/12/2026, Kévin a préféré le cadre à sa taille d'origine
   const banFrame=(k="banana")=>{let f=FRAME_IMG[k];if(!f){f=FRAME_IMG[k]=new Image();f.decoding="async";f.onload=()=>{try{repaintAll();}catch(e){}};f.src=FRAME_SRC[k];}return f.complete&&f.naturalWidth?f:null;};
   function frameBand(c,kind,ph){
     if(kind==="candy"){
@@ -1922,7 +1931,8 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     if(opts.frame)drawFrameArt(c,opts,R,ph,opts.frame);
     else if(m==="full")drawFull(c,opts,R,S,ph);else if(m==="half")drawHalf(c,opts,R,S,ph);else S.draw(c,opts,R,ph);
     sheen(c,R,ph,()=>rr(c,0,0,W,H,36));
-    if(R.glow)highlight(c,R,ph,opts.frame==="western");  // western : pas de liseré beige, le cadre peint suffit (Kévin, 10/12/2026)
+    if(R.glow)highlight(c,R,ph,opts.frame==="western");
+    if(opts.frame&&FRAME_MASK_SRC[opts.frame]){const m=frameMask(opts.frame);if(m){c.globalCompositeOperation="destination-in";c.drawImage(m,0,0,W,H);c.globalCompositeOperation="source-over";}}  // rien ne dépasse du cadre  // western : pas de liseré beige, le cadre peint suffit (Kévin, 10/12/2026)
     c.restore();
   }
   /* Surbrillance for Mythique and Originel: glowing inner edge, twinkling sparkles, and (Originel) a rainbow sweep. */
@@ -2728,7 +2738,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       el.innerHTML=`<div class="tilt"><div class="aura"></div><div class="flip"><div class="face back"><div class="emb"><canvas class="eb" width="411" height="540"></canvas><canvas class="ea" width="411" height="540"></canvas></div></div><div class="face front"><canvas width="${Math.round(750*K)}" height="${Math.round(1050*K)}"></canvas><div class="holo"></div></div></div></div><div class="tag"></div>`;
       {const nk=c.pop?c.key:c.id;if(isNew(c)&&!newDone.has(nk)){newDone.add(nk);const w=document.createElement("div");w.className="newwrap";w.innerHTML='<span class="newpip">NOUVEAU</span>';
         el.querySelector(".flip").appendChild(w);el.setAttribute("aria-label",el.getAttribute("aria-label")+", nouvelle carte");}}
-      if(c.pop)el.classList.add("pop");const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
+      if(c.pop)el.classList.add("pop");if(c.frame==="western")el.classList.add("wfr");const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
       backEmblem(el.querySelector(".back .emb"));
       const cv=el.querySelector(".front canvas");paint(cv,c,0);
       cv.addEventListener("contextrestored",()=>paint(cv,c,0));  // the browser dropped the picture to save memory: draw it again
@@ -3372,7 +3382,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
         const slots=p.cards.map(c=>{if(!c)return `<div class="slot none"></div>`;const n=own(c),R=RofC(c);
           if(!n){const pi=pickInfo(c);if(pi&&!pi.no)return `<button type="button" class="slot empty pick${pi.ok?" ok":""}" data-pick="${c.id}" aria-label="Chercher ${esc(c.num)}, ${esc(c.rarity)} : ${esc(pi.t)}"><span class="snum">${c.num}</span><span class="sq">?</span><span class="spk">${esc(pi.t)}</span><span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</button>`;
             return `<div class="slot empty${c.excl?" excl":""}"><span class="snum">${c.num}</span><span class="sq">${c.excl?"🏆":"?"}</span>${pi?`<span class="spk">${esc(pi.t)}</span>`:""}<span class="sdot" style="background:${colOf(c)}"></span>${WHO.html(c)}</div>`;}
-          return `<button type="button" class="slot got${c.pop?" pop":R.foil?" foil":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${isFresh(c)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
+          return `<button type="button" class="slot got${c.pop?" pop":R.foil?" foil":""}${c.frame==="western"?" wfr":""}" data-id="${c.id}" aria-label="${c.name.trim()}, ${c.rarity}"><canvas width="240" height="336" data-id="${c.id}"></canvas>${n>1?`<span class="cnt">×${n}</span>`:""}${isFresh(c)?`<span class="new">Nouveau</span>`:""}${WHO.html(c)}</button>`;}).join("");
         const pad=Array.from({length:9-p.cards.length},()=>`<div class="slot none"></div>`).join("");
         return `<div class="sheet"><div class="phead"><span>${p.cat}${p.parts>1?` <small>${p.part}/${p.parts}</small>`:""}</span><span>p. ${f.i+1}</span></div><div class="pgrid">${slots}${pad}</div></div>`;}
       if(f.type==="inside")return `<div class="lining"><canvas class="medal sm" width="200" height="200"></canvas><span>${setName()}</span></div>`;
@@ -3840,7 +3850,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     function bzoom(c,dir){
       const R=RofC(c),n=own(c);
       const z=document.createElement("div");z.className="bzoom";
-      z.innerHTML=`<div class="bzcard${R.foil?" foil":" plain"}${c.pop?" pop":""}"><canvas width="${750*ZOOM_K}" height="${1050*ZOOM_K}"></canvas><div class="bzshine"><i></i></div><div class="bzglare"></div></div><p>${c.name.trim()} · ${c.rarity}${n>1?` · ×${n}`:""}</p>${WHO.live()?`<p class="bzwho">${WHO.text(c)}</p>`:""}`;
+      z.innerHTML=`<div class="bzcard${R.foil?" foil":" plain"}${c.pop?" pop":""}${c.frame==="western"?" wfr":""}"><canvas width="${750*ZOOM_K}" height="${1050*ZOOM_K}"></canvas><div class="bzshine"><i></i></div><div class="bzglare"></div></div><p>${c.name.trim()} · ${c.rarity}${n>1?` · ×${n}`:""}</p>${WHO.live()?`<p class="bzwho">${WHO.text(c)}</p>`:""}`;
       const seq=ownedSeq();
       if(seq.length>1){z.insertAdjacentHTML("beforeend",`<button type="button" class="bznav prev" aria-label="Carte précédente">‹</button><button type="button" class="bznav next" aria-label="Carte suivante">›</button><span class="bzpos">${seq.indexOf(c)+1} / ${seq.length}</span>`);
         z.querySelector(".bznav.prev").addEventListener("click",e=>{e.stopPropagation();bzStep(z,c,-1);});
