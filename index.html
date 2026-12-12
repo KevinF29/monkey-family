@@ -1095,6 +1095,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 <script src="ninja.js"></script>
 <script src="duel.js"></script>
 <script src="degaine.js"></script>
+<script src="stop.js"></script>
 <script src="coffre.js"></script>
 <script src="dozer.js"></script>
 <script>
@@ -4616,6 +4617,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         return `<div class="fitem"><span class="fi" aria-hidden="true">🥥</span><p>Coco Ninja, podium de la manche : ${pod||"personne n'a tranché"}${+x.n>3?` · ${fmt(+x.n)} ninjas`:""}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
       if(x.kind==="degaine"){const w=`<b>${esc(nameOf(x.with))}</b>`,txt=(+x.lm<0?`a gagné La Dégaine : ${w} a fait un faux départ`:`a dégainé plus vite que ${w} (${fmt(+x.wm||0)} ms contre ${fmt(+x.lm||0)} ms)`)+(x.r?" en revanche quitte ou double":"");
         return `<div class="fitem"><span class="fi" aria-hidden="true">🤠</span><p>${who} ${txt} et rafle ${fmt(+x.v||0)} 🍌 !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
+      if(x.kind==="stop"){const w=`<b>${esc(nameOf(x.with))}</b>`,sx=v=>(Math.round(+v/10)/100).toFixed(2).replace(".",",")+" s",txt=(+x.lm<0?`a gagné Stop 10 secondes : ${w} a abandonné`:`a été plus près des 10 s que ${w} (${sx(x.wm)} contre ${sx(x.lm)})`)+(x.r?" en revanche quitte ou double":"");
+        return `<div class="fitem"><span class="fi" aria-hidden="true">⏱️</span><p>${who} ${txt} et rafle ${fmt(+x.v||0)} 🍌 !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
       if(x.kind==="duel"){const H={1:"✊",2:"✋",3:"✌️"},how=x.f?"par forfait":`${H[+x.wm]||"?"} contre ${H[+x.lm]||"?"}`;
         return `<div class="fitem"><span class="fi" aria-hidden="true">⚔️</span><p>${who} a battu <b>${esc(nameOf(x.with))}</b> ${x.r?"en revanche quitte ou double":"en duel"} (${how}) et rafle ${fmt(+x.v||0)} 🍌 !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
       if(x.kind==="mine"){const m="×"+(+x.m).toFixed(2).replace(/\.00$/,"").replace(/(\.\d)0$/,"$1").replace(".",",");

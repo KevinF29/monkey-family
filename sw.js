@@ -2,9 +2,9 @@
 // Isoler le cache du site de test : GitHub Pages partage la même origine avec la production.
 const IS_TEST=new URL(self.registration.scope).pathname.includes("/monkey-family-test/");
 const CACHE_PREFIX=IS_TEST?"monkey-family-test-shell-":"mf-";
-const VERSION=CACHE_PREFIX+"legende-v7";
+const VERSION=CACHE_PREFIX+"stop10-v1";
 const STATIC_CACHE=VERSION+"-static";
-const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
+const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","stop.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
 // Ressources statiques versionnées : cache prioritaire, renouvelé à chaque version du SW.
 // Les documents, scripts et requêtes Supabase ne suivent pas cette stratégie.
 const SCOPE=new URL(self.registration.scope);
@@ -70,7 +70,7 @@ self.addEventListener("fetch",e=>{
 /* notifications envoyées par le serveur (booster prêt, événement) */
 self.addEventListener("push",e=>{
   let d={};try{d=e.data?e.data.json():{};}catch(x){d={body:e.data&&e.data.text()};}
-  e.waitUntil(self.registration.showNotification(d.title||"Monkey Family",{body:d.body||"",tag:d.tag||"mf",renotify:true,icon:"icons/icon-192.png",badge:"icons/badge-96.png",data:{url:"./",game:String(d.tag||"").startsWith("race")?"race":String(d.tag||"").startsWith("duel")?"duel":String(d.tag||"").startsWith("deg-")?"degaine":""}}));
+  e.waitUntil(self.registration.showNotification(d.title||"Monkey Family",{body:d.body||"",tag:d.tag||"mf",renotify:true,icon:"icons/icon-192.png",badge:"icons/badge-96.png",data:{url:"./",game:String(d.tag||"").startsWith("race")?"race":String(d.tag||"").startsWith("duel")?"duel":String(d.tag||"").startsWith("deg-")?"degaine":String(d.tag||"").startsWith("stop-")?"stop":""}}));
 });
 self.addEventListener("notificationclick",e=>{
   e.notification.close();
