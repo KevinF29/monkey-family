@@ -4749,8 +4749,12 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         const pop=r&&r[2]==="pop",art=$("advRArt");art.className="art"+(r&&r[0]==="xmas"||pop?" duo":"");
         art.innerHTML=r&&r[0]==="xmas"?`<img src="${icon(["pack",1])}" alt=""><img src="${A}noel9-front.webp" alt="">`:pop?`<img src="${icon(r)}" alt=""><img src="${SKINS.pop.src[0]}" alt="">`:`<img src="${icon(r)}" alt="">`;
         $("advRTitle").textContent=label(r);
-        $("advRText").textContent=!r?"":pop?`Les ${r[1]} boosters t'attendent dans ton stock. En bonus, un booster de la future extension Pop-Culture, en avant-première : ouvre-le dans l'onglet Booster !`:r[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":r[0]==="pack"?(r[1]>1?"Ils t'attendent dans ton stock de boosters.":"Il t'attend dans ton stock de boosters."):
-          `Les ${r[1]} boosters t'attendent dans ton stock. Le Booster de Noël exclusif contient les 9 cartes de Noël : ouvre-le dans l'onglet Booster !`;
+        const npop=pop?(typeof r[3]==="number"&&r[3]>0?r[3]:1):0;
+        $("advRText").textContent=!r?"":r[0]==="ban"?"Elles s'ajoutent à ta réserve tout de suite.":
+          (r[1]>1?`Les ${r[1]} boosters t'attendent dans ton stock.`:"Il t'attend dans ton stock de boosters.")+
+          (r[0]==="xmas"?" Le Booster de Noël exclusif contient les 9 cartes de Noël.":"")+
+          (npop?(npop>1?` En bonus, ${npop} boosters Pop-Culture.`:" En bonus, un booster Pop-Culture."):"")+
+          (r[0]==="xmas"||npop?" Retrouve-les dans l'onglet Booster !":"");
         rwPend=r&&r[3]==="rw"&&r[4]&&window.MF_ROULETTE?r[4]:"";
         if(rwPend)$("advRText").textContent+=" Et en bonus : la roulette des boosters de rareté !";
         $("advROk").textContent=rwPend?"Lancer la roulette 🎡":"Récupérer";
