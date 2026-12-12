@@ -10,7 +10,7 @@
 (function(){
 "use strict";
 
-/* visuels (packs/stop-*.webp, à fournir par Kévin) ; une image absente est remplacée par la suivante, puis par l'emoji */
+/* visuels de Kévin (12/12/2026, packs/stop-*.webp ; stop-defi = tête recadrée de stop-tape) ; une image absente est remplacée par la suivante, puis par l'emoji */
 const ART={logo:["packs/stop-logo.webp"],fond:["packs/stop-fond.webp"],
  singe:["packs/stop-singe.webp"],tape:["packs/stop-tape.webp","packs/stop-singe.webp"],
  gagne:["packs/stop-gagne.webp","packs/duel-gagne.webp"],perdu:["packs/stop-perdu.webp","packs/duel-perdu.webp"],
