@@ -11,7 +11,7 @@
 (function(){
 "use strict";
 const TOP=112;                    // position sous le bouton Classement
-const MAIN_IDS=[];                             // jeux fixes directement dans la salle de jeux (aucun depuis le 30/11 : la Monkey Run est dans l'Arène)
+const MAIN_IDS=[];                             // jeux fixes directement dans la salle de jeux (aucun depuis le 30/11 : la Monkey Run est au Casino depuis le 12/12/2026)
 const ARENA=["rush","fly","jump","ninja","duel","degaine","stop"];       // jeux communautaires et compétitifs : dans l'Arène (la Monkey Run est passée au Casino le 12/12/2026)
 const COMPET=["fly","rush","jump","ninja"];             // jeux à classement du jour (mf_<id>_status → board) : bouton 🏆 de l'Arène
 // noms de secours (réglages admin) pour les jeux qu'un joueur n'a pas chargés
@@ -205,7 +205,7 @@ function panel(o){
   const opts=(n,v)=>Array.from({length:Math.max(1,n)},(_,i)=>`<option${i+1===v?" selected":""}>${i+1}</option>`).join("");
   const pick=ids=>`<div class="cs-pick">${ids.map(id=>`<label><input type="checkbox" value="${esc(id)}"${man.includes(id)?" checked":""}> ${esc(nm(id))}</label>`).join("")}</div>`;
   hub.querySelector("#csPbox").innerHTML=`<h3>Jeux du jour</h3>
-    <p>La Monkey Run reste toujours dans l'Arène. Chaque jour à 18 h : des jeux du Casino tirés au hasard (jamais les mêmes que la veille) et un seul jeu compétitif dans l'Arène, chacun son tour.</p>
+    <p>La Monkey Run reste toujours dans le Casino, les duels (Duel, La Dégaine, Stop 10 secondes) toujours dans l'Arène. Chaque jour à 18 h : des jeux du Casino tirés au hasard (jamais les mêmes que la veille) et un seul jeu compétitif dans l'Arène, chacun son tour.</p>
     <label class="cs-row"><input type="checkbox" id="csOn"${c.enabled?" checked":""}> Rotation activée</label>${!c.enabled&&c.from?`<div class="cs-row" style="color:#8fe3a8">Tous les jeux sont ouverts ; la rotation démarre toute seule le ${esc(new Date(c.from).toLocaleString("fr-FR",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}))}.</div>`:""}
     <label class="cs-row">Jeux du Casino par jour<select id="csSlots">${opts(pool.length,c.slots)}</select></label>
     <label class="cs-row">Jeux de l'Arène par jour<select id="csASlots">${opts(apool.length,c.arena_slots)}</select></label>
