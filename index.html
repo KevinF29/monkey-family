@@ -5254,7 +5254,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         if(noOne&&!wWarn){wantWarn=wantKey;renderWant();thumbs();mkSay("Aucun pote n'a cette carte en double pour l'instant. Touche encore le bouton pour publier quand même.");return;}
         wantWarn="";pb.disabled=true;
         go("mf_want_post",{p_key:wantKey,p_hours:wantH},`Recherche publiée : tes potes qui ont ${c.name.trim()} en double sont prévenus.`,
-          {owned:"Tu as déjà cette carte.",already:"Tu cherches déjà cette carte.",too_many:"Tu as déjà 3 recherches en cours.",no_card:"Cette carte ne peut pas être recherchée.","PGRST202|Could not find":"Les recherches ne sont pas encore installées sur le serveur."});});
+          {pause_lancement:"Pause avant la sortie de l'extension : les recherches reprennent le 25 décembre à 14 h.",owned:"Tu as déjà cette carte.",already:"Tu cherches déjà cette carte.",too_many:"Tu as déjà 3 recherches en cours.",no_card:"Cette carte ne peut pas être recherchée.","PGRST202|Could not find":"Les recherches ne sont pas encore installées sur le serveur."});});
       body.querySelectorAll("[data-wacc]").forEach(b=>b.addEventListener("click",()=>{const p=+b.dataset.p;
         if(p>(S.bananas||0)){mkSay(`Il te faut ${ban(p)} : tu n'as que ${ban(S.bananas||0)}.`);return;}
         if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent=`Payer ${ban(p)}`;setTimeout(()=>{if(b.isConnected&&b.dataset.sure==="1"){b.dataset.sure="";b.textContent="Accepter";}},4000);return;}
@@ -5298,7 +5298,7 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         if(allHave&&!warn){warnKey=offerKey;renderNew();thumbs();mkSay("Tous tes potes ont déjà cette carte. Touche encore le bouton pour la mettre en vente quand même.");return;}
         busyMk=true;warnKey="";$("mkPost").disabled=true;
         try{const res=await window.MF_RPC("mf_auction_post",{p_key:offerKey,p_hours:hours});applyServer(res.state);tab="mine";mkSay(`Vente lancée : tes potes ont ${hours} h pour enchérir.`);}
-        catch(e){const m=String(e&&e.message||e);mkSay(/too_many/.test(m)?"Tu as déjà 3 ventes en cours.":/no_double/.test(m)?"Il te faut un double de cette carte.":/PGRST202|p_hours|Could not find/.test(m)?"Le choix de la durée n'est pas encore installé sur le serveur.":"Mise en vente impossible pour l'instant, réessaie.");}
+        catch(e){const m=String(e&&e.message||e);mkSay(/pause_lancement/.test(m)?"Pause avant la sortie de l'extension : les ventes reprennent le 25 décembre à 14 h.":/too_many/.test(m)?"Tu as déjà 3 ventes en cours.":/no_double/.test(m)?"Il te faut un double de cette carte.":/PGRST202|p_hours|Could not find/.test(m)?"Le choix de la durée n'est pas encore installé sur le serveur.":"Mise en vente impossible pour l'instant, réessaie.");}
         busyMk=false;load();});}
     function show(t){if(t)tab=t;if(open){render();return;}closeOthers("market");open=true;root.hidden=false;document.querySelector(".wrap").style.display="none";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);cancelAnimationFrame(foilRaf);
       render();load();clearInterval(tickI);tickI=setInterval(tick,1000);gsap.fromTo(root.querySelector(".shopbox"),{y:30,opacity:0},{y:0,opacity:1,duration:.35,ease:"power2.out"});$("mkClose").focus();}
