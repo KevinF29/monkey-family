@@ -1057,7 +1057,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 <div id="shop" class="shop" role="dialog" aria-modal="true" aria-label="Boutique" hidden>
   <div class="shopbox">
     <div class="shophead"><b>Boutique</b><span class="shopbal">🍌 <b id="shopBal">0</b></span><button class="bbtn" id="shopClose" type="button" aria-label="Fermer la boutique">✕</button></div>
-    <div class="stabs" role="tablist"><button type="button" role="tab" data-tab="recycle">Recycler</button><button type="button" role="tab" data-tab="buy">Boosters</button><button type="button" role="tab" data-tab="styles">Styles</button></div>
+    <div class="stabs" role="tablist"><button type="button" role="tab" data-tab="recycle">Recycler</button><button type="button" role="tab" data-tab="buy">Boosters</button><button type="button" role="tab" data-tab="cards" id="shopCardsTab" hidden>Cartes</button><button type="button" role="tab" data-tab="styles">Styles</button></div>
     <div class="shopbody" id="shopBody"></div>
   </div>
 </div>
@@ -4337,7 +4337,8 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     function render(){
       root.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
       syncBananas();
-      if(tab==="recycle")renderRecycle();else if(tab==="buy")renderBuy();else renderStyles();
+      if(tab==="cards"&&$("shopCardsTab").hidden)tab="recycle";
+      if(tab==="recycle")renderRecycle();else if(tab==="buy")renderBuy();else if(tab==="cards")renderCards();else renderStyles();
     }
     /* acheter un booster normal : 40 bananes, 3 par jour (décidé par le serveur) */
     const BUY={price:40,max:3,bought:null,busy:false};
@@ -4355,6 +4356,30 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
         try{const r=await window.MF_RPC("mf_buy_pack");BUY.bought=+r.bought||BUY.bought+1;applyServer(r.state);syncBananas();SFX.play("coin");toast("+1 booster !");say("Booster acheté : il t'attend dans ton stock.");}
         catch(e){const m=String(e&&e.message||e);say(/limit/.test(m)?"Tu as déjà acheté 3 boosters aujourd'hui.":/no_bananas/.test(m)?"Pas assez de bananes.":"Achat impossible pour l'instant, réessaie.");buyStatus();}
         BUY.busy=false;render();});}
+    /* acheter une carte manquante (classique) : ouvert du 21/12 0 h au 25/12 14 h, prix = minimum des Recherches + 20 % (serveur) */
+    const CSHOP={st:null,err:"",busy:false,arm:null,filter:""};
+    async function cardsStatus(){if(!SRV||!CLOUD)return;try{CSHOP.st=await window.MF_RPC("mf_cardshop_status");CSHOP.err="";}catch(e){CSHOP.err=String(e&&e.message||e);}
+      const t=$("shopCardsTab");if(t)t.hidden=!(CSHOP.st&&(CSHOP.st.open||CSHOP.st.admin));if(open)render();}
+    function renderCards(){
+      if(!CSHOP.st){body.innerHTML=`<p class="shint">Chargement…</p>`;cardsStatus();return;}
+      const st=CSHOP.st,price=c=>+(st.prices||{})[c.rarity]||0,fd=t=>new Date(+t).toLocaleString("fr-FR",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
+      const all=CARDS.filter(c=>!c.excl&&!S.owned[c.id]).sort((a,b)=>a.num.localeCompare(b.num,"fr",{numeric:true}));
+      const miss=all.filter(c=>!CSHOP.filter||c.rarity===CSHOP.filter),total=all.reduce((s,c)=>s+price(c),0);
+      const head=st.open?`<p class="shint">Complète ton classeur avant la sortie de l'extension : achète les cartes qui te manquent avec tes bananes, jusqu'au ${fd(st.until)}.</p>`
+        :`<p class="shint mferr">Admin : la boutique de cartes est fermée aux joueurs (ouverte du ${fd(st.from)} au ${fd(st.until)}). Tu peux acheter pour tester.</p>`;
+      body.innerHTML=`${head}<div class="srow"><p class="shint" style="margin:0">${all.length?`${all.length} carte${all.length>1?"s":""} manquante${all.length>1?"s":""} · tout acheter : ${fmt(total)} 🍌`:"Classeur classique complet, bravo !"}</p>
+        <select id="csfilter" aria-label="Filtrer par rareté"><option value="">Toutes les raretés</option>${RARITIES.filter(R=>!R.excl).map(R=>`<option ${CSHOP.filter===R.name?"selected":""}>${R.name}</option>`).join("")}</select></div>
+        <div class="slist">${miss.map(c=>{const p=price(c),ok=(S.bananas||0)>=p,arm=CSHOP.arm===c.key;
+          return `<div class="sitem"><span class="sinum">${c.num}</span><span class="sname">${esc(c.name.trim())}<small><span class="dot" style="background:${colorOf(c.rarity)}"></span>${c.rarity}</small></span>
+          <button class="sbtn${arm?" big":""}" style="${arm?"width:auto;padding:8px 12px;font-size:14px":""}" data-cbuy="${esc(c.key)}" ${ok&&!CSHOP.busy?"":"disabled"} aria-label="${arm?"Confirmer l'achat":"Acheter"} ${esc(c.name.trim())} pour ${fmt(p)} bananes">${arm?`Payer ${fmt(p)} 🍌 ?`:`${fmt(p)} 🍌`}</button></div>`;}).join("")||(all.length?`<p class="shint">Aucune carte manquante dans cette rareté.</p>`:"")}</div>`;
+      $("csfilter").addEventListener("change",e=>{CSHOP.filter=e.target.value;CSHOP.arm=null;renderCards();});
+      body.querySelectorAll("[data-cbuy]").forEach(b=>b.addEventListener("click",async()=>{const k=b.dataset.cbuy,c=cardOfKey(k);if(!c||CSHOP.busy)return;
+        if(CSHOP.arm!==k){CSHOP.arm=k;renderCards();return;}  // 1er appui : demander confirmation
+        CSHOP.busy=true;CSHOP.arm=null;b.disabled=true;
+        try{const r=await window.MF_RPC("mf_buy_card",{p_key:k});applyServer(r.state);syncBananas();SFX.play("coin");say(`Carte achetée : ${c.name.trim()} (${c.rarity}) pour ${fmt(+r.price||price(c))} 🍌.`);reveal1(c);}
+        catch(e){const m=String(e&&e.message||e);say(/no_bananas/.test(m)?"Pas assez de bananes.":/owned/.test(m)?"Tu as déjà cette carte.":/shop_closed/.test(m)?"L'achat de cartes est fermé.":"Achat impossible pour l'instant, réessaie.");if(/shop_closed/.test(m))cardsStatus();}
+        CSHOP.busy=false;if(open&&tab==="cards")renderCards();}));
+    }
     function renderRecycle(){
       const rows=RARITIES.filter(R=>!R.excl).map((R,i)=>{const list=byR[i],n=list.reduce((s,c)=>s+dupes(c),0);return {R,n,v:n*RECYCLE[R.name]};});
       const total=rows.reduce((s,r)=>s+r.v,0),count=rows.reduce((s,r)=>s+r.n,0);
@@ -4400,7 +4425,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       z.addEventListener("click",()=>gsap.to(z,{opacity:0,duration:.2,onComplete:()=>z.remove()}));}
     function toast(t){const d=document.createElement("div");d.className="stoast";d.textContent=t;root.appendChild(d);
       gsap.fromTo(d,{y:20,opacity:0},{y:0,opacity:1,duration:.25}).then(()=>gsap.to(d,{opacity:0,delay:1.4,duration:.4,onComplete:()=>d.remove()}));}
-    function show(t){if(t)tab=t;open=true;BUY.bought=null;BUY.err="";root.hidden=false;document.querySelector(".wrap").style.display="none";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);cancelAnimationFrame(foilRaf);
+    function show(t){if(t)tab=t;open=true;BUY.bought=null;BUY.err="";CSHOP.st=null;CSHOP.arm=null;cardsStatus();root.hidden=false;document.querySelector(".wrap").style.display="none";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);cancelAnimationFrame(foilRaf);
       render();gsap.fromTo(root.querySelector(".shopbox"),{y:30,opacity:0},{y:0,opacity:1,duration:.35,ease:"power2.out"});$("shopClose").focus();}
     function hide(){if(!open)return;open=false;say("");root.hidden=true;document.querySelector(".wrap").style.display="";document.body.style.overflow="";
       window.dispatchEvent(new Event("resize"));P3.pause&&P3.pause(false);if(shown.some(s=>s.el.dataset.open))foilLoop();renderStats();$("shopBtn").focus();}
