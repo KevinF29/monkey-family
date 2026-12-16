@@ -1,15 +1,15 @@
 -- v33 (16/12/2026, demande de Kévin) : retour de l'achat des cartes manquantes à la Boutique,
 -- pour que tout le monde complète le classeur classique avant la sortie de l'extension Pop-Culture.
 -- Ouvert du lundi 21/12/2026 à 0 h au vendredi 25/12/2026 à 14 h (heure de Paris) ; l'admin peut acheter tout le temps.
--- Prix = prix minimum d'une offre dans les Recherches (_want_min = 10 × recyclage) + 20 %, arrondi au-dessus :
--- Commune 12, Peu commune 24, Rare 60, Épique 120, Légendaire 300, Mythique 600, Secret 960, Originel 1 800 🍌.
+-- Prix = prix minimum d'une offre dans les Recherches (_want_min = 10 × recyclage) + 10 % (20 % au départ, changé le 16/12 à 22 h 46), arrondi au-dessus :
+-- Commune 11, Peu commune 22, Rare 55, Épique 110, Légendaire 275, Mythique 550, Secret 880, Originel 1 650 🍌.
 -- Cartes classiques seulement (pas d'exclusives, pas de Pop-Culture), une seule fois par carte (on ne peut pas acheter une carte qu'on a).
 
 create table if not exists public.mf_cardshop_cfg (
   id int primary key default 1 check (id = 1),
   open_from timestamptz not null,
   open_until timestamptz not null,
-  markup numeric not null default 1.2
+  markup numeric not null default 1.1
 );
 insert into public.mf_cardshop_cfg(id, open_from, open_until)
 values (1, '2026-12-21 00:00:00 Europe/Paris', '2026-12-25 14:00:00 Europe/Paris')
@@ -27,7 +27,7 @@ create index if not exists mf_card_buys_uid on public.mf_card_buys(uid);
 alter table public.mf_card_buys enable row level security;
 
 create or replace function public._shop_price(r text) returns int language sql stable security definer set search_path = public as $$
-  select ceil(public._want_min(r) * coalesce((select markup from public.mf_cardshop_cfg where id = 1), 1.2))::int $$;
+  select ceil(public._want_min(r) * coalesce((select markup from public.mf_cardshop_cfg where id = 1), 1.1))::int $$;
 
 create or replace function public._shop_open() returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select now() >= open_from and now() < open_until from public.mf_cardshop_cfg where id = 1), false) $$;
@@ -67,3 +67,6 @@ end $$;
 revoke execute on function public._shop_price(text), public._shop_open() from public, anon, authenticated;
 revoke execute on function public.mf_cardshop_status(), public.mf_buy_card(text) from public, anon;
 grant execute on function public.mf_cardshop_status(), public.mf_buy_card(text) to authenticated;
+
+-- 16/12/2026 22 h 46 (demande de Kévin) : +10 % au lieu de +20 %
+update public.mf_cardshop_cfg set markup = 1.1 where id = 1;
