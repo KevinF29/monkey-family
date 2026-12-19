@@ -7,6 +7,8 @@ on:
       - 'tests/pop-idempotence/**'
       - 'tests/pop-idempotence.test.cjs'
       - 'tests/pop-opening.test.cjs'
+      - 'tests/pop-cinema.test.cjs'
+      - 'tests/pop-booster-v*.test.cjs'
       - 'cloud.js'
       - 'index.html'
       - '.github/workflows/pop-idempotence.yml'
