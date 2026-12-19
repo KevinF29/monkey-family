@@ -1,7 +1,7 @@
 name: Pop-Culture — PostgreSQL isolé
 on:
   push:
-    branches: [chatgpt/pop-culture-release-ready, chatgpt/pop-culture-hotfix, chatgpt/pop-culture-fluidite]
+    branches: [chatgpt/pop-culture-release-ready, chatgpt/pop-culture-hotfix, chatgpt/pop-culture-fluidite, chatgpt/pop-culture-raccord]
     paths:
       - 'supabase-pop-open-idempotent.sql'
       - 'tests/pop-idempotence/**'

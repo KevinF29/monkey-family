@@ -81,3 +81,10 @@ test('sortie Pop : attend uniquement le premier artwork, jamais les 4 autres ou 
  firstDone();await p;
  assert.deepEqual(starts,['PC-001','PC-002,PC-003,PC-004,PC-005']);assert(f.events.includes('cinema'));assert.equal(typeof restDone,'function');assert.equal(typeof voiceDone,'function');restDone();voiceDone();
 });
+
+test("V6 : création de pile avec les quatre faces arrière différées",async()=>{
+ let deferred;const f=fixture({buildStack:(cs,flag)=>{deferred=flag;}});
+ await f.c.openReal();const p=f.launch();f.resolve();await p;assert.equal(deferred,true);
+ assert.match(raw,/deferredFront=deferRear&&c\.pop&&i>0;if\(!deferredFront\)paint\(cv,c,0\)/);
+ assert.match(raw,/if\(s\.deferredFront\)\{s\.deferredFront=false;paint\(s\.cv,s\.c,0\);\}/);
+});

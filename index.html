@@ -2749,7 +2749,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function packHint(){let empty=false;try{empty=limitOn()&&avail()<=0;}catch(e){}if(empty){setHint(use3d?"Reviens quand le prochain booster sera prêt":"");return;}setHint(use3d?(P3.coarse?"Glisse le doigt sur le pointillé pour ouvrir":"Découpe le pointillé à la souris ou clique pour ouvrir · glisse le paquet pour le tourner"):"");}
   function hidePack(){gsap.killTweensOf(pack);gsap.set(pack,{display:"none"});P3.hide();}
 
-  function buildStack(cards){
+  function buildStack(cards,deferRear=false){
     stack.innerHTML="";shown=[];
     // big decks (exclusive boosters): lighter canvases, phones run out of canvas memory and blank some cards otherwise
     const K=cards.length>5?Math.min(PILE_K,.9):PILE_K;
@@ -2764,12 +2764,12 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       if(c.pop){el.classList.add("pop");if(window.MF_POP_CINEMA)el.style.setProperty("--mf-pop-rarity-mask",window.MF_POP_CINEMA.rarityMask(c.prk));}if(c.frame==="western")el.classList.add("wfr");const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
       // En cinéma Pop, le dos est fourni par la texture dédiée : pas de génération de deux canvas cachés.
       if(!(c.pop&&POPDECK&&window.MF_POP_CINEMA))backEmblem(el.querySelector(".back .emb"));
-      const cv=el.querySelector(".front canvas");paint(cv,c,0);
-      cv.addEventListener("contextrestored",()=>paint(cv,c,0));  // the browser dropped the picture to save memory: draw it again
+      const cv=el.querySelector(".front canvas"),deferredFront=deferRear&&c.pop&&i>0;if(!deferredFront)paint(cv,c,0);
+      cv.addEventListener("contextrestored",()=>{if(!shown.find(s=>s.cv===cv)?.deferredFront)paint(cv,c,0);});  // the browser dropped the picture to save memory: draw it again
       const tag=el.querySelector(".tag");tag.textContent=c.label||c.rarity;tag.style.color=c.pop?c.color:RARITIES[c.r].rainbow?"#fff":RARITIES[c.r].tx;
       el.addEventListener("click",e=>{if(mode==="summary"){e.stopPropagation();zoom(c);}});
       gsap.set(el,{xPercent:-50,yPercent:-50});// centring lives in GSAP, so every x/y below is an offset from the stage centre
-      stack.appendChild(el);shown.push({el,cv,c,flip:el.querySelector(".flip"),aura:el.querySelector(".aura"),tilt:el.querySelector(".tilt"),lent:(LENTI.has(c.id)&&!(ART.get(c.key)?.asset))?{t:1,cache:{}}:null});
+      stack.appendChild(el);shown.push({el,cv,c,deferredFront,flip:el.querySelector(".flip"),aura:el.querySelector(".aura"),tilt:el.querySelector(".tilt"),lent:(LENTI.has(c.id)&&!(ART.get(c.key)?.asset))?{t:1,cache:{}}:null});
     });
   }
   // the cards still in the pile sit behind the top one, slightly offset and tilted
@@ -2846,7 +2846,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       await Promise.allSettled([prepareDeckArt(deckCards.slice(0,1))]);
       void Promise.allSettled([prepareDeckArt(deckCards.slice(1)),VOICE.prepareDeck(deckCards,$("fast").checked)]);
     }else await Promise.allSettled([prepareDeckArt(deckCards),VOICE.prepareDeck(deckCards,$("fast").checked)]);
-    buildStack(deckCards);
+    buildStack(deckCards,POPDECK&&o?.model?.version===6);
     if(POPDECK&&window.MF_POP_CINEMA){openPopCinema(o);return;}
     const els=shown.map(s=>s.el);
     gsap.killTweensOf(pack);
@@ -2964,7 +2964,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     setBtn(mode==="revealed"?"Voir le récap":"Carte suivante");
   }
   function showPopCinemaCard(alreadyVisible=false){
-    const s=shown[idx];if(!s)return;const cinema=getPopCinema();cinema.clear({keepStill:alreadyVisible});cinema.enable();layoutStack(0);
+    const s=shown[idx];if(!s)return;if(s.deferredFront){s.deferredFront=false;paint(s.cv,s.c,0);}const cinema=getPopCinema();cinema.clear({keepStill:alreadyVisible});cinema.enable();layoutStack(0);
     gsap.killTweensOf(s.tilt);gsap.set(s.tilt,{rotationX:0,rotationY:0});
     const meta=window.MF_POP_CINEMA.selection(s.c);
     if(!meta){
@@ -4248,7 +4248,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   }
   let artRepaintT=0;
   function artRepaint(){clearTimeout(artRepaintT);artRepaintT=setTimeout(()=>{
-    shown.forEach(s=>{if(!s.lent)paint(s.cv,s.c,0);});
+    shown.forEach(s=>{if(!s.lent&&!s.deferredFront)paint(s.cv,s.c,0);});
     document.querySelectorAll("#book .slot canvas[data-done]").forEach(cv=>{delete cv.dataset.done;});
     BIND.repaint&&BIND.repaint();STUDIO.refresh();},120);}
   window.MF_POP_ART_READY=artRepaint;
