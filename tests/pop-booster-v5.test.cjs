@@ -38,3 +38,11 @@ test("résolution élevée au repos, budget GPU limité pendant la rotation",()=
  assert.equal(pixelRatio(3,360,600),2.25);assert.equal(pixelRatio(3,360,600,true),1.5);
  assert(pixelRatio(3,1000,1000,true)<=1);assert.equal(pixelRatio(1,360,600),1);
 });
+test("surface adoucie : réduit les bosses sans toucher aux coutures ni aux bords",()=>{
+ const {smoothBody}=require("../pop-booster-v5.js");
+ const a=new Float32Array([0,0,.15,0,0,.10,1.075,0,.05,0,1.48,.10,0,-1.7,.02]);
+ const b=smoothBody(a.slice(),1);
+ assert(Math.abs(b[2]-b[5])<.015);assert.equal(b[8],a[8]);assert.equal(b[11],a[11]);assert.equal(b[14],a[14]);
+ for(let i=0;i<a.length;i+=3){assert.equal(b[i],a[i]);assert.equal(b[i+1],a[i+1]);}
+ const rear=smoothBody(new Float32Array([0,0,-.15]),-1);assert(Math.abs(rear[2]+b[2])<1e-6);
+});

@@ -113,3 +113,10 @@ test("son de la première carte : au premier pixel visible, une fois, même si o
  assert.equal(cue(boosterFrame(2)),false);assert.equal(cue(null,true),false);assert.equal(times,1);
  const skip=firstCardSound(()=>times++);assert.equal(skip(null,true),true);assert.equal(times,2);
 });
+test("préférence 2D respectée, repli 2D sans WebGL ou avec réduction des animations",()=>{
+ const {packDisplayMode}=require("../pop-cinema.js");
+ assert.equal(packDisplayMode(true,true,false),"3d");
+ assert.equal(packDisplayMode(false,true,false),"2d");
+ assert.equal(packDisplayMode(true,false,false),"2d");
+ assert.equal(packDisplayMode(true,true,true),"2d");
+});

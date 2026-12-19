@@ -19,6 +19,18 @@
   function pixelRatio(dpr,w,h,moving=false){
     return Math.max(1,Math.min(dpr||1,moving?1.5:2.25,Math.sqrt((moving?850000:1550000)/Math.max(1,w*h))));
   }
+  // Soften the small surface wrinkles, keeping the original mesh, UVs and welded edges.
+  function smoothBody(positions,side,inner=false){
+    for(let i=0;i<positions.length;i+=3){
+      const x=positions[i],y=positions[i+1],z=positions[i+2];
+      const edge=smooth((HALF_W-Math.abs(x))/.18),ends=smooth((1.42-Math.abs(y))/.35);
+      const blend=.76*edge*ends;
+      const profile=.124*Math.sqrt(Math.max(0,1-(x/HALF_W)**2));
+      const target=side*(profile-(inner?.003:0));
+      positions[i+2]=z+(target-z)*blend;
+    }
+    return positions;
+  }
   function tearProgress(dx,width){return clamp(Math.abs(dx)/Math.max(1,width*.72));}
   function tearLift(x,p,dir){return smooth((p*1.22-(dir>0?(x+HALF_W):(HALF_W-x))/(2*HALF_W))/.22);}
   function mouthPosition(t,f){
@@ -225,7 +237,9 @@
           // Interior aluminium is hidden when sealed; the original inner meshes remain for the tear.
           if(group===intact&&!meta.materials[part.material].pbrMetallicRoughness?.baseColorTexture)continue;
           const geo=new T.BufferGeometry();geos.push(geo);
-          geo.setAttribute("position",new T.BufferAttribute(decode(binary,part.position),3));geo.setAttribute("normal",new T.BufferAttribute(decode(binary,part.normal),3));geo.setAttribute("uv",new T.BufferAttribute(decode(binary,part.uv,false),2));geo.setIndex(new T.BufferAttribute(decode(binary,part.indices,false),1));
+          const positions=smoothBody(decode(binary,part.position),g.name.startsWith("Verso")?-1:1,!meta.materials[part.material].pbrMetallicRoughness?.baseColorTexture);
+          geo.setAttribute("position",new T.BufferAttribute(positions,3));geo.setAttribute("normal",new T.BufferAttribute(decode(binary,part.normal),3));geo.setAttribute("uv",new T.BufferAttribute(decode(binary,part.uv,false),2));geo.setIndex(new T.BufferAttribute(decode(binary,part.indices,false),1));
+          if(group!==band)geo.computeVertexNormals();
           const mesh=new T.Mesh(geo,mats[part.material]);mesh.name=g.name;group.add(mesh);
           if(group===band){mesh.frustumCulled=false;mesh.userData.rest=geo.attributes.position.array.slice();bandMeshes.push(mesh);}
         }
@@ -236,6 +250,6 @@
     }
     timeout=setTimeout(()=>fail("chargement supérieur à 20 s"),20000);init().catch(fail);return api;
   }
-  const api={present,tearProgress,tearLift,mouthPosition,decode,spinStep,pixelRatio};
+  const api={present,tearProgress,tearLift,mouthPosition,decode,spinStep,pixelRatio,smoothBody};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MF_POP_BOOSTER_V5=api;
 })(typeof window!=="undefined"?window:globalThis);

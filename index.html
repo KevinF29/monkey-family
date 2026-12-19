@@ -2347,7 +2347,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   const stage=$("stage"),stack=$("row"),pack=$("pack"),openBtn=$("open"),hint=$("stackhint");
   let XP=null;  // the exclusive booster being opened (null for a normal one)
   let busy=false,mode="pack",foilRaf=0,shown=[],idx=0,deckCards=[],swiped=false,auraTw=null;
-  let popCinema=null,popSealed=null,popTestCards=null;
+  let popCinema=null,popSealed=null,popTestCards=null,popPresentation=null;
   const D=x=>x*($("fast").checked?.35:1.4); // normal speed slowed down a little (pack tear, cards coming out, flips)
   // centring lives in GSAP (xPercent/yPercent) so resetting x/y after an opening never shifts the 2D pack
   gsap.set(pack,{xPercent:-50,yPercent:-50});
@@ -2874,24 +2874,24 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     return popCinema;
   }
   function removePopSealed(){if(popSealed){popSealed.remove();popSealed=null;}}
-  function resetPopCinema(){removePopSealed();popTestCards=null;if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
+  function resetPopCinema(){removePopSealed();popTestCards=null;popPresentation=null;if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
   function presentPopSealed(start,{inline=false}={}){
+    popPresentation={start,inline};
     const cinema=getPopCinema();hidePack();cinema.enable();
     if(!inline){cinema.fullscreen();cinema.hold(window.MF_POP_CINEMA.CLIPS.booster);}
     mode="pop-sealed";busy=false;
     setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
     setBtn("Ouvrir le booster");
-    const launch=o=>{if(mode!=="pop-sealed"||busy)return;if(!o?.model)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
-    const fallback=(reason="moteur 3D non chargé")=>{
+    const launch=o=>{if(mode!=="pop-sealed"||busy)return;popPresentation=null;if(!o?.model)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
+    const fallback=(reason)=>{
       if(mode!=="pop-sealed"||busy)return;
       removePopSealed();
-      setHint("Mode de secours · "+String(reason).slice(0,100));
-      popSealed=window.MF_POP_CINEMA.presentPack(stage,{onOpen:()=>launch({cut:true}),onCancel:backToPack,reduced:()=>reduce});
-      popSealed.launch=()=>launch({cut:false});
+      setHint(reason?"Mode 2D · "+String(reason).slice(0,100):"Touche le booster ou glisse sur le pointillé pour ouvrir");
+      popSealed=window.MF_POP_CINEMA.presentPack(stage,{flat:true,onOpen:()=>launch({cut:true}),onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k)});
     };
-    if(window.MF_POP_BOOSTER_V5&&!reduce){
+    if(window.MF_POP_CINEMA.packDisplayMode(use3d,!!window.MF_POP_BOOSTER_V5,reduce)==="3d"){
       popSealed=window.MF_POP_BOOSTER_V5.present(stage,{onOpen:launch,onCancel:backToPack,onFallback:fallback,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3});
-    }else fallback(reduce?"animations réduites":"moteur 3D absent");
+    }else fallback();
   }
   // Modèle réel V5, puis raccord avec la trajectoire Blender mesurée. MP4 V3.2 en secours.
   function openPopCinema(o){
@@ -3361,6 +3361,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   document.addEventListener("keydown",e=>{if((e.key===" "||e.key==="ArrowRight")&&document.activeElement===document.body&&mode!=="pack"&&mode!=="summary"){e.preventDefault();next(1);}});
 
   $("three3d").addEventListener("change",e=>{use3d=e.target.checked;try{localStorage.setItem(KEY+"-3d",use3d?"1":"0");}catch(_){}
+    if(mode==="pop-sealed"&&popPresentation&&!busy){const {start,inline}=popPresentation;removePopSealed();presentPopSealed(start,{inline});applyPackMode();return;}
     if(mode==="pack"){if(use3d){gsap.killTweensOf(pack);gsap.set(pack,{display:"none"});}else{P3.hide();backToPack();}}
     applyPackMode();if(mode==="pack")packHint();});
   applyPackMode();packHint();

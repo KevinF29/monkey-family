@@ -43,12 +43,15 @@
   function packGesture(start,end,width){
     return start.cut&&Math.abs(end.x-start.x)>=width*.48&&Math.abs(end.y-start.y)<=width*.45;
   }
-  function presentPack(stage,{onOpen,onCancel,reduced=()=>false}={}){
-    const doc=stage.ownerDocument,host=doc.createElement("div");host.className="mf-pop-sealed";
+  function packDisplayMode(use3d,available,reduced){return use3d&&available&&!reduced?"3d":"2d";}
+  function presentPack(stage,{onOpen,onCancel,reduced=()=>false,flat=false,sound=()=>{}}={}){
+
+    const doc=stage.ownerDocument,host=doc.createElement("div");host.className="mf-pop-sealed"+(flat?" mf-pop-flat":"");
     host.innerHTML='<div class="mf-pop-wrapper" role="button" tabindex="0" aria-label="Booster Pop-Culture fermé : glisse pour le tourner ou déchire la bande du haut"><div class="mf-pop-wrapper-rotor"><div class="mf-pop-wrapper-front"><span class="mf-pop-tear"></span></div><div class="mf-pop-wrapper-back"><span class="mf-pop-tear"></span></div></div></div><button class="mf-pop-exit" type="button" aria-label="Revenir aux boosters">×</button>';
     stage.appendChild(host);const wrapper=host.querySelector(".mf-pop-wrapper"),rotor=host.querySelector(".mf-pop-wrapper-rotor");
+    if(flat)wrapper.setAttribute("aria-label","Booster Pop-Culture 2D : touche pour ouvrir ou glisse sur la couture");
     let start=null,angle=0,opened=false;
-    const open=()=>{if(opened)return;opened=true;onOpen?.();};
+    const open=()=>{if(opened)return;opened=true;try{sound("unlock");}catch(_){}onOpen?.();};
     const turn=(y,x=0)=>{rotor.style.transform=`rotateX(${x}deg) rotateY(${y}deg)`;};
     wrapper.addEventListener("pointerdown",e=>{
       if(!e.isPrimary||e.button!==0||opened)return;
@@ -59,18 +62,18 @@
       if(!start||e.pointerId!==start.id)return;
       const dx=e.clientX-start.x,dy=e.clientY-start.y;
       if(start.cut){wrapper.style.setProperty("--tear-progress",Math.min(100,Math.abs(dx)/wrapper.clientWidth*100)+"%");}
-      else if(!reduced()){angle=start.angle+dx*.85;turn(angle,Math.max(-20,Math.min(20,-dy*.15)));}
+      else if(!flat&&!reduced()){angle=start.angle+dx*.85;turn(angle,Math.max(-20,Math.min(20,-dy*.15)));}
     });
     wrapper.addEventListener("pointerup",e=>{
       if(!start||e.pointerId!==start.id)return;
       const s=start;start=null;wrapper.style.setProperty("--tear-progress","0%");rotor.style.transition="transform .25s ease-out";
-      if(packGesture(s,{x:e.clientX,y:e.clientY},wrapper.clientWidth)){open();return;}
-      if(!s.cut){angle=Math.round(angle/180)*180;turn(angle);}
+      if(packGesture(s,{x:e.clientX,y:e.clientY},wrapper.clientWidth)||(flat&&Math.hypot(e.clientX-s.x,e.clientY-s.y)<8)){open();return;}
+      if(!flat&&!s.cut){angle=Math.round(angle/180)*180;turn(angle);}
     });
     wrapper.addEventListener("pointercancel",()=>{start=null;wrapper.style.setProperty("--tear-progress","0%");turn(angle);});
     wrapper.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open();}});
     host.querySelector(".mf-pop-exit").addEventListener("click",()=>onCancel?.());
-    return {remove:()=>host.remove()};
+    return {remove:()=>host.remove(),launch:open};
   }
   // Les cartes cachées ne forment pas un halo violet autour du cadre de rareté.
   // Une petite tranche ne se montre que lors d'une vraie inclinaison.
@@ -115,6 +118,12 @@
       .mf-pop-wrapper-front,.mf-pop-wrapper-back{position:absolute;inset:0;background-size:100% 100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
       .mf-pop-wrapper-front{background-image:url(packs/pop-skin-front.webp);transform:translateZ(1px)}
       .mf-pop-wrapper-back{background-image:url(packs/pop-skin-back.webp);transform:rotateY(180deg) translateZ(1px)}
+      .mf-pop-flat{perspective:none}
+      .mf-pop-flat .mf-pop-wrapper{cursor:pointer;aspect-ratio:1203/2048}
+      .mf-pop-flat .mf-pop-wrapper-rotor{transform:none!important;transform-style:flat}
+      .mf-pop-flat .mf-pop-wrapper-front{background-image:url(packs/pop-cinema-v1/v5-skin0.webp);transform:none}
+      .mf-pop-flat .mf-pop-wrapper-back{display:none}
+      .mf-pop-flat .mf-pop-tear{top:9.6%}
       .mf-pop-tear{position:absolute;left:5%;right:5%;top:7%;border-top:2px dashed #fff;filter:drop-shadow(0 1px 2px #000)}
       .mf-pop-tear::after{content:"";position:absolute;top:-2px;left:0;width:var(--tear-progress,0%);border-top:3px solid #ffdc7f}
       .mf-pop-exit{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:16px;background:#1a102f;color:white;border:1px solid #ffffff50;border-radius:50%;width:40px;height:40px;font-size:26px;cursor:pointer}
@@ -174,6 +183,6 @@
     function hold(meta){clear();enable();if(meta){bg.src=BASE+meta.file+"-last.jpg";bg.classList.add("on");}}
     return {play,hold,enable,fullscreen,clear,skip:()=>{const a=active;if(a)finish(a,true);},isPlaying:()=>!!active};
   }
-  const api={create,selection,CLIPS,boosterFrame,firstCardSound,metrics,presentPack,packGesture,rearGeometry,rarityMask};
+  const api={create,selection,CLIPS,boosterFrame,firstCardSound,metrics,presentPack,packDisplayMode,packGesture,rearGeometry,rarityMask};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MF_POP_CINEMA=api;
 })(typeof window!=="undefined"?window:globalThis);
