@@ -2757,7 +2757,9 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function layoutStack(dur){
     shown.forEach((s,j)=>{const d=j-idx;if(d<0)return;
       const cinema=POPDECK&&popCinema;
-      gsap.to(s.el,{x:cinema?Math.min(d,4)*1.3:0,y:Math.min(d,4)*(cinema?1.3:10),rotation:cinema?0:([0,-4,4,-3,3][d]||0),scale:cinema?1:1-Math.min(d,4)*.04,opacity:1,duration:D(dur),ease:"power2.out"});});
+      s.el.classList.toggle("mf-pop-rear",!!cinema&&d>0);
+      if(cinema){gsap.to(s.el,{...window.MF_POP_CINEMA.rearGeometry(d),rotation:0,duration:D(dur),ease:"power2.out",overwrite:"auto"});return;}
+      gsap.to(s.el,{x:0,y:Math.min(d,4)*10,rotation:([0,-4,4,-3,3][d]||0),scale:1-Math.min(d,4)*.04,opacity:1,duration:D(dur),ease:"power2.out"});});
   }
   function setHint(t){hint.textContent=t;gsap.fromTo(hint,{opacity:0},{opacity:t?.8:0,duration:.3});}
   function setBtn(t,dis){openBtn.textContent=t;openBtn.disabled=!!dis;}
@@ -2873,29 +2875,8 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       popSealed.launch=launch;
     }
   }
-  // Aucun raccord vidéo/DOM : le paquet et sa déchirure restent en WebGL.
-  // La vraie première carte est déjà face visible, recadrée par l'ouverture du paquet.
-  function openPop3D(o){
-    const cinema=getPopCinema(),s=shown[0];removePopSealed();cinema.enable();cinema.fullscreen();P3.resize();
-    mode="opening";busy=true;setHint("");setBtn("Ouverture…",true);stack.style.visibility="hidden";
-    gsap.set(s.flip,{rotationY:180});shown.forEach(n=>gsap.set(n.el,{opacity:0}));
-    let torn=false,risen=false,done=false,completed=false,clipTick=null;
-    const finish=()=>{if(completed||!risen||!done)return;completed=true;if(clipTick)gsap.ticker.remove(clipTick);
-      stack.style.clipPath="";stack.style.visibility="";layoutStack(0);showPopCinemaCard(true);};
-    const rise=()=>{if(torn)return;torn=true;
-      const sr=stack.getBoundingClientRect(),m=P3.mouth(),w=s.el.offsetWidth,h=s.el.offsetHeight;
-      const scale=Math.min(.94,Math.max(.45,(m.width||w)*.84/w));
-      const from={x:m.x-sr.left-sr.width/2,y:m.y-sr.top-sr.height/2+h*scale/2+3,scale};
-      const pos={...from};stack.style.visibility="";SFX.play("slide");
-      clipTick=()=>{const r=stack.getBoundingClientRect(),y=P3.mouthY()-r.top;stack.style.clipPath=y<r.height-1?`inset(0 0 ${Math.max(0,r.height-y)}px 0)`:"";};
-      clipTick();gsap.ticker.add(clipTick);
-      gsap.set(s.el,{...from,rotation:0,opacity:1});
-      gsap.to(pos,{x:0,y:0,scale:1,duration:D(.95),ease:"power2.out",onUpdate:()=>gsap.set(s.el,{x:pos.x,y:pos.y,scale:pos.scale}),onComplete:()=>{risen=true;finish();}});
-    };
-    P3.open({onTear:()=>SFX.play("tear"),onTorn:rise,onDone:()=>{done=true;rise();finish();}},o||{});
-  }
+  // L'ouverture est rendue dans Blender (V5). Le modèle de prévisualisation sera remplacé par le GLB source.
   function openPopCinema(o){
-    if(use3d&&P3.ok&&!P3.lost){openPop3D(o);return;}
     const cinema=getPopCinema(),s=shown[0];removePopSealed();hidePack();cinema.enable();cinema.fullscreen();stack.style.visibility="hidden";
     layoutStack(0);mode="pop-fx";busy=true;setHint("");setBtn("Passer l’animation");
     gsap.set(s.flip,{rotationY:180});shown.slice(1).forEach(n=>gsap.set(n.el,{opacity:0}));
@@ -3299,7 +3280,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     else if(n>3&&sc<.45){rows=[[0,1,2],[3,4].slice(0,n-3)];sc=Math.min(.74,SW/(w*3.16),(SH*.86)/(w*1.4*2.12));}
     const gap=w*sc*1.08,rowH=w*1.4*sc*1.1,pos=[];
     rows.forEach((r,ri)=>{const mid=(r.length-1)/2;r.forEach((i,k)=>{pos[i]={x:(k-mid)*gap,y:(ri-(rows.length-1)/2)*rowH+(rows.length>2?SH*.03:0)};});});
-    shown.forEach((s,i)=>{s.el.style.zIndex=10+i;s.el.classList.add("insum");  // récap : pastille « NOUVEAU » plus grande (les cartes y sont réduites)
+    shown.forEach((s,i)=>{s.el.style.zIndex=10+i;s.el.classList.remove("mf-pop-rear");s.el.classList.add("insum");  // récap : pastille « NOUVEAU » plus grande (les cartes y sont réduites)
       gsap.to(s.el,{x:pos[i].x,y:pos[i].y,rotation:0,scale:sc,opacity:1,duration:D(.55),delay:D(i*.08),ease:"back.out(1.3)"});
       gsap.to(s.aura,{opacity:RARITIES[s.c.r].glow?.4:0,duration:.4});
       gsap.to(s.el.querySelector(".tag"),{opacity:1,duration:.3,delay:D(.4+i*.08)});});
@@ -3368,17 +3349,28 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     gsap.to(s.tilt,{rotationY:(nx-.5)*26,rotationX:-(ny-.5)*20,duration:dur??.35,ease:"power2.out",overwrite:"auto"});
     s.el.style.setProperty("--hx",(100-nx*100)+"%");s.el.style.setProperty("--hy",(100-ny*100)+"%");
     s.el.style.setProperty("--gx",(nx*100)+"%");s.el.style.setProperty("--gy",(ny*100)+"%");}
+  function tiltPopRear(nx=.5,ny=.5){
+    if(!POPDECK||!popCinema||!["stack","revealed"].includes(mode)||busy)return;
+    const w=shown[idx]?.el.offsetWidth||260;
+    shown.slice(idx+1).forEach((n,j)=>{
+      tiltTo(n,nx,ny);
+      gsap.to(n.el,{...window.MF_POP_CINEMA.rearGeometry(j+1,nx,ny,w),duration:.15,ease:"power2.out",overwrite:"auto"});
+    });
+  }
   function activeCard(e){
     if(mode==="summary"){const el=e.target.closest&&e.target.closest(".card");return shown.find(s=>s.el===el);}
     if(["stack","special","revealed"].includes(mode))return shown[idx];return null;}
-  let tiltCur=null;
+  let tiltCur=null,rearIdle=false;
   stage.addEventListener("pointermove",e=>{const s=activeCard(e);
-    if(tiltCur&&tiltCur!==s)tiltTo(tiltCur,.5,.5,.6);tiltCur=s;if(!s)return;lastPtr=performance.now();
+    if(tiltCur&&tiltCur!==s)tiltTo(tiltCur,.5,.5,.6);tiltCur=s;if(!s)return;lastPtr=performance.now();rearIdle=false;
     const r=s.el.getBoundingClientRect();const nx=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),ny=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
-    tiltTo(s,nx,ny);if(POPDECK&&popCinema&&mode!=="summary")shown.slice(idx+1).forEach(n=>tiltTo(n,nx,ny));});
-  stage.addEventListener("pointerleave",()=>{if(tiltCur)tiltTo(tiltCur,.5,.5,.8);if(POPDECK&&popCinema)shown.slice(idx+1).forEach(n=>tiltTo(n,.5,.5,.8));tiltCur=null;});
+    tiltTo(s,nx,ny);tiltPopRear(nx,ny);});
+  stage.addEventListener("pointerleave",()=>{if(tiltCur)tiltTo(tiltCur,.5,.5,.8);tiltPopRear();tiltCur=null;});
+  stage.addEventListener("pointerup",()=>tiltPopRear());
+  stage.addEventListener("pointercancel",()=>tiltPopRear());
   // with no pointer (phones between taps), the top card sways gently so the holo keeps moving
   if(!reduce)gsap.ticker.add(()=>{if(performance.now()-lastPtr<1800)return;if(!["stack","revealed"].includes(mode))return;const s=shown[idx];if(!s||!s.el.dataset.open)return;
+    if(!rearIdle){rearIdle=true;tiltPopRear();}
     const t=performance.now()/1000;tiltTo(s,.5+Math.sin(t*.9)*.22,.5+Math.cos(t*.7)*.16,.6);});
 
   /* ---------- test controls ---------- */

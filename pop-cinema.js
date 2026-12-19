@@ -59,6 +59,14 @@
     host.querySelector(".mf-pop-exit").addEventListener("click",()=>onCancel?.());
     return {remove:()=>host.remove()};
   }
+  // Les cartes cachées ne forment pas un halo violet autour du cadre de rareté.
+  // Une petite tranche ne se montre que lors d'une vraie inclinaison.
+  function rearGeometry(depth,nx=.5,ny=.5,width=260){
+    const d=Math.min(4,Math.max(0,depth)),dx=(nx-.5)*2,dy=(ny-.5)*2;
+    const strength=Math.max(Math.abs(dx),Math.abs(dy));
+    const show=d>0&&strength>.55;
+    return {x:show?-dx*d*width*.009:0,y:show?-dy*d*width*.007:0,scale:d?1-.016-d*.004:1,opacity:d?(show?Math.min(.9,(strength-.55)*2):0):1};
+  }
   function selection(card){
     if(!card?.pop||!card.popAnim)return null;
     const key=card.animId==="hyper"&&card.prk==="ultime-secrete"?"crystal":card.animId;
@@ -75,8 +83,10 @@
       .stage.mf-pop-cinema .card.pop .face.back{background:#34234e url(packs/pop-cover.webp) center/100% 100% no-repeat;box-shadow:none;border-radius:0;-webkit-mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat}
       .stage.mf-pop-cinema .card.pop .face.back::before,.stage.mf-pop-cinema .card.pop .face.back .emb{display:none}
       .stage.mf-pop-cinema .card.pop .aura{display:none}
-      .stage.mf-pop-cinema .card.pop .face.front{overflow:hidden;isolation:isolate;clip-path:inset(0 round 5.5% / 4%);border-radius:5.5%/4%}
-      .stage.mf-pop-cinema .card.pop .face.front canvas,.stage.mf-pop-cinema .card.pop .face.back,.stage.mf-pop-cinema .card.pop .holo{clip-path:inset(0 round 5.5% / 4%)}
+      .stage.mf-pop-cinema .card.pop .face.front{overflow:hidden;isolation:isolate}
+      .stage.mf-pop-cinema .card.pop .face.back{clip-path:inset(0 round 5.5% / 4%)}
+      .stage.mf-pop-cinema .card.mf-pop-rear{pointer-events:none}
+      .stage.mf-pop-cinema .card.mf-pop-rear .face.back{background:#211b35;box-shadow:inset 0 0 0 1px #8f829c}
       .mf-pop-3d-exit{z-index:8}
       body.mf-pop-fullscreen{overflow:hidden;overscroll-behavior:none}
       .stage.mf-pop-fullscreen{position:fixed;inset:0;width:100vw;height:100dvh;min-height:0;max-width:none;border-radius:0;z-index:100001;background:radial-gradient(ellipse at 50% 45%,#362057,#100820 75%);touch-action:none}
@@ -146,6 +156,6 @@
     video.addEventListener("error",()=>{const a=active;if(a)finish(a,false);});
     return {play,enable,fullscreen,clear,skip:()=>{const a=active;if(a)finish(a,true);},isPlaying:()=>!!active};
   }
-  const api={create,selection,CLIPS,boosterFrame,metrics,presentPack,packGesture};
+  const api={create,selection,CLIPS,boosterFrame,metrics,presentPack,packGesture,rearGeometry};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MF_POP_CINEMA=api;
 })(typeof window!=="undefined"?window:globalThis);
