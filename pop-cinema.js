@@ -163,7 +163,8 @@
     video.addEventListener("timeupdate",()=>{const a=active;if(a&&!a.following)tick(a,video.currentTime);});
     video.addEventListener("ended",()=>{const a=active;if(a)finish(a,true);});
     video.addEventListener("error",()=>{const a=active;if(a)finish(a,false);});
-    return {play,enable,fullscreen,clear,skip:()=>{const a=active;if(a)finish(a,true);},isPlaying:()=>!!active};
+    function hold(meta){clear();enable();if(meta){bg.src=BASE+meta.file+"-last.jpg";bg.classList.add("on");}}
+    return {play,hold,enable,fullscreen,clear,skip:()=>{const a=active;if(a)finish(a,true);},isPlaying:()=>!!active};
   }
   const api={create,selection,CLIPS,boosterFrame,metrics,presentPack,packGesture,rearGeometry,rarityMask};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MF_POP_CINEMA=api;

@@ -1,0 +1,18 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),zlib=require("node:zlib");
+const {tearProgress,tearLift,mouthPosition,decode}=require("../pop-booster-v5.js");
+const {boosterFrame}=require("../pop-cinema.js");
+test("déformation locale progressive et symétrique gauche/droite",()=>{
+ assert.equal(tearProgress(0,300),0);assert(tearProgress(150,300)>.67);assert.equal(tearProgress(-216,300),1);
+ for(const d of [-1,1]){assert.equal(tearLift(-d*1.075,0,d),0);assert(tearLift(-d*1.075,.4,d)>.9);assert.equal(tearLift(d*1.075,.4,d),0);assert(tearLift(d*1.075,1,d)>.99);}
+});
+test("la bouche du sachet suit exactement le bord de sortie V5",()=>{
+ for(let i=98;i<115;i++){const f=boosterFrame(i/60),mouth=mouthPosition(i/60,f);assert(Math.abs(640-(mouth+1.48)*235-(f.y+640+280-f.clip*560))<.001);}
+ assert(Math.abs(mouthPosition(115/60,boosterFrame(115/60))+2.29)<.01);assert(mouthPosition(2.55,boosterFrame(2.55))<-5);
+});
+test("six vrais maillages Blender, textures intégrées et données valides",()=>{
+ const dir="packs/pop-cinema-v1/",m=JSON.parse(fs.readFileSync(dir+"v5-model.json","utf8")),bytes=zlib.gunzipSync(fs.readFileSync(dir+"v5-mesh.bin.gz")),bin=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+ assert.equal(m.groups.length,6);for(const n of ["intacte","sachet ouvert","bande déchirable"])assert.equal(m.groups.filter(g=>g.name.includes(n)).length,2);
+ for(const g of m.groups)for(const p of g.parts){const pos=decode(bin,p.position),nor=decode(bin,p.normal),uv=decode(bin,p.uv,false),idx=decode(bin,p.indices,false);assert.equal(pos.length,nor.length);assert.equal(uv.length,pos.length/3*2);assert(idx.every(i=>i<pos.length/3));assert(pos.every(Number.isFinite));}
+ for(const f of m.images)assert(fs.statSync(dir+f).size>0);
+ assert.throws(()=>decode(bin,{offset:bin.byteLength,count:2,scale:1}),/invalide/);
+});

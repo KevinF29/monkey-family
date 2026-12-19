@@ -86,7 +86,7 @@ test("la pile ne dépasse pas du cadre de face, tranche fine seulement en inclin
  }
  const html=fs.readFileSync("index.html","utf8");
  const code=html.slice(html.indexOf("  function openPopCinema("),html.indexOf("  function popCardReady("));
- assert(code.includes("CLIPS.booster"));assert(code.includes("boosterFrame"));assert(!code.includes("P3.open("));
+ assert(code.includes("CLIPS.booster"));assert(code.includes("model.startOpening"));assert(html.includes("pop-booster-v5.js"));assert(code.includes("boosterFrame"));assert(!code.includes("P3.open("));
  assert(html.includes('classList.remove("mf-pop-rear")'));
 });
 

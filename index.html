@@ -1077,6 +1077,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 <script src="admin.js"></script>
 <script src="pop.js"></script>
 <script src="pop-cinema.js"></script>
+<script src="pop-booster-v5.js"></script>
 <script src="casino.js"></script>
 <script src="mystere.js"></script>
 <script src="slot.js"></script>
@@ -2721,7 +2722,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   $("three3d").checked=use3d;$("three3d").disabled=!P3.ok;
   if(!P3.ok)$("three3d").parentElement.title="WebGL indisponible sur cet appareil : booster 2D";
   P3.onLost=()=>{if(!use3d)return;use3d=false;$("three3d").checked=false;$("three3d").disabled=true;applyPackMode();if(mode==="pack"){gsap.set(pack,{display:"block",opacity:1});packHint();}
-    else if(mode==="pop-sealed"&&popSealed){const launch=popSealed.launch;removePopSealed();popSealed=window.MF_POP_CINEMA.presentPack(stage,{onOpen:()=>launch({cut:true}),onCancel:backToPack,reduced:()=>reduce});popSealed.launch=launch;}};
+    };
   function applyPackMode(){stage.classList.toggle("is3d",use3d);if(use3d){if(mode==="pack")P3.show(false);}else P3.hide();}
   P3.onTap=()=>{if(mode==="pop-sealed")popSealed?.launch({cut:false});else open();};
   P3.onCut=dir=>{if(mode==="pop-sealed")popSealed?.launch({cut:true,dir});else open({cut:true,dir});};
@@ -2783,9 +2784,9 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   async function open(o){
     if(busy||mode!=="pack")return;
     const gift=giftOn(),popM=gift||(PSIDE==="pop"&&popOn());
-    // Sans WebGL, le toucher du booster Pop ouvre d'abord l'emballage interactif.
-    if(popM&&!use3d&&window.MF_POP_CINEMA&&!o?.cut){
-      if(gift||!limitOn()||(S.stock|0)>0)presentPopSealed(()=>{mode="pack";open({cut:true});});
+    // Le véritable booster V5 est présenté avant tout tirage Pop, même sur WebGL.
+    if(popM&&window.MF_POP_CINEMA&&!o?.popSealed){
+      if(gift||!limitOn()||(S.stock|0)>0)presentPopSealed(opts=>{mode="pack";open({...opts,popSealed:true});});
       else renderPacks();
       return;
     }
@@ -2861,27 +2862,30 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function resetPopCinema(){removePopSealed();popTestCards=null;if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
   function presentPopSealed(start){
     const cinema=getPopCinema();hidePack();cinema.enable();cinema.fullscreen();
+    cinema.hold(window.MF_POP_CINEMA.CLIPS.booster);
     mode="pop-sealed";busy=false;
     setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
     setBtn("Ouvrir le booster");
-    const launch=o=>{if(mode!=="pop-sealed"||busy)return;removePopSealed();start(o||{cut:false});};
-    if(use3d&&P3.ok&&!P3.lost){
-      // Le même modèle WebGL volumétrique que le booster de base, avec les textures Pop.
-      setSkin("pop");stage.classList.remove("nopack");P3.resize();P3.show(false);
-      const exit=document.createElement("button");exit.className="mf-pop-exit mf-pop-3d-exit";exit.type="button";exit.textContent="×";exit.setAttribute("aria-label","Revenir aux boosters");exit.onclick=backToPack;stage.appendChild(exit);
-      popSealed={launch,remove:()=>exit.remove()};
-    }else{
+    const launch=o=>{if(mode!=="pop-sealed"||busy)return;if(!o?.model)removePopSealed();start(o||{cut:false});};
+    const fallback=()=>{
+      if(mode!=="pop-sealed"||busy)return;
+      removePopSealed();
+      setHint("Modèle 3D indisponible · aperçu de secours");
       popSealed=window.MF_POP_CINEMA.presentPack(stage,{onOpen:()=>launch({cut:true}),onCancel:backToPack,reduced:()=>reduce});
-      popSealed.launch=launch;
-    }
+      popSealed.launch=()=>launch({cut:false});
+    };
+    if(window.MF_POP_BOOSTER_V5&&!reduce){
+      popSealed=window.MF_POP_BOOSTER_V5.present(stage,{onOpen:launch,onCancel:backToPack,onFallback:fallback,reduced:()=>reduce,sound:k=>SFX.play(k)});
+    }else fallback();
   }
-  // L'ouverture est rendue dans Blender (V5). Le modèle de prévisualisation sera remplacé par le GLB source.
+  // Modèle réel V5, puis raccord avec la trajectoire Blender mesurée. MP4 V3.2 en secours.
   function openPopCinema(o){
-    const cinema=getPopCinema(),s=shown[0];removePopSealed();hidePack();cinema.enable();cinema.fullscreen();stack.style.visibility="hidden";
+    const cinema=getPopCinema(),s=shown[0],model=o?.model;
+    if(!model)removePopSealed();
+    hidePack();cinema.enable();cinema.fullscreen();stack.style.visibility="hidden";
     layoutStack(0);mode="pop-fx";busy=true;setHint("");setBtn("Passer l’animation");
     shown.forEach(n=>{gsap.killTweensOf(n.el);gsap.killTweensOf(n.tilt);gsap.set(n.tilt,{rotationX:0,rotationY:0});gsap.set(n.el,{opacity:0});});
     gsap.set(s.flip,{rotationY:180});
-    // La vraie carte entière (artwork et cadre) suit la trajectoire V5 sans plaque factice.
     const follow=t=>{
       const f=window.MF_POP_CINEMA.boosterFrame(t);if(!f)return;
       const m=window.MF_POP_CINEMA.metrics(stage.clientWidth,stage.clientHeight),y=f.y*m.scale;
@@ -2889,9 +2893,10 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       stack.style.visibility="";stack.style.clipPath=`inset(0 0 ${Math.max(0,stage.clientHeight-bottom)}px 0)`;
       gsap.set(s.el,{x:0,y,scale:1,rotation:0,opacity:1});
     };
-    cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,onFrame:follow,onEnd:()=>{
-      stack.style.clipPath="";stack.style.visibility="";gsap.set(s.el,{x:0,y:0,scale:1,rotation:0,opacity:1});showPopCinemaCard(true);
-    }});
+    let finished=false;
+    const finish=()=>{if(finished)return;finished=true;removePopSealed();stack.style.clipPath="";stack.style.visibility="";gsap.set(s.el,{x:0,y:0,scale:1,rotation:0,opacity:1});showPopCinemaCard(true);};
+    if(model&&model===popSealed&&model.startOpening({fast:$("fast").checked,onFrame:follow,onEnd:finish}))return;
+    removePopSealed();cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,onFrame:follow,onEnd:finish});
   }
   function popCardReady(s){
     if(shown[idx]!==s)return;
@@ -3333,7 +3338,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   openBtn.addEventListener("click",()=>{
     if(mode==="pack")open();
     else if(mode==="pop-sealed")popSealed?.launch();
-    else if(mode==="pop-fx"){popCinema?.skip();}
+    else if(mode==="pop-fx"){if(popSealed?.animating)popSealed.skip();else popCinema?.skip();}
     else if(mode==="summary"){backToPack();}
     else next(1);
   });
