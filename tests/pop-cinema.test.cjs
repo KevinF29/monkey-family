@@ -37,10 +37,10 @@ test("un callback de booster peut lancer la carte suivante sans annuler cette vi
 test("verrou RPC : appels simultanés refusés, pas de réessai",async()=>{
  const src=fs.readFileSync("cloud.js","utf8");
  const code=src.slice(src.indexOf("  let popOpening=false;"),src.indexOf("  window.MF_RPC = (name, args) => {"));
- let count=0,resolve;const ctx=vm.createContext({navigator:{},rpcOne:()=>{count++;return new Promise(r=>resolve=r);}});
+ let count=0,resolve,req;const data=new Map(),ctx=vm.createContext({window:{},session:{user:{id:"a"}},CFG:{url:"fixture"},ready:Promise.resolve(),navigator:{},crypto:require("node:crypto").webcrypto,localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},rpcOne:(name,args)=>{assert.equal(name,"mf_pop_open_safe");count++;req=args.p_request;return new Promise(r=>resolve=r);}});
  vm.runInContext(code+"\nthis.guarded=popOpenOnce;",ctx);
- const a=ctx.guarded({});await assert.rejects(ctx.guarded({}),/pop_open_in_progress/);assert.equal(count,1);resolve("ok");assert.equal(await a,"ok");
- const b=ctx.guarded({});assert.equal(count,2);resolve("ok");await b;
+ const a=ctx.guarded({});await assert.rejects(ctx.guarded({}),/pop_open_in_progress/);assert.equal(count,1);const result={request_id:req,cards:["1","2","3","4","5"],state:{}};resolve(result);assert.equal(await a,result);
+ const b=ctx.guarded({});await Promise.resolve();assert.equal(count,2);assert.equal(req,result.request_id);resolve(result);await b;ctx.window.MF_POP_ACK(result);assert.equal(ctx.window.MF_POP_PENDING(),null);
  ctx.navigator.locks={request:(_,opts,cb)=>cb(null)};await assert.rejects(ctx.guarded({}),/pop_open_in_progress/);assert.equal(count,2);
 });
 test("médias présents, timings et intégration service worker",()=>{

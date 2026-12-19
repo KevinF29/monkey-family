@@ -2799,30 +2799,30 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 
   async function open(o){
     if(busy||mode!=="pack")return;
-    const intent=o?.popSealed&&o.popIntent;
-    const gift=intent?intent.gift:giftOn(),popM=!!intent||gift||(PSIDE==="pop"&&popOn());
+    const pending=SRV&&window.MF_POP_PENDING?.(),intent=o?.popSealed&&o.popIntent;
+    const gift=pending?pending.p_gift:intent?intent.gift:giftOn(),free=pending?pending.p_free:intent?intent.free:!limitOn(),popM=!!pending||!!intent||gift||(PSIDE==="pop"&&popOn());
     // Le booster Blender V6 est présenté avant tout tirage Pop, avec les replis V5/2D.
     if(popM&&window.MF_POP_CINEMA&&!o?.popSealed){
-      if(gift||!limitOn()||(S.stock|0)>0)presentPopSealed(opts=>{mode="pack";return open({...opts,popSealed:true,popIntent:{gift}});});
+      if(pending||gift||free||(S.stock|0)>0)presentPopSealed(opts=>{mode="pack";return open({...opts,popSealed:true,popIntent:{gift,free}});});
       else renderPacks();
       return;
     }
     const xp=popM?null:XPK();XP=xp;
     // the launch booster has its own music for the whole opening, and no card sound effects over it
     const xm=xp&&(SKINS[xp.skin]||{}).music;if(xm){VOICE.music(xm,{loop:true});SFX.mute=true;}
-    if(popM&&!gift&&limitOn()&&(S.stock|0)<=0){if(popCinema)resetPopCinema();if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
+    if(popM&&!pending&&!gift&&!free&&(S.stock|0)<=0){if(popCinema)resetPopCinema();if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
     if(!xp&&!popM&&!takePack()){if(use3d)P3.show(false);setHint("Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()));renderPacks();return;}
     POPTEST=false;busy=true;mode="opening";say("");setBtn("Ouverture…",true);
     if(SRV&&popM){let res;
-      try{res=await window.MF_RPC("mf_pop_open",gift?{p_gift:true}:{p_free:!limitOn()});}
+      try{res=await window.MF_RPC("mf_pop_open",gift?{p_gift:true}:{p_free:free});}
       catch(e){const m=String(e&&e.message||e);
-        say(/pop_open_in_progress/.test(m)?"Une ouverture Pop-Culture est déjà en cours.":/no_gift/.test(m)?"Ce booster Pop-Culture a déjà été ouvert.":/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion interrompue : le résultat du booster est incertain. Vérifie ton stock et ton classeur avant de réessayer.");
+        say(/pop_open_in_progress/.test(m)?"Une ouverture Pop-Culture est déjà en cours.":/no_gift/.test(m)?"Ce booster Pop-Culture a déjà été ouvert.":/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion interrompue : le résultat du booster est incertain. Reprends cette même ouverture, aucun nouveau tirage ne sera lancé.");
         resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
       const got=(res.cards||[]).map(popDeckCard).filter(Boolean);
-      if((res.cards||[]).length!==5||got.length!==5||new Set(got.map(c=>c.key)).size!==5){applyServer(res.state);resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur et actualise la page.");renderPacks();return;}
+      if((res.cards||[]).length!==5||got.length!==5||new Set(got.map(c=>c.key)).size!==5){applyServer(res.state);window.MF_POP_ACK?.(res);resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur et actualise la page.");renderPacks();return;}
       const order=["rare","super-rare","ultra-rare","epique","legendaire","secret","ultime-secrete"];got.sort((x,y)=>order.indexOf(x.prk)-order.indexOf(y.prk));
       S.popFresh=(res.fresh||[]).slice();POPDECK=true;
-      applyServer(res.state);deckCards=got;
+      applyServer(res.state);window.MF_POP_ACK?.(res);deckCards=got;
     }else if(SRV){let res;POPDECK=false;
       try{res=xp?await window.MF_RPC(xp.rk?"mf_open_rpack":"mf_open_xpack",{}):await window.MF_RPC("mf_open",{p_free:!limitOn(),p_force:$("force").value||null});}
       catch(e){const m=String(e&&e.message||e);const k=Object.keys(SRV_MSG).find(x=>m.includes(x));say(k?SRV_MSG[k]:"Connexion impossible : le booster n'a pas été ouvert, réessaie.");
@@ -4641,19 +4641,19 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     try{window.MF_POP&&MF_POP.onChange(sync);}catch(e){}
     return {sync,set};})();
   function renderPacks(){
-    const el=$("packs"),gift=giftOn(),pop=gift||(PSIDE==="pop"&&popOn()),xp=pop?null:XPK(),nx=((SRV&&S.xpacks)||[]).length,nr=((SRV&&S.rpacks)||[]).length;
+    const pending=SRV&&window.MF_POP_PENDING?.(),el=$("packs"),gift=pending?pending.p_gift:giftOn(),pop=!!pending||gift||(PSIDE==="pop"&&popOn()),xp=pop?null:XPK(),nx=((SRV&&S.xpacks)||[]).length,nr=((SRV&&S.rpacks)||[]).length;
     if(mode==="pack"&&!busy)try{setSkin(pop?"pop":xp?xp.skin:SEASON);}catch(e){}
     if(mode==="pack"&&!busy&&SFX.mute){SFX.mute=false;VOICE.stopMusic(1200);}  // an opening that failed: no music left behind
-    const xLbl=pop?"Ouvrir le booster Pop-Culture":xp&&xp.rk?`Ouvrir le booster ${xp.rk}`:"Ouvrir le booster exclusif",xTag=(gift?` <span class="xpk">+ ${S.popGift} Pop-Culture</span>`:"")+(nx?` <span class="xpk">+ ${nx} exclusi${nx>1?"fs":"f"}</span>`:"")+(nr?` <span class="xpk">+ ${nr} de rareté</span>`:"");
+    const xLbl=pending?"Reprendre le booster Pop-Culture":pop?"Ouvrir le booster Pop-Culture":xp&&xp.rk?`Ouvrir le booster ${xp.rk}`:"Ouvrir le booster exclusif",xTag=(gift?` <span class="xpk">+ ${S.popGift} Pop-Culture</span>`:"")+(nx?` <span class="xpk">+ ${nx} exclusi${nx>1?"fs":"f"}</span>`:"")+(nr?` <span class="xpk">+ ${nr} de rareté</span>`:"");
     if(!limitOn()){el.innerHTML=`<b>Boosters illimités${xTag}</b><span>mode test</span>`;stage.classList.remove("nopack");
-      if(mode==="pack"&&!busy){const l=xp||pop?xLbl:"Ouvrir le booster";if(/Prochain|^Ouvrir le booster/.test(openBtn.textContent)&&openBtn.textContent!==l)setBtn(l);}return;}
+      if(mode==="pack"&&!busy){const l=xp||pop?xLbl:"Ouvrir le booster";if(/Prochain|^Ouvrir le booster|^Reprendre le booster/.test(openBtn.textContent)&&openBtn.textContent!==l)setBtn(l);}return;}
     tickPacks();
     el.innerHTML=`<b>Boosters ${S.stock}/${PACK_MAX}${S.special>0?` <span class="spk">+ ${S.special} spécia${S.special>1?"ux":"l"}</span>`:""}${xTag}</b>`+(S.stock<PACK_MAX&&S.nextAt?`<span>+1 dans ${hms(S.nextAt-Date.now())}</span>`:`<span>stock plein</span>`);
-    const empty=gift?false:pop?(S.stock|0)<=0:avail()<=0;stage.classList.toggle("nopack",empty);stage.classList.toggle("special",S.special>0&&!xp);
+    const empty=pending||gift?false:pop?(S.stock|0)<=0:avail()<=0;stage.classList.toggle("nopack",empty);stage.classList.toggle("special",S.special>0&&!xp);
     {const ph=pack.querySelector(".hint");if(ph)ph.textContent=empty?"Plus de booster pour le moment":"Touche pour ouvrir";}
     if(mode==="pack"&&!busy){const want=empty?(use3d?"Reviens quand le prochain booster sera prêt":""):use3d?(P3.coarse?"Glisse le doigt sur le pointillé pour ouvrir":"Clique sur le paquet pour l'ouvrir · glisse pour le tourner"):"";if(hint.textContent!==want)setHint(want);}
     if(mode==="pack"&&!busy){const lbl=xp||pop?xLbl:S.special>0?"Ouvrir le booster spécial":"Ouvrir le booster";
-      if(empty){setBtn("Prochain booster dans "+hms(S.nextAt-Date.now()),true);}else if(openBtn.disabled||/Prochain|^Ouvrir le booster/.test(openBtn.textContent)&&openBtn.textContent!==lbl)setBtn(lbl);}
+      if(empty){setBtn("Prochain booster dans "+hms(S.nextAt-Date.now()),true);}else if(openBtn.disabled||/Prochain|^Ouvrir le booster|^Reprendre le booster/.test(openBtn.textContent)&&openBtn.textContent!==lbl)setBtn(lbl);}
   }
   setInterval(renderPacks,1000);
   $("limit").addEventListener("change",()=>{try{localStorage.setItem(KEY+"-limit",$("limit").checked?"1":"0");}catch(e){}renderPacks();});

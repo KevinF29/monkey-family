@@ -1,0 +1,46 @@
+name: Pop-Culture — PostgreSQL isolé
+on:
+  push:
+    branches: [chatgpt/pop-culture-release-ready]
+    paths:
+      - 'supabase-pop-open-idempotent.sql'
+      - 'tests/pop-idempotence/**'
+      - 'tests/pop-idempotence.test.cjs'
+      - 'tests/pop-opening.test.cjs'
+      - 'cloud.js'
+      - 'index.html'
+      - '.github/workflows/pop-idempotence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local_fixture_only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/pop-idempotence.test.cjs tests/pop-opening.test.cjs tests/pop-cinema.test.cjs tests/pop-booster-v5.test.cjs tests/pop-booster-v6.test.cjs
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/pop-idempotence/fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase-pop-open-idempotent.sql
+          bash tests/pop-idempotence/concurrent.sh
+          psql -v ON_ERROR_STOP=1 -f tests/pop-idempotence/assertions.sql

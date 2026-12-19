@@ -840,8 +840,8 @@ async function tear(){
   pb.phase="tearing";setAct([]);$("#pbText").textContent="Ouverture…";
   const opening=pb;
   let res;try{res=await rpc("mf_pop_open",{p_free:true});}catch(e){
-    if(pb===opening){pb.phase="pack";boosterIdle();$("#pbText").textContent=/pop_open_in_progress/.test(String(e?.message||e))?"Une ouverture Pop-Culture est déjà en cours.":"Résultat incertain : vérifie ton classeur et ton stock avant de réessayer.";}return;}
-  if(pb!==opening||hub.hidden){if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);if(pb===opening)pb.phase="done";return;}
+    if(pb===opening){pb.phase="pack";boosterIdle();$("#pbText").textContent=/pop_open_in_progress/.test(String(e?.message||e))?"Une ouverture Pop-Culture est déjà en cours.":"Résultat incertain : reprends le même booster depuis l’écran principal.";}return;}
+  if(pb!==opening||hub.hidden){if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);window.MF_POP_ACK?.(res);if(pb===opening)pb.phase="done";return;}
   if(!setFromRes(res)){pb.phase="pack";boosterIdle();$("#pbText").textContent="Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur.";return;}
   $("#pbText").textContent="";
   if(PB3.ok){PB3.tear(()=>{$("#pbScene").hidden=true;pb.i=0;showCard();});return;}
@@ -849,9 +849,9 @@ async function tear(){
   setTimeout(()=>{pack.classList.add("gone");setTimeout(()=>{$("#pbScene").hidden=true;pb.i=0;showCard();},reduce?0:420);},reduce?0:600);
 }
 function setFromRes(res){
-  const fresh=new Set(res.fresh||[]);const cards=(res.cards||[]).map(cardById).filter(Boolean);if(!cards.length||cards.length!==(res.cards||[]).length){if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);return false;}
+  const fresh=new Set(res.fresh||[]);const cards=(res.cards||[]).map(cardById).filter(Boolean);if(!cards.length||cards.length!==(res.cards||[]).length){if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);window.MF_POP_ACK?.(res);return false;}
   cards.sort((a,b)=>RI[a.rarity]-RI[b.rarity]);pb.cards=cards.map(c=>({c,fresh:fresh.has(c.id)}));
-  if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);return true;}
+  if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);window.MF_POP_ACK?.(res);return true;}
 /* le booster a été déchiré sur l'écran principal : on montre ses cartes ici, puis on revient */
 function reveal(res,onClose){
   if(!hub)build();revealCb=onClose||null;

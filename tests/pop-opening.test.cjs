@@ -10,7 +10,7 @@ function fixture(opts={}){
  const calls=[],events=[];let launch,resolve,reject;
  const c=vm.createContext({busy:false,mode:'pack',PSIDE:'pop',SRV:true,S:{stock:2},gift:false,limit:true,use3d:true,POPDECK:false,POPTEST:false,XP:null,idx:0,deckCards:[],popCinema:null,
  giftOn:()=>c.gift,popOn:()=>true,limitOn:()=>c.limit,XPK:()=>null,takePack:()=>{throw Error('classic path');},SKINS:{},SFX:{},VOICE:{prepareDeck:()=>Promise.resolve()},
- window:{MF_POP_CINEMA:{},MF_RPC:(name,args)=>{calls.push({name,args:JSON.parse(JSON.stringify(args))});return new Promise((ok,no)=>{resolve=ok;reject=no;});}},
+ window:{MF_POP_CINEMA:{},MF_POP_PENDING:()=>c.pending||null,MF_POP_ACK:()=>events.push("ack"),MF_RPC:(name,args)=>{calls.push({name,args:JSON.parse(JSON.stringify(args))});return new Promise((ok,no)=>{resolve=ok;reject=no;});}},
  presentPopSealed:f=>{launch=f;c.mode='pop-sealed';},renderPacks:()=>events.push('render'),setHint:()=>{},setBtn:()=>{},say:s=>events.push(s),resetPopCinema:()=>events.push('reset'),P3:{show:()=>{}},srvRefresh:()=>events.push('refresh'),SRV_MSG:{no_pack:'empty'},
  popDeckCard:k=>cards[k],applyServer:s=>{events.push('state');c.S.stock=s.stock;},save:()=>events.push('save'),prepareDeckArt:cs=>{events.push('art:'+cs.map(x=>x.key).join(','));return Promise.resolve();},$:()=>({checked:false}),buildStack:cs=>events.push('stack:'+cs.map(x=>x.key).join(',')),openPopCinema:o=>events.push('cinema'),...opts});
  vm.runInContext(code+'\nthis.openReal=open;',c);
@@ -34,3 +34,7 @@ test('réponse incomplète, inconnue ou dupliquée : état serveur conservé, pa
  for(const ids0 of [ids.slice(0,4),[...ids.slice(0,4),'inconnue'],[...ids.slice(0,4),ids[0]]]){const f=fixture();await f.c.openReal();const p=f.launch();f.resolve({cards:ids0,state:{stock:1}});await p;assert.equal(f.c.S.stock,1);assert.equal(f.calls.length,1);assert(!f.events.includes('cinema'));assert(f.events.includes('state'));}
 });
 test('stock épuisé : aucun tirage ni présentation',async()=>{const f=fixture({S:{stock:0}});await f.c.openReal();assert.equal(f.calls.length,0);assert.equal(f.c.mode,'pack');});
+
+test('reprise après rechargement, stock à zéro : reprend la demande normale sans repayer',async()=>{
+ const f=fixture({S:{stock:0},pending:{id:"pending",p_free:false,p_gift:false}});await f.c.openReal();assert.equal(f.c.mode,'pop-sealed');const p=f.launch();assert.equal(f.calls.length,1);assert.deepEqual(f.calls[0].args,{p_free:false});f.resolve({cards:ids,state:{stock:0}});await p;assert(f.events.includes('ack'));assert(f.events.includes('cinema'));
+});
