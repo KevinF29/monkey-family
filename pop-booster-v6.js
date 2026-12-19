@@ -54,7 +54,7 @@
     const exit=doc.createElement("button");exit.className="mf-pop-exit";exit.type="button";exit.textContent="×";exit.setAttribute("aria-label","Revenir aux boosters");exit.onclick=()=>onCancel?.();
     host.append(canvas,seam,loading,exit);stage.appendChild(host);
     let T,renderer,scene,camera,rotor,intact,body,band,env,lease,renderCanvas=canvas,ready=false,removed=false,committed=false,pendingLaunch=false,locked=false,animating=false,raf=0,timeout=0,observer,angle=0,tilt=0,drag=null,progress=0,dir=1,finishOpening=null;
-    let tearRaf=0,pendingTear=null;
+    let tearRaf=0,pendingTear=null,waitMotion=null;
     let spinRaf=0,spinTime=0,spin=null,moving=false,table=null,cameraHeight=5.38;
     const morphParts=[];
     const geos=[],mats=[],textures=[],bandMeshes=[];
@@ -80,7 +80,7 @@
       renderCanvas.removeEventListener("webglcontextlost",lost);
       geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());env?.dispose();if(lease)lease.release();else{renderer?.dispose();renderer?.forceContextLoss?.();}
     }
-    function remove(){if(removed)return;removed=true;clearTimeout(timeout);cancelAnimationFrame(raf);cancelAnimationFrame(tearRaf);stopSpin();observer?.disconnect();dispose();host.remove();}
+    function remove(){if(removed)return;removed=true;clearTimeout(timeout);cancelAnimationFrame(raf);cancelAnimationFrame(tearRaf);waitMotion?.cancel();stopSpin();observer?.disconnect();dispose();host.remove();}
     function fail(reason="chargement trop long"){if(removed)return;const msg=String(reason?.message||reason);console.warn("Booster V6 :",msg); if(animating){finishOpening?.();return;} if(committed){remove();return;}remove();onFallback?.(msg);}
     function resize(){
       if(!renderer||removed)return;
@@ -93,6 +93,7 @@
       const w=stage.clientWidth,h=stage.clientHeight,unit=1280*root.MF_POP_CINEMA.metrics(w,h).scale/cameraHeight;
       camera.left=-w/(2*unit);camera.right=w/(2*unit);camera.top=h/(2*unit);camera.bottom=-h/(2*unit);camera.updateProjectionMatrix();
       rotor.rotation.set(tilt,angle,0);renderer.render(scene,camera);
+      if(committed){seam.style.display="none";return;}
       const a=project(-HALF_W*.94,MOUTH),b=project(HALF_W*.94,MOUTH);
       const width=Math.hypot(b.x-a.x,b.y-a.y);
       if(!committed&&!progress&&!drag?.cut&&width>stage.clientWidth*.17){
@@ -123,8 +124,20 @@
       const step=now=>{if(removed)return;const p=clamp((now-start)/Math.max(1,ms));try{fn(p);if(p<1)raf=requestAnimationFrame(step);else done?.();}catch(e){fail();}};
       raf=requestAnimationFrame(step);
     }
+    // Attente réelle du serveur/artwork : mouvement du sachet en composition CSS,
+    // sans recalcul de géométrie ni rendu WebGL, et sans révéler de carte.
+    function waitForCards(){
+      if(reduced()||typeof host.animate!=="function")return;
+      try{waitMotion=host.animate([
+        {transform:"translateY(0px) rotate(0deg)"},
+        {transform:"translateY(-2px) rotate(.3deg)"},
+        {transform:"translateY(0px) rotate(0deg)"},
+        {transform:"translateY(2px) rotate(-.3deg)"},
+        {transform:"translateY(0px) rotate(0deg)"}
+      ],{duration:1100,iterations:Infinity,easing:"ease-in-out"});}catch(_){}
+    }
     function commit(){
-      if(committed||removed)return;committed=true;drag=null;exit.remove();host.style.pointerEvents="none";seam.style.display="none";onOpen?.({cut:true,model:api});
+      if(committed||removed)return;committed=true;drag=null;exit.remove();host.style.pointerEvents="none";seam.style.display="none";waitForCards();onOpen?.({cut:true,model:api});
     }
     function autoTear(){if(drag||committed||locked||!canOpen())return;stopSpin();setMoving(true);locked=true;const p=progress;tween(reduced()?1:450,x=>setTear(p+(1-p)*smooth(x),1),commit);}
     canvas.addEventListener("pointerdown",e=>{
@@ -170,7 +183,7 @@
     
     function startOpening({onFrame,onEnd,fast=false}){
       if(!ready||removed||!committed||animating)return false;
-      stopSpin();setMoving(true);animating=true;host.style.pointerEvents="none";
+      waitMotion?.cancel();waitMotion=null;stopSpin();setMoving(true);animating=true;host.style.pointerEvents="none";
       let ended=false;
       finishOpening=()=>{if(ended)return;ended=true;animating=false;finishOpening=null;remove();onEnd?.();};
       if(reduced()){finishOpening();return true;}

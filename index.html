@@ -2762,7 +2762,8 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       {const nk=c.pop?c.key:c.id;if(isNew(c)&&!newDone.has(nk)){newDone.add(nk);const w=document.createElement("div");w.className="newwrap";w.innerHTML='<span class="newpip">NOUVEAU</span>';
         el.querySelector(".flip").appendChild(w);el.setAttribute("aria-label",el.getAttribute("aria-label")+", nouvelle carte");}}
       if(c.pop){el.classList.add("pop");if(window.MF_POP_CINEMA)el.style.setProperty("--mf-pop-rarity-mask",window.MF_POP_CINEMA.rarityMask(c.prk));}if(c.frame==="western")el.classList.add("wfr");const RR=RARITIES[c.r];el.style.setProperty("--holo",RR.foil?(RR.glow?.75:.6):(c.r>=2?.35:.22));if(!RR.foil)el.classList.add("plain");
-      backEmblem(el.querySelector(".back .emb"));
+      // En cinéma Pop, le dos est fourni par la texture dédiée : pas de génération de deux canvas cachés.
+      if(!(c.pop&&POPDECK&&window.MF_POP_CINEMA))backEmblem(el.querySelector(".back .emb"));
       const cv=el.querySelector(".front canvas");paint(cv,c,0);
       cv.addEventListener("contextrestored",()=>paint(cv,c,0));  // the browser dropped the picture to save memory: draw it again
       const tag=el.querySelector(".tag");tag.textContent=c.label||c.rarity;tag.style.color=c.pop?c.color:RARITIES[c.r].rainbow?"#fff":RARITIES[c.r].tx;
@@ -2840,7 +2841,11 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       applyServer(res.state);deckCards=got;
     }else{deckCards=rollBooster();postPulls(deckCards);}
     save();idx=0;
-    await Promise.allSettled([prepareDeckArt(deckCards),VOICE.prepareDeck(deckCards,$("fast").checked)]);
+    if(POPDECK&&window.MF_POP_CINEMA){
+      // Seul le premier artwork est nécessaire à la sortie du paquet. Ne pas bloquer sur les 4 suivants ou les sons.
+      await Promise.allSettled([prepareDeckArt(deckCards.slice(0,1))]);
+      void Promise.allSettled([prepareDeckArt(deckCards.slice(1)),VOICE.prepareDeck(deckCards,$("fast").checked)]);
+    }else await Promise.allSettled([prepareDeckArt(deckCards),VOICE.prepareDeck(deckCards,$("fast").checked)]);
     buildStack(deckCards);
     if(POPDECK&&window.MF_POP_CINEMA){openPopCinema(o);return;}
     const els=shown.map(s=>s.el);
