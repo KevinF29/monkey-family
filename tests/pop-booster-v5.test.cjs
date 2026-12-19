@@ -16,3 +16,11 @@ test("six vrais maillages Blender, textures intégrées et données valides",()=
  for(const f of m.images)assert(fs.statSync(dir+f).size>0);
  assert.throws(()=>decode(bin,{offset:bin.byteLength,count:2,scale:1}),/invalide/);
 });
+test("chargement statique sans fetch, gzip ou CORS : données identiques",()=>{
+ const vm=require("node:vm"),ctx={window:{}};vm.createContext(ctx);
+ const base="packs/pop-cinema-v1/";
+ for(const f of ["v5-geometry-2.js","v5-geometry-0.js","v5-textures-1.js","v5-geometry-1.js","v5-textures-0.js"])vm.runInContext(fs.readFileSync(base+f,"utf8"),ctx);
+ const w=ctx.window;assert.equal(w.MF_V5_GEOMETRY_PARTS.length,3);
+ assert(Buffer.from(w.MF_V5_GEOMETRY_PARTS.join(""),"base64").equals(zlib.gunzipSync(fs.readFileSync(base+"v5-mesh.bin.gz"))));
+ for(const name of w.MF_V5_GEOMETRY_META.images)assert(Buffer.from(w.MF_V5_TEXTURES[name].split(",")[1],"base64").equals(fs.readFileSync(base+name)));
+});

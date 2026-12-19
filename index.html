@@ -2496,7 +2496,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 
     /* sizing: one world unit ≈ the old CSS pack width */
     let W=1,H=1;
-    function resize(){const r=cv.getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);renderer.setSize(W,H,false);
+    function resize(){if(api.v5Borrowed)return;const r=cv.getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);renderer.setSize(W,H,false);
       if(typeof cc!=="undefined"){cc.width=W*renderer.getPixelRatio();cc.height=H*renderer.getPixelRatio();}camera.aspect=W/H;
       const big=!document.body.classList.contains("admin")||document.body.classList.contains("preview");const px=(innerWidth<=700?Math.min(330,Math.max(250,W*.78)):big?Math.min(460,Math.max(260,Math.min(innerHeight*.44,innerWidth*.34))):Math.min(300,Math.max(210,W*.32)))*1.02;const pxFit=Math.min(px,H*.8/PH);camera.position.z=(H/pxFit)/(2*Math.tan(T.MathUtils.degToRad(camera.fov/2)));camera.updateProjectionMatrix();}
 
@@ -2595,7 +2595,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     if("IntersectionObserver" in window){io=new IntersectionObserver(es=>{st.vis=es[0].isIntersecting;},{threshold:0});io.observe(cv);}
     function frame(){
       if(killed)return;
-      requestAnimationFrame(frame);if(!st.vis||!st.running)return;
+      requestAnimationFrame(frame);if(api.v5Borrowed||!st.vis||!st.running)return;
       const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime+t0;
       if(st.state==="idle"){
         const held=st.drag||!!st.cut;
@@ -2640,6 +2640,21 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     api.hide=function(){packG.visible=false;st.state="gone";cv.classList.add("off");cv.removeAttribute("tabindex");};
     api.setEnabled=function(on){mem.en=on;st.enabled=on;};
     api.resize=resize;
+    // Prêt du contexte graphique existant au modèle Blender : un seul WebGL actif.
+    api.borrowV5=function(host){
+      if(killed||api.lost||api.v5Borrowed||!cv.isConnected)return null;
+      const marker=document.createComment("v5-renderer"),oldStyle=cv.getAttribute("style"),oldClass=cv.className;
+      const pixel=renderer.getPixelRatio(),exposure=renderer.toneMappingExposure,tone=renderer.toneMapping,color=renderer.getClearColor(new T.Color()).clone(),alpha=renderer.getClearAlpha();
+      cv.before(marker);api.v5Borrowed=true;host.prepend(cv);
+      cv.style.cssText="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:1;filter:none;display:block";
+      let released=false;
+      return {T,renderer,release(){
+        if(released)return;released=true;marker.replaceWith(cv);cv.className=oldClass;
+        if(oldStyle===null)cv.removeAttribute("style");else cv.setAttribute("style",oldStyle);
+        api.v5Borrowed=false;
+        try{renderer.setPixelRatio(pixel);renderer.toneMappingExposure=exposure;renderer.toneMapping=tone;renderer.setClearColor(color,alpha);resize();renderer.clear();}catch(_){}
+      }};
+    };
     /* the tear: shake, the top strip rips from left to right and flies off, the body drops away */
     api.open=function(cb,o){
       o=o||{};const dir=o.dir||1,cut=!!o.cut;
@@ -2699,7 +2714,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     let old=false;try{old=!!window.__P3_OLD||localStorage.getItem("mf-p3-old")==="1";}catch(_){}
     if(!old){
       let tries=0;
-      const swap=T=>{if(api.lost||!eng)return;const s=eng.st;
+      const swap=T=>{if(api.lost||!eng)return;if(api.v5Borrowed){if(++tries<600)setTimeout(()=>swap(T),500);return;}const s=eng.st;
         // only when nobody is touching or opening the pack (or when it is not on screen)
         const calm=!s.running||!s.vis||(s.state==="idle"&&!s.drag&&!s.cut&&s.press<.05);
         if(!calm){if(++tries<600)setTimeout(()=>swap(T),500);return;}
@@ -2867,16 +2882,16 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
     setBtn("Ouvrir le booster");
     const launch=o=>{if(mode!=="pop-sealed"||busy)return;if(!o?.model)removePopSealed();start(o||{cut:false});};
-    const fallback=()=>{
+    const fallback=(reason="moteur 3D non chargé")=>{
       if(mode!=="pop-sealed"||busy)return;
       removePopSealed();
-      setHint("Modèle 3D indisponible · aperçu de secours");
+      setHint("Mode de secours · "+String(reason).slice(0,100));
       popSealed=window.MF_POP_CINEMA.presentPack(stage,{onOpen:()=>launch({cut:true}),onCancel:backToPack,reduced:()=>reduce});
       popSealed.launch=()=>launch({cut:false});
     };
     if(window.MF_POP_BOOSTER_V5&&!reduce){
-      popSealed=window.MF_POP_BOOSTER_V5.present(stage,{onOpen:launch,onCancel:backToPack,onFallback:fallback,reduced:()=>reduce,sound:k=>SFX.play(k)});
-    }else fallback();
+      popSealed=window.MF_POP_BOOSTER_V5.present(stage,{onOpen:launch,onCancel:backToPack,onFallback:fallback,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3});
+    }else fallback(reduce?"animations réduites":"moteur 3D absent");
   }
   // Modèle réel V5, puis raccord avec la trajectoire Blender mesurée. MP4 V3.2 en secours.
   function openPopCinema(o){

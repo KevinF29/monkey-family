@@ -13,15 +13,22 @@
     return -2.29-3.06*smooth((t-115/60)/(2.55-115/60));
   }
   let payload=null;
+  function loadScript(name){
+    return new Promise((resolve,reject)=>{
+      const s=root.document.createElement("script");s.src=BASE+name;s.async=true;
+      s.onload=()=>{s.remove();resolve();};s.onerror=()=>{s.remove();reject(Error("fichier "+name));};
+      root.document.head.appendChild(s);
+    });
+  }
   function loadPayload(){
     if(!payload)payload=(async()=>{
-      if(typeof DecompressionStream==="undefined")throw Error("gzip non pris en charge");
-      const [meta,res]=await Promise.all([fetch(BASE+"v5-model.json").then(r=>{if(!r.ok)throw Error("modèle");return r.json();}),fetch(BASE+"v5-mesh.bin.gz")]);
-      if(!res.ok)throw Error("géométrie");
-      const packed=await res.arrayBuffer();
-      const magic=new Uint8Array(packed,0,2);
-      const binary=magic[0]===31&&magic[1]===139?await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer():packed;
-      return {meta,binary};
+      await Promise.all(["v5-geometry-0.js","v5-geometry-1.js","v5-geometry-2.js","v5-textures-0.js","v5-textures-1.js"].map(loadScript));
+      const parts=root.MF_V5_GEOMETRY_PARTS,meta=root.MF_V5_GEOMETRY_META,images=root.MF_V5_TEXTURES;
+      if(!meta||!parts||parts.length!==3||!parts.every(p=>typeof p==="string")||!images)throw Error("données V5 incomplètes");
+      const data=atob(parts.join("")),bytes=new Uint8Array(data.length);
+      for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i);
+      delete root.MF_V5_GEOMETRY_PARTS;delete root.MF_V5_GEOMETRY_META;delete root.MF_V5_TEXTURES;
+      return {meta,binary:bytes.buffer,images};
     })().catch(e=>{payload=null;throw e;});
     return payload;
   }
@@ -32,7 +39,7 @@
     if(d.scale===1)return a.slice();const f=new Float32Array(a.length);
     for(let i=0;i<a.length;i++)f[i]=a[i]/d.scale;return f;
   }
-  function present(stage,{onOpen,onCancel,onFallback,reduced=()=>false,sound=()=>{}}){
+  function present(stage,{onOpen,onCancel,onFallback,reduced=()=>false,sound=()=>{},engine=null}){
     const doc=stage.ownerDocument,host=doc.createElement("div");
     host.className="mf-v5-host";host.style.cssText="position:absolute;inset:0;z-index:5;touch-action:none;overflow:hidden";
     const canvas=doc.createElement("canvas");canvas.style.cssText="position:absolute;inset:0;width:100%;height:100%;touch-action:none";canvas.setAttribute("aria-label","Booster Pop-Culture 3D : tourne-le ou glisse sur la couture supérieure pour l’ouvrir");canvas.setAttribute("role","img");
@@ -40,14 +47,16 @@
     const loading=doc.createElement("div");loading.textContent="Chargement du booster 3D…";loading.style.cssText="position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:white;font:600 16px system-ui";
     const exit=doc.createElement("button");exit.className="mf-pop-exit";exit.type="button";exit.textContent="×";exit.setAttribute("aria-label","Revenir aux boosters");exit.onclick=()=>onCancel?.();
     host.append(canvas,seam,loading,exit);stage.appendChild(host);
-    let T,renderer,scene,camera,rotor,intact,body,band,env,ready=false,removed=false,committed=false,locked=false,animating=false,raf=0,timeout=0,observer,angle=0,tilt=0,drag=null,progress=0,dir=1,finishOpening=null;
+    let T,renderer,scene,camera,rotor,intact,body,band,env,lease,renderCanvas=canvas,ready=false,removed=false,committed=false,pendingLaunch=false,locked=false,animating=false,raf=0,timeout=0,observer,angle=0,tilt=0,drag=null,progress=0,dir=1,finishOpening=null;
     const geos=[],mats=[],textures=[],bandMeshes=[];
-    const api={remove,launch:()=>{if(removed||committed||locked)return;if(!ready){fail();return;}autoTear();},startOpening,skip:()=>finishOpening?.(),get animating(){return animating;},get ready(){return ready;}};
+    const lost=e=>{e.preventDefault();fail("contexte WebGL perdu");};
+    const api={remove,launch:()=>{if(removed||committed||locked)return;if(!ready){pendingLaunch=true;return;}autoTear();},startOpening,skip:()=>finishOpening?.(),get animating(){return animating;},get ready(){return ready;}};
     function dispose(){
-      geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());env?.dispose();renderer?.dispose();
+      renderCanvas.removeEventListener("webglcontextlost",lost);
+      geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());env?.dispose();if(lease)lease.release();else{renderer?.dispose();renderer?.forceContextLoss?.();}
     }
-    function remove(){if(removed)return;removed=true;clearTimeout(timeout);cancelAnimationFrame(raf);observer?.disconnect();host.remove();dispose();}
-    function fail(){if(removed)return; if(animating){finishOpening?.();return;} if(committed){remove();return;}remove();onFallback?.();}
+    function remove(){if(removed)return;removed=true;clearTimeout(timeout);cancelAnimationFrame(raf);observer?.disconnect();dispose();host.remove();}
+    function fail(reason="chargement trop long"){if(removed)return;const msg=String(reason?.message||reason);console.warn("Booster V5 :",msg); if(animating){finishOpening?.();return;} if(committed){remove();return;}remove();onFallback?.(msg);}
     function resize(){
       if(!renderer||removed)return;
       const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight),s=root.MF_POP_CINEMA.metrics(w,h).scale;
@@ -108,7 +117,7 @@
       else{const from=tilt;tween(180,x=>{tilt=from*(1-smooth(x));draw();});}
     };
     canvas.addEventListener("pointerup",e=>release(e));canvas.addEventListener("pointercancel",e=>release(e,true));
-    canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();fail();},{once:true});
+    
     function startOpening({onFrame,onEnd,fast=false}){
       if(!ready||removed||!committed||animating)return false;
       animating=true;host.style.pointerEvents="none";
@@ -130,26 +139,34 @@
       return true;
     }
     async function init(){
-      const [module,{meta,binary}]=await Promise.all([import("./lib/three-r160.module.min.js"),loadPayload()]);
-      if(removed)return;T=module;
-      renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(root.devicePixelRatio||1,1.5));
-      renderer.setClearColor(0,0);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
+      // Même contexte graphique que le booster de base si disponible.
+      lease=engine?.borrowV5?.(host)||null;
+      T=lease?.T||root.THREE;if(!T)throw Error("Three.js absent");
+      const modern=Number(T.REVISION)>=152;
+      if(lease){renderer=lease.renderer;renderCanvas=renderer.domElement;}
+      else{try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:"high-performance"});}catch(e){throw Error("WebGL indisponible sur ce navigateur");}}
+      renderCanvas.addEventListener("webglcontextlost",lost,{once:true});
+      renderer.setPixelRatio(Math.min(root.devicePixelRatio||1,1.5));
+      if(!modern)renderer.outputEncoding=T.sRGBEncoding;
+      renderer.setClearColor(0,0);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+      const {meta,binary,images}=await loadPayload();if(removed)return;
+      const srgb=tex=>{if(modern)tex.colorSpace=T.SRGBColorSpace;else tex.encoding=T.sRGBEncoding;};
       scene=new T.Scene();camera=new T.OrthographicCamera(-1,1,1,-1,.1,30);camera.position.set(0,0,8);
       rotor=new T.Group();rotor.position.y=-.10;scene.add(rotor);
       const light=new T.HemisphereLight(0xfff1e7,0x6841a5,1.8);scene.add(light);
       [[0xffffff,3.8,[-3,4,5]],[0xd8c6ff,2.4,[4,1,-5]],[0xffd18a,1.8,[0,-3,4]]].forEach(([c,i,pos])=>{const l=new T.DirectionalLight(c,i);l.position.set(...pos);scene.add(l);});
       const c=doc.createElement("canvas");c.width=512;c.height=256;const ctx=c.getContext("2d");ctx.fillStyle="#33304c";ctx.fillRect(0,0,512,256);
       [[80,80,90,"#ffffff"],[330,90,80,"#daaeff"],[220,35,55,"#fff9e8"],[470,180,83,"#fff1c4"]].forEach(([x,y,r,col])=>{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,"#ffffff00");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);});
-      const et=new T.CanvasTexture(c);et.mapping=T.EquirectangularReflectionMapping;et.colorSpace=T.SRGBColorSpace;
+      const et=new T.CanvasTexture(c);et.mapping=T.EquirectangularReflectionMapping;srgb(et);
       const pm=new T.PMREMGenerator(renderer);env=pm.fromEquirectangular(et);scene.environment=env.texture;et.dispose();pm.dispose();
-      const loader=new T.TextureLoader();
-      const loaded=await Promise.all(meta.images.map(name=>loader.loadAsync(BASE+name).then(tex=>{tex.flipY=false;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());if(removed){tex.dispose();return null;}textures.push(tex);return tex;})));
+      const loader=new T.TextureLoader();if(!meta.images.every(n=>images[n]))throw Error("textures V5 manquantes");
+      const loaded=await Promise.all(meta.images.map(name=>loader.loadAsync(images[name]).then(tex=>{tex.flipY=false;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());if(removed){tex.dispose();return null;}textures.push(tex);return tex;})));
       if(removed)return;
       const mt=i=>loaded[meta.textures[i]];
       meta.materials.forEach(m=>{
         const p=m.pbrMetallicRoughness||{},cc=m.extensions?.KHR_materials_clearcoat||{};
         const color=p.baseColorFactor?new T.Color(...p.baseColorFactor.slice(0,3)):new T.Color(0xffffff);
-        const map=p.baseColorTexture?mt(p.baseColorTexture.index):null;if(map)map.colorSpace=T.SRGBColorSpace;
+        const map=p.baseColorTexture?mt(p.baseColorTexture.index):null;if(map)srgb(map);
         const mr=p.metallicRoughnessTexture?mt(p.metallicRoughnessTexture.index):null;
         const mat=new T.MeshPhysicalMaterial({color,map,metalness:p.metallicFactor??1,roughness:p.roughnessFactor??1,metalnessMap:mr,roughnessMap:mr,clearcoat:cc.clearcoatFactor??0,clearcoatRoughness:cc.clearcoatRoughnessFactor??0,side:T.DoubleSide,envMapIntensity:1.2});mats.push(mat);
       });
@@ -165,9 +182,9 @@
       }
       if(!intact.children.length||!body.children.length||!band.children.length)throw Error("groupes V5 incomplets");
       ready=true;body.visible=band.visible=false;loading.remove();clearTimeout(timeout);
-      observer=new ResizeObserver(resize);observer.observe(stage);resize();
+      observer=new ResizeObserver(resize);observer.observe(stage);resize();if(pendingLaunch)autoTear();
     }
-    timeout=setTimeout(fail,15000);init().catch(fail);return api;
+    timeout=setTimeout(()=>fail("chargement supérieur à 20 s"),20000);init().catch(fail);return api;
   }
   const api={present,tearProgress,tearLift,mouthPosition,decode};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MF_POP_BOOSTER_V5=api;
