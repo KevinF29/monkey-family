@@ -511,7 +511,23 @@
       else w.ok(r.ok);
     }
   };
+  // Mutations de booster : ne jamais partager la réponse entre deux ouvertures.
+  // Le verrou Web Locks, quand disponible, refuse une ouverture concurrente d’un autre onglet.
+  let popOpening=false;
+  async function popOpenOnce(args){
+    if(popOpening)throw new Error("pop_open_in_progress");
+    popOpening=true;
+    try{
+      const go=()=>rpcOne("mf_pop_open",args);
+      if(navigator.locks?.request)return await navigator.locks.request("mf-pop-open",{ifAvailable:true},lock=>{
+        if(!lock)throw new Error("pop_open_in_progress");
+        return go();
+      });
+      return await go();
+    }finally{popOpening=false;}
+  }
   window.MF_RPC = (name, args) => {
+    if(name==="mf_pop_open")return popOpenOnce(args);
     if (!BATCHABLE(name) || (args && Object.keys(args).length)) return rpcOne(name, args);
     if (pending.has(name)) return pending.get(name);
     const p = new Promise((ok, no) => {
