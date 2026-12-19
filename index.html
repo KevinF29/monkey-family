@@ -1078,6 +1078,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 <script src="pop.js"></script>
 <script src="pop-cinema.js"></script>
 <script src="pop-booster-v5.js"></script>
+<script src="pop-booster-v6.js"></script>
 <script src="casino.js"></script>
 <script src="mystere.js"></script>
 <script src="slot.js"></script>
@@ -2889,8 +2890,17 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       setHint(reason?"Mode 2D · "+String(reason).slice(0,100):"Touche le booster ou glisse sur le pointillé pour ouvrir");
       popSealed=window.MF_POP_CINEMA.presentPack(stage,{flat:true,onOpen:o=>launch(o||{cut:true}),onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k)});
     };
-    if(window.MF_POP_CINEMA.packDisplayMode(use3d,!!window.MF_POP_BOOSTER_V5,reduce)==="3d"){
-      popSealed=window.MF_POP_BOOSTER_V5.present(stage,{onOpen:launch,onCancel:backToPack,onFallback:fallback,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3});
+    const opts={onOpen:launch,onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3};
+    const tryV5=reason=>{
+      if(mode!=="pop-sealed"||busy)return;
+      removePopSealed();
+      if(!window.MF_POP_BOOSTER_V5){fallback(reason);return;}
+      if(reason)setHint("Booster V5 de secours · "+String(reason).slice(0,90));
+      popSealed=window.MF_POP_BOOSTER_V5.present(stage,{...opts,onFallback:fallback});
+    };
+    if(window.MF_POP_CINEMA.packDisplayMode(use3d,!!(window.MF_POP_BOOSTER_V6||window.MF_POP_BOOSTER_V5),reduce)==="3d"){
+      if(window.MF_POP_BOOSTER_V6)popSealed=window.MF_POP_BOOSTER_V6.present(stage,{...opts,onFallback:tryV5});
+      else tryV5();
     }else fallback();
   }
   // Modèle réel V5, puis raccord avec la trajectoire Blender mesurée. MP4 V3.2 en secours.
@@ -2903,6 +2913,11 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     gsap.set(s.flip,{rotationY:180});
     const firstSound=window.MF_POP_CINEMA.firstCardSound(()=>SFX.play("flip"));
     const follow=t=>{
+      if(model?.version===6){
+        const f=model.cardFrame(t);if(!f||!f.visible)return;
+        stack.style.visibility="";stack.style.clipPath=f.clipPath;
+        gsap.set(s.el,{x:f.x,y:f.y,scaleX:f.scaleX,scaleY:f.scaleY,rotation:0,opacity:1});firstSound(f);return;
+      }
       const f=window.MF_POP_CINEMA.boosterFrame(t);if(!f)return;
       const m=window.MF_POP_CINEMA.metrics(stage.clientWidth,stage.clientHeight),y=f.y*m.scale;
       const bottom=stage.clientHeight/2+y+280*m.scale-f.clip*560*m.scale;
