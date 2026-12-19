@@ -2799,10 +2799,11 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 
   async function open(o){
     if(busy||mode!=="pack")return;
-    const gift=giftOn(),popM=gift||(PSIDE==="pop"&&popOn());
-    // Le véritable booster V5 est présenté avant tout tirage Pop, même sur WebGL.
+    const intent=o?.popSealed&&o.popIntent;
+    const gift=intent?intent.gift:giftOn(),popM=!!intent||gift||(PSIDE==="pop"&&popOn());
+    // Le booster Blender V6 est présenté avant tout tirage Pop, avec les replis V5/2D.
     if(popM&&window.MF_POP_CINEMA&&!o?.popSealed){
-      if(gift||!limitOn()||(S.stock|0)>0)presentPopSealed(opts=>{mode="pack";open({...opts,popSealed:true});});
+      if(gift||!limitOn()||(S.stock|0)>0)presentPopSealed(opts=>{mode="pack";return open({...opts,popSealed:true,popIntent:{gift}});});
       else renderPacks();
       return;
     }
@@ -2818,7 +2819,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
         say(/pop_open_in_progress/.test(m)?"Une ouverture Pop-Culture est déjà en cours.":/no_gift/.test(m)?"Ce booster Pop-Culture a déjà été ouvert.":/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion interrompue : le résultat du booster est incertain. Vérifie ton stock et ton classeur avant de réessayer.");
         resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
       const got=(res.cards||[]).map(popDeckCard).filter(Boolean);
-      if(got.length!==(res.cards||[]).length||!got.length){applyServer(res.state);resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur et actualise la page.");renderPacks();return;}
+      if((res.cards||[]).length!==5||got.length!==5||new Set(got.map(c=>c.key)).size!==5){applyServer(res.state);resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur et actualise la page.");renderPacks();return;}
       const order=["rare","super-rare","ultra-rare","epique","legendaire","secret","ultime-secrete"];got.sort((x,y)=>order.indexOf(x.prk)-order.indexOf(y.prk));
       S.popFresh=(res.fresh||[]).slice();POPDECK=true;
       applyServer(res.state);deckCards=got;
