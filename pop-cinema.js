@@ -51,7 +51,7 @@
     const clip=(l,r)=>`polygon(${l}% 0,${r}% 0,${r}% 9.6%,${l}% 9.6%)`;
     return {uncut:dir>0?clip(x,100):clip(0,x),lifted:dir>0?clip(0,x):clip(x,100),origin:`${x}% 9.6%`,angle:dir*22*p,progress:p};
   }
-  function presentPack(stage,{onOpen,onCancel,reduced=()=>false,flat=false,sound=()=>{}}={}){
+  function presentPack(stage,{onOpen,onCancel,reduced=()=>false,flat=false,sound=()=>{},canOpen=()=>true}={}){
     const doc=stage.ownerDocument,host=doc.createElement("div");host.className="mf-pop-sealed"+(flat?" mf-pop-flat":"");
     host.innerHTML='<div class="mf-pop-wrapper" role="button" tabindex="0" aria-label="Booster Pop-Culture fermé : glisse pour le tourner ou déchire la bande du haut"><div class="mf-pop-wrapper-rotor"><div class="mf-pop-wrapper-front">'+(flat?'<span class="mf-pop-flat-body"></span><span class="mf-pop-flat-uncut"></span><span class="mf-pop-flat-lifted"></span>':'')+'<span class="mf-pop-tear"></span></div><div class="mf-pop-wrapper-back"><span class="mf-pop-tear"></span></div></div></div><button class="mf-pop-exit" type="button" aria-label="Revenir aux boosters">×</button>';
     stage.appendChild(host);const wrapper=host.querySelector(".mf-pop-wrapper"),rotor=host.querySelector(".mf-pop-wrapper-rotor");
@@ -98,7 +98,7 @@
     }
     const api={remove(){removed=true;exitDone=null;cancelAnimationFrame(raf);host.remove();},launch:()=>open(),startExit,get animating(){return !!exitDone;},skip:()=>exitDone?.()};
     function open(){
-      if(opened||removed)return;opened=true;play("unlock");
+      if(opened||removed||!canOpen())return;opened=true;play("unlock");
       if(!flat){onOpen?.();return;}
       host.style.pointerEvents="none";host.querySelector(".mf-pop-exit")?.remove();
       play("tear");animate(1,dir,progress>0?140:360,()=>onOpen?.({flatTorn:true,cut:true}));
@@ -108,7 +108,7 @@
     wrapper.addEventListener("pointerdown",e=>{
       if(!e.isPrimary||e.button!==0||opened||start)return;
       cancelAnimationFrame(raf);if(flat){play("unlock");peel(0,1);}
-      const r=wrapper.getBoundingClientRect();start={id:e.pointerId,x:e.clientX,y:e.clientY,angle,cut:e.clientY-r.top<r.height*.25,lastRip:0};
+      const r=wrapper.getBoundingClientRect();start={id:e.pointerId,x:e.clientX,y:e.clientY,angle,cut:canOpen()&&e.clientY-r.top<r.height*.25,lastRip:0};
       wrapper.setPointerCapture?.(e.pointerId);rotor.style.transition="none";
     });
     wrapper.addEventListener("pointermove",e=>{
@@ -122,7 +122,7 @@
     wrapper.addEventListener("pointerup",e=>{
       if(!start||e.pointerId!==start.id||opened)return;
       const st=start;start=null;wrapper.style.setProperty("--tear-progress","0%");rotor.style.transition="transform .25s ease-out";
-      if(packGesture(st,{x:e.clientX,y:e.clientY},wrapper.clientWidth)||(flat&&Math.hypot(e.clientX-st.x,e.clientY-st.y)<8)){open();return;}
+      if(canOpen()&&(packGesture(st,{x:e.clientX,y:e.clientY},wrapper.clientWidth)||(flat&&Math.hypot(e.clientX-st.x,e.clientY-st.y)<8))){open();return;}
       if(flat){animate(0,dir,150);return;}
       if(!st.cut){angle=Math.round(angle/180)*180;turn(angle);}
     });
@@ -185,6 +185,7 @@
       .mf-pop-flat .mf-pop-tear{top:9.6%}
       .mf-pop-tear{position:absolute;left:5%;right:5%;top:7%;border-top:2px dashed #fff;filter:drop-shadow(0 1px 2px #000)}
       .mf-pop-tear::after{content:"";position:absolute;top:-2px;left:0;width:var(--tear-progress,0%);border-top:3px solid #ffdc7f}
+      .stage.mf-pop-idle .mf-pop-exit{display:none}.stage.mf-pop-idle .packs{z-index:8}.stage.mf-pop-idle.nopack .mf-v6-host,.stage.mf-pop-idle.nopack .mf-v5-host,.stage.mf-pop-idle.nopack .mf-pop-sealed{opacity:.35;filter:grayscale(.7)}
       .mf-pop-exit{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:16px;background:#1a102f;color:white;border:1px solid #ffffff50;border-radius:50%;width:40px;height:40px;font-size:26px;cursor:pointer}
     `;
     doc.head.appendChild(style);stage.prepend(video);stage.prepend(bg);

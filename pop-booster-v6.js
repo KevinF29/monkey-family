@@ -45,7 +45,7 @@
     const clipPath=lip?"polygon(0px 0px,"+lip.map(p=>`${left+p[0]*fit}px ${top+p[1]*fit}px`).join(",")+",100% 0px)":"";
     return {x:(x-540)*fit,y:(y-960)*fit,scaleX:(quad[1][0]-quad[0][0])/599.83,scaleY:(quad[2][1]-quad[1][1])/862.18,clipPath,clip:visible?0:1,visible};
   }
-  function present(stage,{onOpen,onCancel,onFallback,reduced=()=>false,sound=()=>{},engine=null}){
+  function present(stage,{onOpen,onCancel,onFallback,reduced=()=>false,sound=()=>{},engine=null,canOpen=()=>true}){
     const doc=stage.ownerDocument,host=doc.createElement("div");
     host.className="mf-v6-host";host.style.cssText="position:absolute;inset:0;z-index:5;touch-action:none;overflow:hidden";
     const canvas=doc.createElement("canvas");canvas.style.cssText="position:absolute;inset:0;width:100%;height:100%;touch-action:none";canvas.setAttribute("aria-label","Booster Pop-Culture 3D : tourne-le ou glisse sur la couture supérieure pour l’ouvrir");canvas.setAttribute("role","img");
@@ -75,7 +75,7 @@
       };spinRaf=requestAnimationFrame(frame);
     }
     const lost=e=>{e.preventDefault();fail("contexte WebGL perdu");};
-    const api={version:6,cardFrame:(t)=>cardFrame(table,t,stage.clientWidth,stage.clientHeight),remove,launch:()=>{if(removed||committed||locked)return;try{sound("unlock");}catch(_){}if(!ready){pendingLaunch=true;return;}autoTear();},startOpening,skip:()=>finishOpening?.(),get animating(){return animating;},get ready(){return ready;}};
+    const api={version:6,cardFrame:(t)=>cardFrame(table,t,stage.clientWidth,stage.clientHeight),remove,launch:()=>{if(removed||committed||locked||!canOpen())return;try{sound("unlock");}catch(_){}if(!ready){pendingLaunch=true;return;}autoTear();},startOpening,skip:()=>finishOpening?.(),get animating(){return animating;},get ready(){return ready;}};
     function dispose(){
       renderCanvas.removeEventListener("webglcontextlost",lost);
       geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());env?.dispose();if(lease)lease.release();else{renderer?.dispose();renderer?.forceContextLoss?.();}
@@ -126,13 +126,13 @@
     function commit(){
       if(committed||removed)return;committed=true;drag=null;exit.remove();host.style.pointerEvents="none";seam.style.display="none";onOpen?.({cut:true,model:api});
     }
-    function autoTear(){if(drag||committed||locked)return;stopSpin();setMoving(true);locked=true;const p=progress;tween(reduced()?1:450,x=>setTear(p+(1-p)*smooth(x),1),commit);}
+    function autoTear(){if(drag||committed||locked||!canOpen())return;stopSpin();setMoving(true);locked=true;const p=progress;tween(reduced()?1:450,x=>setTear(p+(1-p)*smooth(x),1),commit);}
     canvas.addEventListener("pointerdown",e=>{
       if(!ready||committed||locked||drag||!e.isPrimary||e.button!==0)return;
       cancelAnimationFrame(raf);stopSpin();try{sound("unlock");}catch(_){}const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
       rotor.updateMatrixWorld(true);const a=project(-HALF_W,MOUTH),b=project(HALF_W,MOUTH),dy=b.y-a.y,dx=b.x-a.x;
       const w=Math.abs(dx),u=clamp((x-a.x)/(Math.abs(dx)<1?1:dx)),distance=Math.abs(y-(a.y+u*dy));
-      const cut=w>stage.clientWidth*.17&&distance<Math.max(24,w*.10)&&x>=Math.min(a.x,b.x)-25&&x<=Math.max(a.x,b.x)+25;
+      const cut=canOpen()&&w>stage.clientWidth*.17&&distance<Math.max(24,w*.10)&&x>=Math.min(a.x,b.x)-25&&x<=Math.max(a.x,b.x)+25;
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle,tilt,cut,width:Math.max(w,stage.clientWidth*.5),progress:0,samples:[{t:performance.now(),x:e.clientX,y:e.clientY}]};
       if(cut)setMoving(true);
       if(!cut&&!reduced()){spin={angle,tilt,vx:0,vy:0,targetAngle:angle,targetTilt:tilt};setMoving(true);runSpin();}
@@ -154,7 +154,7 @@
     });
     const release=(e,cancel=false)=>{
       if(!drag||e.pointerId!==drag.id)return;cancelAnimationFrame(tearRaf);tearRaf=0;if(pendingTear){setTear(...pendingTear);pendingTear=null;}const s=drag;drag=null;e.stopPropagation();try{sound("unlock");}catch(_){}
-      if(s.cut){if(!cancel&&s.progress>=.67&&Math.abs(e.clientY-s.y)<Math.max(70,s.width*.45)){
+      if(s.cut){if(canOpen()&&!cancel&&s.progress>=.67&&Math.abs(e.clientY-s.y)<Math.max(70,s.width*.45)){
           setMoving(true);locked=true;const from=progress;tween(reduced()?1:120,x=>setTear(from+(1-from)*smooth(x),dir),commit);
         }else{const from=progress;tween(160,x=>setTear(from*(1-smooth(x)),dir),()=>setMoving(false));}}
       else if(spin){

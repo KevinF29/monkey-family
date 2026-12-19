@@ -1,7 +1,7 @@
 name: Pop-Culture — PostgreSQL isolé
 on:
   push:
-    branches: [chatgpt/pop-culture-release-ready]
+    branches: [chatgpt/pop-culture-release-ready, chatgpt/pop-culture-hotfix]
     paths:
       - 'supabase-pop-open-idempotent.sql'
       - 'tests/pop-idempotence/**'
@@ -11,6 +11,9 @@ on:
       - 'tests/pop-booster-v*.test.cjs'
       - 'cloud.js'
       - 'index.html'
+      - 'sw.js'
+      - 'pop-cinema.js'
+      - 'pop-booster-v*.js'
       - '.github/workflows/pop-idempotence.yml'
   workflow_dispatch:
 permissions:
