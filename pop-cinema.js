@@ -9,7 +9,8 @@
     aura:{file:"legendaire",cue:5,duration:7,sounds:[[.1,"hum:5.2"],[.4,"power:1.3"],[1.9,"power:1.3"],[3.4,"power:1.6"],[5,"boom"]]},
     hyper:{file:"secrete",cue:4.8,duration:7.1,sounds:[[.6,"blip"],[1.2,"blip"],[1.8,"blip"],[2.4,"whoosh:1.6"],[4.8,"boom"],[5,"chord"]]},
     crystal:{file:"ultime-secrete",cue:10.5,duration:13,sounds:[[.6,"hum:2"],[4,"whoosh:1.6"],[8,"power:1.6"],[10.5,"boom"],[10.7,"chord"]]},
-    booster:{file:"booster-v5-clean",cue:3,duration:3,sounds:[[.8,"tear"]]}
+    booster:{file:"booster-v5-clean",cue:3,duration:3,sounds:[[.8,"tear"]]},
+    boosterExit:{file:"booster-v5-exit",stillFile:"booster-v5-clean",cue:91/60,duration:91/60,offset:89/60,sounds:[]}
   });
   // Trajectoire à 60 fps du rendu V5, plaque factice retirée du MP4.
   const EXIT_TRACK=[
@@ -54,9 +55,9 @@
     const doc=stage.ownerDocument,host=doc.createElement("div");host.className="mf-pop-sealed"+(flat?" mf-pop-flat":"");
     host.innerHTML='<div class="mf-pop-wrapper" role="button" tabindex="0" aria-label="Booster Pop-Culture fermé : glisse pour le tourner ou déchire la bande du haut"><div class="mf-pop-wrapper-rotor"><div class="mf-pop-wrapper-front">'+(flat?'<span class="mf-pop-flat-body"></span><span class="mf-pop-flat-uncut"></span><span class="mf-pop-flat-lifted"></span>':'')+'<span class="mf-pop-tear"></span></div><div class="mf-pop-wrapper-back"><span class="mf-pop-tear"></span></div></div></div><button class="mf-pop-exit" type="button" aria-label="Revenir aux boosters">×</button>';
     stage.appendChild(host);const wrapper=host.querySelector(".mf-pop-wrapper"),rotor=host.querySelector(".mf-pop-wrapper-rotor");
-    const uncut=host.querySelector(".mf-pop-flat-uncut"),lifted=host.querySelector(".mf-pop-flat-lifted"),seam=host.querySelector(".mf-pop-wrapper-front .mf-pop-tear");
+    const body=host.querySelector(".mf-pop-flat-body"),uncut=host.querySelector(".mf-pop-flat-uncut"),lifted=host.querySelector(".mf-pop-flat-lifted"),seam=host.querySelector(".mf-pop-wrapper-front .mf-pop-tear");
     if(flat)wrapper.setAttribute("aria-label","Booster Pop-Culture 2D : touche pour ouvrir ou glisse sur la couture");
-    let start=null,angle=0,opened=false,removed=false,progress=0,dir=1,raf=0;
+    let start=null,angle=0,opened=false,removed=false,progress=0,dir=1,raf=0,exitDone=null;
     const play=k=>{try{sound(k);}catch(_){}};
     function peel(p,d){
       const v=flatTearVisual(p,d);progress=v.progress;dir=d;
@@ -71,7 +72,31 @@
       const frame=now=>{if(removed)return;const t=Math.min(1,(now-t0)/ms),k=t*t*(3-2*t);peel(from+(to-from)*k,d);if(t<1)raf=requestAnimationFrame(frame);else{raf=0;done?.();}};
       raf=requestAnimationFrame(frame);
     }
-    const api={remove(){removed=true;cancelAnimationFrame(raf);host.remove();},launch:()=>open()};
+    // If the short MP4 cannot start, finish the 2D exit locally using the Blender card trajectory.
+    function startExit({onFrame=()=>{},onEnd=()=>{},fast=false}={}){
+      if(!flat||removed||exitDone)return false;
+      const duration=1520/(fast?2.5:1),t0=performance.now();
+      const finish=()=>{if(!exitDone)return;exitDone=null;cancelAnimationFrame(raf);onEnd();};exitDone=finish;
+      if(reduced()){finish();return true;}
+      const frame=now=>{
+        if(removed||!exitDone)return;
+        const p=Math.min(1,(now-t0)/duration),t=1.48+1.52*p;
+        const f=boosterFrame(t),m=metrics(stage.clientWidth,stage.clientHeight),r=wrapper.getBoundingClientRect(),sr=stage.getBoundingClientRect();
+        const top=r.top-sr.top+r.height*.096,u=Math.max(0,Math.min(1,(t-1.48)/.7));
+        lifted.style.transform=`translate(${dir*wrapper.clientWidth*.9*u}px,${-wrapper.clientHeight*.65*u}px) rotate(${dir*(22+20*u)}deg)`;
+        lifted.style.opacity=String(1-u);
+        if(f){
+          const last=boosterFrame(115/60),k=Math.max(0,Math.min(1,(t-115/60)/(2.55-115/60)));
+          const mouth=stage.clientHeight/2+(f.clip>0?f.y+280-f.clip*560:last.y+280-last.clip*560)*m.scale;
+          const down=Math.max(0,mouth-top)+stage.clientHeight*k*k;
+          body.style.transform=`translateY(${down}px)`;body.style.opacity=String(1-k);
+          onFrame(t);
+        }
+        if(p<1)raf=requestAnimationFrame(frame);else finish();
+      };
+      raf=requestAnimationFrame(frame);return true;
+    }
+    const api={remove(){removed=true;exitDone=null;cancelAnimationFrame(raf);host.remove();},launch:()=>open(),startExit,get animating(){return !!exitDone;},skip:()=>exitDone?.()};
     function open(){
       if(opened||removed)return;opened=true;play("unlock");
       if(!flat){onOpen?.();return;}
@@ -119,7 +144,7 @@
   function selection(card){
     if(!card?.pop||!card.popAnim)return null;
     const key=card.animId==="hyper"&&card.prk==="ultime-secrete"?"crystal":card.animId;
-    return key!=="booster"&&Object.hasOwn(CLIPS,key)?CLIPS[key]:null;
+    return key!=="booster"&&key!=="boosterExit"&&Object.hasOwn(CLIPS,key)?CLIPS[key]:null;
   }
   function create(stage,{sound=()=>{},reduced=()=>false}={}){
     const doc=stage.ownerDocument;
@@ -163,13 +188,13 @@
       .mf-pop-exit{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:16px;background:#1a102f;color:white;border:1px solid #ffffff50;border-radius:50%;width:40px;height:40px;font-size:26px;cursor:pointer}
     `;
     doc.head.appendChild(style);stage.prepend(video);stage.prepend(bg);
-    let active=null,version=0,raf=0,timeout=0,videoFrame=false;
+    let active=null,version=0,raf=0,timeout=0,startup=0,videoFrame=false;
     const size=()=>{const m=metrics(stage.clientWidth,stage.clientHeight);stage.style.setProperty("--mf-pop-card-width",Math.max(100,m.width)+"px");stage.style.setProperty("--mf-pop-fit",m.fit);stage.style.setProperty("--mf-pop-pack-width",495*m.scale+"px");};
     function fullscreen(on=true){if(on){stage.classList.add("mf-pop-fullscreen");doc.body?.classList.add("mf-pop-fullscreen");}else{stage.classList.remove("mf-pop-fullscreen");doc.body?.classList.remove("mf-pop-fullscreen");}size();}
     if(typeof ResizeObserver!=="undefined")new ResizeObserver(size).observe(stage);
     function enable(){stage.classList.add("mf-pop-cinema");size();}
     function clear({keepStill=false,keepMode=true}={}){
-      version++;active=null;clearTimeout(timeout);
+      version++;active=null;clearTimeout(timeout);clearTimeout(startup);
       if(raf){if(videoFrame&&video.cancelVideoFrameCallback)video.cancelVideoFrameCallback(raf);else cancelAnimationFrame(raf);}
       raf=0;video.pause();video.classList.remove("on");video.removeAttribute("src");video.load();
       if(!keepStill){bg.classList.remove("on");bg.removeAttribute("src");}
@@ -184,11 +209,11 @@
       cue(a);if(active!==a)return;
       const still=hold&&a.still;
       if(still)bg.classList.add("on");
-      clear({keepStill:still});a.onEnd();
+      clear({keepStill:still});a.onEnd({ok:hold,started:a.didStart});
     }
     function tick(a,t){
       if(active!==a||a.pendingSeek||t<a.startAt-.06)return;
-      if(!a.didStart){a.didStart=true;a.onStart();if(active!==a)return;}
+      if(!a.didStart){a.didStart=true;clearTimeout(startup);a.onStart();if(active!==a)return;}
       while(a.soundIndex<a.meta.sounds.length&&a.meta.sounds[a.soundIndex][0]<=t){
         const [at,key]=a.meta.sounds[a.soundIndex++];if(t-at<.35)try{sound(key);}catch(_){}
       }
@@ -211,15 +236,16 @@
       if(active!==a||!a.pendingSeek||a.seekRequested)return;a.seekRequested=true;
       try{video.currentTime=a.startAt;}catch(_){finish(a,false);}
     }
-    function play(meta,{onCue=()=>{},onEnd=()=>{},onFrame=()=>{},onStart=()=>{},startAt=0,still=true,fast=false}={}){
+    function play(meta,{onCue=()=>{},onEnd=()=>{},onFrame=()=>{},onStart=()=>{},startAt=0,startDeadline=0,still=true,fast=false}={}){
       clear();enable();
       if(!meta||reduced()){onCue();onEnd();return;}
       startAt=Math.max(0,Math.min(Number(startAt)||0,meta.duration-.05));
       const a={meta,onCue,onEnd,onFrame,onStart,startAt,still,didCue:false,didStart:false,soundIndex:0,version,pendingSeek:startAt>0};active=a;
       while(a.soundIndex<meta.sounds.length&&meta.sounds[a.soundIndex][0]<startAt)a.soundIndex++;
-      if(still)bg.src=BASE+meta.file+"-last.jpg";
+      if(still)bg.src=BASE+(meta.stillFile||meta.file)+"-last.jpg";
       video.src=BASE+meta.file+".mp4";video.playbackRate=fast?2.5:1;
-      timeout=setTimeout(()=>finish(a,false),meta.duration*1000/(fast?2.5:1)+8000);
+      timeout=setTimeout(()=>finish(a,false),meta.duration*1000/(fast?2.5:1)+(startDeadline?3000:8000));
+      if(startDeadline)startup=setTimeout(()=>{if(active===a&&!a.didStart)finish(a,false);},startDeadline);
       if(a.pendingSeek){if(video.readyState>=1)seekStart(a);}else beginPlayback(a);
     }
     video.addEventListener("loadedmetadata",()=>{const a=active;if(a)seekStart(a);});

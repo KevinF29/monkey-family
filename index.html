@@ -2912,7 +2912,15 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     let finished=false;
     const finish=()=>{if(finished)return;finished=true;removePopSealed();stack.style.clipPath="";stack.style.visibility="";gsap.set(s.el,{x:0,y:0,scale:1,rotation:0,opacity:1});firstSound(null,true);showPopCinemaCard(true);};
     if(model&&model===popSealed&&model.startOpening({fast:$("fast").checked,onFrame:follow,onEnd:finish}))return;
-    if(!flatTorn)removePopSealed();cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,startAt:flatTorn?1.48:0,onStart:()=>{if(flatTorn)removePopSealed();},onFrame:follow,onEnd:finish});
+    if(flatTorn){
+      const clip=window.MF_POP_CINEMA.CLIPS.boosterExit,fast=$("fast").checked;
+      cinema.play(clip,{still:true,fast,startDeadline:1200,onStart:removePopSealed,onFrame:t=>follow(t+clip.offset),onEnd:result=>{
+        // Pas de recherche dans le MP4 sur mobile. Si la vidéo ne démarre pas, le sachet 2D et les cartes sortent localement.
+        if(result?.ok===false&&!result.started&&popSealed?.startExit({fast,onFrame:follow,onEnd:finish}))return;
+        finish();
+      }});return;
+    }
+    removePopSealed();cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,onFrame:follow,onEnd:finish});
   }
   function popCardReady(s){
     if(shown[idx]!==s)return;

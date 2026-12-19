@@ -13,7 +13,7 @@ function fake(){
 test("mapping exact, sélection admin préservée, Ultime distincte",()=>{
  const picked=(id,prk="rare")=>selection({pop:true,popAnim:true,animId:id,prk});
  assert.equal(picked("levelup").cue,52/30);assert.equal(picked("hyper","secret").file,"secrete");assert.equal(picked("hyper","ultime-secrete").cue,10.5);
- assert.equal(picked("clap"),null);assert.equal(picked("constructor"),null);assert.equal(picked("booster"),null);assert.equal(selection({pop:false}),null);
+ assert.equal(picked("clap"),null);assert.equal(picked("constructor"),null);assert.equal(picked("booster"),null);assert.equal(picked("boosterExit"),null);assert.equal(selection({pop:false}),null);
 });
 test("révélation une fois, fond final conservé, nettoyé pour carte suivante",()=>{
  const {stage}=fake();const player=create(stage);const [img,vid]=stage.children;let cue=0,end=0;
@@ -46,7 +46,7 @@ test("verrou RPC : appels simultanés refusés, pas de réessai",async()=>{
 test("médias présents, timings et intégration service worker",()=>{
  for(const meta of Object.values(CLIPS)){
   assert(fs.existsSync("packs/pop-cinema-v1/"+meta.file+".mp4"));
-  assert(fs.existsSync("packs/pop-cinema-v1/"+meta.file+"-last.jpg"));
+  assert(fs.existsSync("packs/pop-cinema-v1/"+(meta.stillFile||meta.file)+"-last.jpg"));
   assert(meta.cue<=meta.duration);
  }
  const html=fs.readFileSync("index.html","utf8"),sw=fs.readFileSync("sw.js","utf8");
@@ -137,4 +137,35 @@ test("raccord 2D : reprend le MP4 après la déchirure, sans répéter le son",a
  assert.equal(start,1);assert.deepEqual(frames,[1.48,1.7]);assert.deepEqual(sounds,[]);
  player.skip();assert.equal(end,1);
  player.play(CLIPS.booster,{startAt:1.48,onEnd:()=>end++});player.skip();vid.fire("seeked");assert.equal(end,2);assert(!player.isPlaying());
+});
+test("sortie 2D dédiée : démarre à zéro, conserve le minutage Blender et le fond original",async()=>{
+ const {stage}=fake();const player=create(stage),[img,vid]=stage.children,frames=[];
+ const m=CLIPS.boosterExit;let result;
+ player.play(m,{onStart:()=>{},onFrame:t=>frames.push(boosterFrame(t+m.offset)),onEnd:r=>result=r,startDeadline:1500});
+ assert.equal(vid.src,"packs/pop-cinema-v1/booster-v5-exit.mp4");
+ assert.equal(vid.currentTime,0);assert(vid.classList.contains("on"));
+ assert.equal(img.src,"packs/pop-cinema-v1/booster-v5-clean-last.jpg");
+ await Promise.resolve();vid.frame(0,{mediaTime:.3});assert(frames[0]&&frames[0].clip<1);
+ vid.fire("ended");assert(result.ok&&result.started);assert(!player.isPlaying());
+});
+test("si le MP4 ne commence pas ou échoue, le raccord 2D reçoit un signal de secours",async()=>{
+ const {stage}=fake();const player=create(stage),vid=stage.children[1],results=[];
+ player.play(CLIPS.boosterExit,{startDeadline:15,onEnd:r=>results.push(r)});
+ await new Promise(r=>setTimeout(r,35));assert.deepEqual(results,[{ok:false,started:false}]);assert(!player.isPlaying());
+ player.play(CLIPS.boosterExit,{startDeadline:1500,onEnd:r=>results.push(r)});vid.fire("error");
+ assert.deepEqual(results[1],{ok:false,started:false});assert(!player.isPlaying());
+});
+test("animation de secours 2D : bande et sachet quittent l'écran même sans vidéo",()=>{
+ let now=0,id=0;const frames=new Map(),parts=new Map();
+ function el(){return {style:{setProperty(){}},addEventListener(){},setAttribute(){},remove(){},getBoundingClientRect(){return {top:110,height:380}},clientWidth:225,clientHeight:380};}
+ const host={...el(),querySelector(k){if(!parts.has(k))parts.set(k,el());return parts.get(k);}};
+ const stage={ownerDocument:{createElement:()=>host},appendChild(){},clientWidth:390,clientHeight:844,getBoundingClientRect(){return {top:0,height:844};}};
+ const ctx=vm.createContext({window:{},performance:{now:()=>now},requestAnimationFrame:f=>{frames.set(++id,f);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+ vm.runInContext(fs.readFileSync("pop-cinema.js","utf8"),ctx);
+ const pack=ctx.window.MF_POP_CINEMA.presentPack(stage,{flat:true});let seen=[],ended=0;
+ assert(pack.startExit({onFrame:t=>seen.push(t),onEnd:()=>ended++}));assert(pack.animating);
+ for(let i=0;i<100;i++){now+=16.67;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(f=>f(now));}
+ assert(seen.length>30);assert.equal(ended,1);assert.equal(pack.animating,false);
+ assert.equal(parts.get(".mf-pop-flat-lifted").style.opacity,"0");assert.equal(parts.get(".mf-pop-flat-body").style.opacity,"0");
+ pack.skip();assert.equal(ended,1);
 });
