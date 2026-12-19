@@ -2875,13 +2875,13 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   }
   function removePopSealed(){if(popSealed){popSealed.remove();popSealed=null;}}
   function resetPopCinema(){removePopSealed();popTestCards=null;if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
-  function presentPopSealed(start){
-    const cinema=getPopCinema();hidePack();cinema.enable();cinema.fullscreen();
-    cinema.hold(window.MF_POP_CINEMA.CLIPS.booster);
+  function presentPopSealed(start,{inline=false}={}){
+    const cinema=getPopCinema();hidePack();cinema.enable();
+    if(!inline){cinema.fullscreen();cinema.hold(window.MF_POP_CINEMA.CLIPS.booster);}
     mode="pop-sealed";busy=false;
     setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
     setBtn("Ouvrir le booster");
-    const launch=o=>{if(mode!=="pop-sealed"||busy)return;if(!o?.model)removePopSealed();start(o||{cut:false});};
+    const launch=o=>{if(mode!=="pop-sealed"||busy)return;if(!o?.model)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
     const fallback=(reason="moteur 3D non chargé")=>{
       if(mode!=="pop-sealed"||busy)return;
       removePopSealed();
@@ -3290,7 +3290,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       POPDECK=true;POPTEST=true;XP=null;busy=true;mode="opening";deckCards=cards;idx=0;popTestCards=null;
       setBtn("Chargement de l’aperçu…",true);setHint("");say("Booster de démonstration — aucune carte attribuée.");
       art.then(()=>{buildStack(cards);openPopCinema(o);});
-    });return true;
+    },{inline:true});return true;
   };
   function summary(){
     if(popCinema){popCinema.clear();popCinema.fullscreen(false);}
