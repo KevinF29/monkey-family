@@ -2882,12 +2882,12 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     mode="pop-sealed";busy=false;
     setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
     setBtn("Ouvrir le booster");
-    const launch=o=>{if(mode!=="pop-sealed"||busy)return;popPresentation=null;if(!o?.model)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
+    const launch=o=>{if(mode!=="pop-sealed"||busy)return;popPresentation=null;if(!o?.model&&!o?.flatTorn)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
     const fallback=(reason)=>{
       if(mode!=="pop-sealed"||busy)return;
       removePopSealed();
       setHint(reason?"Mode 2D · "+String(reason).slice(0,100):"Touche le booster ou glisse sur le pointillé pour ouvrir");
-      popSealed=window.MF_POP_CINEMA.presentPack(stage,{flat:true,onOpen:()=>launch({cut:true}),onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k)});
+      popSealed=window.MF_POP_CINEMA.presentPack(stage,{flat:true,onOpen:o=>launch(o||{cut:true}),onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k)});
     };
     if(window.MF_POP_CINEMA.packDisplayMode(use3d,!!window.MF_POP_BOOSTER_V5,reduce)==="3d"){
       popSealed=window.MF_POP_BOOSTER_V5.present(stage,{onOpen:launch,onCancel:backToPack,onFallback:fallback,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3});
@@ -2895,8 +2895,8 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   }
   // Modèle réel V5, puis raccord avec la trajectoire Blender mesurée. MP4 V3.2 en secours.
   function openPopCinema(o){
-    const cinema=getPopCinema(),s=shown[0],model=o?.model;
-    if(!model)removePopSealed();
+    const cinema=getPopCinema(),s=shown[0],model=o?.model,flatTorn=!!o?.flatTorn;
+    if(!model&&!flatTorn)removePopSealed();
     hidePack();cinema.enable();cinema.fullscreen();stack.style.visibility="hidden";
     layoutStack(0);mode="pop-fx";busy=true;setHint("");setBtn("Passer l’animation");
     shown.forEach(n=>{gsap.killTweensOf(n.el);gsap.killTweensOf(n.tilt);gsap.set(n.tilt,{rotationX:0,rotationY:0});gsap.set(n.el,{opacity:0});});
@@ -2912,7 +2912,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     let finished=false;
     const finish=()=>{if(finished)return;finished=true;removePopSealed();stack.style.clipPath="";stack.style.visibility="";gsap.set(s.el,{x:0,y:0,scale:1,rotation:0,opacity:1});firstSound(null,true);showPopCinemaCard(true);};
     if(model&&model===popSealed&&model.startOpening({fast:$("fast").checked,onFrame:follow,onEnd:finish}))return;
-    removePopSealed();cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,onFrame:follow,onEnd:finish});
+    if(!flatTorn)removePopSealed();cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,startAt:flatTorn?1.48:0,onStart:()=>{if(flatTorn)removePopSealed();},onFrame:follow,onEnd:finish});
   }
   function popCardReady(s){
     if(shown[idx]!==s)return;

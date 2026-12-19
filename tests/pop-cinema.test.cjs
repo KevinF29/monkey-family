@@ -120,3 +120,21 @@ test("préférence 2D respectée, repli 2D sans WebGL ou avec réduction des ani
  assert.equal(packDisplayMode(true,false,false),"2d");
  assert.equal(packDisplayMode(true,true,true),"2d");
 });
+test("défaire la bande 2D progressivement dans les deux sens, sans déplacer le sachet",()=>{
+ const {flatTearVisual}=require("../pop-cinema.js");
+ assert.equal(flatTearVisual(0,1).angle,0);assert.equal(flatTearVisual(.5,1).origin,"50% 9.6%");
+ assert.equal(flatTearVisual(.25,-1).origin,"75% 9.6%");
+ assert.equal(flatTearVisual(1,-1).angle,-22);assert.equal(flatTearVisual(2,1).progress,1);
+ assert.equal(flatTearVisual(1,1).uncut,"polygon(100% 0,100% 0,100% 9.6%,100% 9.6%)");
+});
+test("raccord 2D : reprend le MP4 après la déchirure, sans répéter le son",async()=>{
+ const {stage}=fake();const sounds=[],frames=[];let start=0,end=0;
+ const player=create(stage,{sound:k=>sounds.push(k)}),vid=stage.children[1];
+ player.play(CLIPS.booster,{startAt:1.48,onStart:()=>start++,onFrame:t=>frames.push(t),onEnd:()=>end++});
+ assert(!vid.classList.contains("on"));vid.fire("loadedmetadata");assert.equal(vid.currentTime,1.48);
+ vid.fire("timeupdate");assert.equal(frames.length,0);vid.fire("seeked");await Promise.resolve();
+ assert(vid.classList.contains("on"));assert.equal(start,0);vid.frame(0,{mediaTime:1.48});vid.frame(0,{mediaTime:1.7});
+ assert.equal(start,1);assert.deepEqual(frames,[1.48,1.7]);assert.deepEqual(sounds,[]);
+ player.skip();assert.equal(end,1);
+ player.play(CLIPS.booster,{startAt:1.48,onEnd:()=>end++});player.skip();vid.fire("seeked");assert.equal(end,2);assert(!player.isPlaying());
+});
