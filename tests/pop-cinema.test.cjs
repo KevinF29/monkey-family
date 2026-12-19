@@ -1,5 +1,5 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
-const {create,selection,CLIPS}=require("../pop-cinema.js");
+const {create,selection,CLIPS,boosterFrame,metrics,packGesture}=require("../pop-cinema.js");
 function fake(){
  class El{
   constructor(tag){this.tag=tag;this.listeners={};this.currentTime=0;this.clientWidth=390;this.clientHeight=620;this.classList={s:new Set(),add(k){this.s.add(k)},remove(k){this.s.delete(k)},contains(k){return this.s.has(k)}};this.style={setProperty(){}};}
@@ -52,4 +52,27 @@ test("médias présents, timings et intégration service worker",()=>{
  const html=fs.readFileSync("index.html","utf8"),sw=fs.readFileSync("sw.js","utf8");
  assert.equal((html.match(/MF_RPC\("mf_pop_open"/g)||[]).length,1);assert(html.includes('if(busy||mode!=="pack")return;'));assert(sw.includes('"pop-cinema.js"'));assert(!sw.includes('booster-v5.mp4'));
  for(const match of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
+});
+
+test("geste de déchirure distinct de la rotation et des taps",()=>{
+ assert(packGesture({cut:true,x:10,y:15},{x:240,y:24},280));
+ assert(packGesture({cut:true,x:240,y:15},{x:10,y:24},280));
+ assert(!packGesture({cut:false,x:10,y:150},{x:240,y:150},280));
+ assert(!packGesture({cut:true,x:10,y:15},{x:40,y:18},280));
+ assert(!packGesture({cut:true,x:10,y:15},{x:240,y:200},280));
+});
+test("la première carte suit la sortie du paquet, cadrage plein écran mobile",()=>{
+ assert.equal(boosterFrame(1.5),null);
+ assert(boosterFrame(1.65).clip>.8);
+ assert(boosterFrame(1.8).clip<.5);
+ assert.equal(boosterFrame(2.2).clip,0);
+ assert(Math.abs(boosterFrame(3).y)<5);
+ assert.equal(metrics(390,844).fit,"cover");assert.equal(metrics(1280,720).fit,"contain");
+ assert(metrics(390,844).width>240);
+ const {stage}=fake();const player=create(stage),vid=stage.children[1];let frame=null,ended=0;
+ player.fullscreen();assert(stage.classList.contains("mf-pop-fullscreen"));
+ player.play(CLIPS.booster,{still:false,onFrame:t=>frame=boosterFrame(t),onEnd:()=>ended++});
+ vid.currentTime=1.8;vid.fire("timeupdate");assert(frame&&frame.clip<.5);
+ vid.fire("ended");assert.equal(ended,1);
+ player.clear({keepMode:false});assert(!stage.classList.contains("mf-pop-fullscreen"));
 });

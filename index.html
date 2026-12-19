@@ -2346,7 +2346,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   const stage=$("stage"),stack=$("row"),pack=$("pack"),openBtn=$("open"),hint=$("stackhint");
   let XP=null;  // the exclusive booster being opened (null for a normal one)
   let busy=false,mode="pack",foilRaf=0,shown=[],idx=0,deckCards=[],swiped=false,auraTw=null;
-  let popCinema=null;
+  let popCinema=null,popSealed=null,popTestCards=null;
   const D=x=>x*($("fast").checked?.35:1.4); // normal speed slowed down a little (pack tear, cards coming out, flips)
   // centring lives in GSAP (xPercent/yPercent) so resetting x/y after an opening never shifts the 2D pack
   gsap.set(pack,{xPercent:-50,yPercent:-50});
@@ -2755,7 +2755,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function layoutStack(dur){
     shown.forEach((s,j)=>{const d=j-idx;if(d<0)return;
       const cinema=POPDECK&&popCinema;
-      gsap.to(s.el,{x:cinema?Math.min(d,4)*2:0,y:Math.min(d,4)*(cinema?2:10),rotation:cinema?0:([0,-4,4,-3,3][d]||0),scale:cinema?1:1-Math.min(d,4)*.04,opacity:1,duration:D(dur),ease:"power2.out"});});
+      gsap.to(s.el,{x:cinema?Math.min(d,4)*1.3:0,y:Math.min(d,4)*(cinema?1.3:10),rotation:cinema?0:([0,-4,4,-3,3][d]||0),scale:cinema?1:1-Math.min(d,4)*.04,opacity:1,duration:D(dur),ease:"power2.out"});});
   }
   function setHint(t){hint.textContent=t;gsap.fromTo(hint,{opacity:0},{opacity:t?.8:0,duration:.3});}
   function setBtn(t,dis){openBtn.textContent=t;openBtn.disabled=!!dis;}
@@ -2779,19 +2779,25 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   async function open(o){
     if(busy||mode!=="pack")return;
     const gift=giftOn(),popM=gift||(PSIDE==="pop"&&popOn());
+    // Sans WebGL, le toucher du booster Pop ouvre d'abord l'emballage interactif.
+    if(popM&&!use3d&&window.MF_POP_CINEMA&&!o?.cut){
+      if(gift||!limitOn()||(S.stock|0)>0)presentPopSealed(()=>{mode="pack";open({cut:true});});
+      else renderPacks();
+      return;
+    }
     const xp=popM?null:XPK();XP=xp;
     // the launch booster has its own music for the whole opening, and no card sound effects over it
     const xm=xp&&(SKINS[xp.skin]||{}).music;if(xm){VOICE.music(xm,{loop:true});SFX.mute=true;}
-    if(popM&&!gift&&limitOn()&&(S.stock|0)<=0){if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
+    if(popM&&!gift&&limitOn()&&(S.stock|0)<=0){if(popCinema)resetPopCinema();if(use3d)P3.show(false);setHint(S.nextAt?"Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()):"Plus de booster pour le moment");renderPacks();return;}
     if(!xp&&!popM&&!takePack()){if(use3d)P3.show(false);setHint("Plus de booster : le prochain arrive dans "+hms(S.nextAt-Date.now()));renderPacks();return;}
     POPTEST=false;busy=true;mode="opening";say("");setBtn("Ouverture…",true);
     if(SRV&&popM){let res;
       try{res=await window.MF_RPC("mf_pop_open",gift?{p_gift:true}:{p_free:!limitOn()});}
       catch(e){const m=String(e&&e.message||e);
         say(/pop_open_in_progress/.test(m)?"Une ouverture Pop-Culture est déjà en cours.":/no_gift/.test(m)?"Ce booster Pop-Culture a déjà été ouvert.":/pop_closed/.test(m)?"L'extension Pop-Culture n'est pas encore ouverte.":/no_pack/.test(m)?SRV_MSG.no_pack:"Connexion interrompue : le résultat du booster est incertain. Vérifie ton stock et ton classeur avant de réessayer.");
-        busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
+        resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});srvRefresh();renderPacks();return;}
       const got=(res.cards||[]).map(popDeckCard).filter(Boolean);
-      if(got.length!==(res.cards||[]).length||!got.length){applyServer(res.state);busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur et actualise la page.");renderPacks();return;}
+      if(got.length!==(res.cards||[]).length||!got.length){applyServer(res.state);resetPopCinema();busy=false;mode="pack";if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1});say("Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur et actualise la page.");renderPacks();return;}
       const order=["rare","super-rare","ultra-rare","epique","legendaire","secret","ultime-secrete"];got.sort((x,y)=>order.indexOf(x.prk)-order.indexOf(y.prk));
       S.popFresh=(res.fresh||[]).slice();POPDECK=true;
       applyServer(res.state);deckCards=got;
@@ -2847,11 +2853,33 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     if(!popCinema)popCinema=window.MF_POP_CINEMA.create(stage,{reduced:()=>reduce,sound:k=>k==="tear"?SFX.play("tear"):PSFX(k)});
     return popCinema;
   }
-  function resetPopCinema(){if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";}
+  function removePopSealed(){if(popSealed){popSealed.remove();popSealed=null;}}
+  function resetPopCinema(){removePopSealed();popTestCards=null;if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
+  function presentPopSealed(start){
+    const cinema=getPopCinema();hidePack();cinema.enable();cinema.fullscreen();
+    mode="pop-sealed";busy=false;
+    setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
+    setBtn("Ouvrir le booster");
+    const launch=()=>{if(mode!=="pop-sealed"||busy)return;removePopSealed();start();};
+    popSealed=window.MF_POP_CINEMA.presentPack(stage,{onOpen:launch,onCancel:backToPack,reduced:()=>reduce});
+    // Le bouton reste un accès alternatif au geste (clavier, accessibilité).
+    popSealed.launch=launch;
+  }
   function openPopCinema(){
-    const cinema=getPopCinema();hidePack();cinema.enable();stack.style.visibility="hidden";
+    const cinema=getPopCinema(),s=shown[0];removePopSealed();hidePack();cinema.enable();cinema.fullscreen();stack.style.visibility="hidden";
     layoutStack(0);mode="pop-fx";busy=true;setHint("");setBtn("Passer l’animation");
-    cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:false,fast:$("fast").checked,onCue:()=>showPopCinemaCard()});
+    gsap.set(s.flip,{rotationY:180});shown.slice(1).forEach(n=>gsap.set(n.el,{opacity:0}));
+    // La face de la carte suit la plaque factice dans le rendu Blender, à partir de sa sortie.
+    const follow=t=>{
+      const f=window.MF_POP_CINEMA.boosterFrame(t);if(!f)return;
+      const m=window.MF_POP_CINEMA.metrics(stage.clientWidth,stage.clientHeight),y=f.y*m.scale;
+      const bottom=stage.clientHeight/2+y+280*m.scale-f.clip*560*m.scale;
+      stack.style.visibility="";stack.style.clipPath=`inset(0 0 ${Math.max(0,stage.clientHeight-bottom)}px 0)`;
+      gsap.set(s.el,{x:0,y,scale:1,rotation:0,opacity:1});
+    };
+    cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:false,fast:$("fast").checked,onFrame:follow,onEnd:()=>{
+      stack.style.clipPath="";stack.style.visibility="";layoutStack(0);showPopCinemaCard(true);
+    }});
   }
   function popCardReady(s){
     if(shown[idx]!==s)return;
@@ -2860,16 +2888,16 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     setHint(mode==="revealed"?"Touche pour voir le récap":"Touche ou glisse pour la carte suivante");
     setBtn(mode==="revealed"?"Voir le récap":"Carte suivante");
   }
-  function showPopCinemaCard(){
+  function showPopCinemaCard(alreadyVisible=false){
     const s=shown[idx];if(!s)return;const cinema=getPopCinema();cinema.clear();cinema.enable();layoutStack(0);
     const meta=window.MF_POP_CINEMA.selection(s.c);
     if(!meta){
       stack.style.visibility="";
       // Conserver les choix de l’atelier qui n’ont pas de vidéo (par ex. Clap).
-      if(s.c.r>=RIDX.Rare&&s.c.animId&&!reduce){busy=false;mode="special";revealSpecial();return;}
+      if(!alreadyVisible&&s.c.r>=RIDX.Rare&&s.c.animId&&!reduce){busy=false;mode="special";revealSpecial();return;}
       SFX.play("flip");popCardReady(s);return;
     }
-    stack.style.visibility="hidden";busy=true;mode="pop-fx";setHint("");setBtn("Passer l’animation");
+    stack.style.visibility=alreadyVisible?"":"hidden";busy=true;mode="pop-fx";setHint("");setBtn("Passer l’animation");
     cinema.play(meta,{fast:$("fast").checked,onCue:()=>popCardReady(s)});
   }
   /* carte Pop-Culture habillée pour le flux d'ouverture classique : l'animation suit la rareté choisie dans le Studio */
@@ -3221,12 +3249,18 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const cards=rarities.map(r=>MF_POP.cards().find(c=>c.rarity===r)).map(c=>c&&popDeckCard(c.id));
     if(cards.some(c=>!c))return false;
     if(mode!=="pack")backToPack();
-    POPDECK=true;POPTEST=true;XP=null;busy=true;mode="opening";deckCards=cards;idx=0;
-    setBtn("Chargement de l’aperçu…",true);setHint("");say("Booster de démonstration — aucune carte attribuée.");
-    prepareDeckArt(cards).catch(()=>{}).then(()=>{buildStack(cards);openPopCinema();});return true;
+    popTestCards=cards;
+    // Prépare les illustrations en avance, mais n'affiche ni n'attribue aucune carte avant la déchirure.
+    const art=prepareDeckArt(cards).catch(()=>{});
+    presentPopSealed(()=>{
+      if(popTestCards!==cards)return;
+      POPDECK=true;POPTEST=true;XP=null;busy=true;mode="opening";deckCards=cards;idx=0;popTestCards=null;
+      setBtn("Chargement de l’aperçu…",true);setHint("");say("Booster de démonstration — aucune carte attribuée.");
+      art.then(()=>{buildStack(cards);openPopCinema();});
+    });return true;
   };
   function summary(){
-    if(popCinema)popCinema.clear();
+    if(popCinema){popCinema.clear();popCinema.fullscreen(false);}
     busy=true;setHint("");
     const w=shown[0].el.offsetWidth,n=shown.length,SW=stage.clientWidth*.94,SH=stage.clientHeight;
     let sc=Math.min(.74,SW/(w*(1+(n-1)*1.08))),rows=[shown.map((_,i)=>i)];
@@ -3285,6 +3319,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     if(Math.abs(dx)>40&&["stack","special","revealed"].includes(mode)){swiped=true;next(Math.sign(dx));}});
   openBtn.addEventListener("click",()=>{
     if(mode==="pack")open();
+    else if(mode==="pop-sealed")popSealed?.launch();
     else if(mode==="pop-fx"){popCinema?.skip();}
     else if(mode==="summary"){backToPack();}
     else next(1);
