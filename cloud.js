@@ -511,7 +511,57 @@
       else w.ok(r.ok);
     }
   };
+  // Une ouverture Pop-Culture garde son UUID jusqu'à application du résultat serveur.
+  // Une coupure, un rechargement ou un second onglet rejoue cette demande, jamais un nouveau tirage.
+  let popOpening=false;
+  const popKey=()=>session?.user?.id?"mf-pop-pending-v1:"+CFG.url+":"+session.user.id:null;
+  function readPopPending(){
+    const key=popKey();if(!key)throw new Error("not_member");
+    const raw=localStorage.getItem(key);if(!raw)return null;
+    const p=JSON.parse(raw);
+    if(!p||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.id)||typeof p.p_free!=="boolean"||typeof p.p_gift!=="boolean")throw new Error("pop_pending_invalid");
+    return p;
+  }
+  window.MF_POP_PENDING=()=>{try{return readPopPending();}catch(e){return null;}};
+  window.MF_POP_ACK=res=>{
+    try{const p=readPopPending();if(p&&res?.request_id===p.id)localStorage.removeItem(popKey());}catch(e){}
+  };
+  async function popOpenOnce(args){
+    if(popOpening)throw new Error("pop_open_in_progress");
+    popOpening=true;
+    try{
+      await ready;
+      const go=async()=>{
+        const key=popKey(),flags={p_free:!!args?.p_free,p_gift:!!args?.p_gift};
+        let p=readPopPending();
+        if(p&&(p.p_free!==flags.p_free||p.p_gift!==flags.p_gift))throw new Error("pop_pending_other");
+        if(!p){
+          p={id:crypto.randomUUID(),...flags};
+          // Si le stockage local est bloqué, ne pas effectuer un tirage impossible à reprendre.
+          localStorage.setItem(key,JSON.stringify(p));
+          if(readPopPending()?.id!==p.id)throw new Error("pop_open_in_progress");
+        }
+        try{
+          const res=await rpcOne("mf_pop_open_safe",{p_request:p.id,p_free:p.p_free,p_gift:p.p_gift});
+          if(res?.request_id!==p.id||!Array.isArray(res.cards)||res.cards.length!==5||new Set(res.cards).size!==5||!res.state)throw new Error("pop_result_uncertain");
+          return res; // le client confirme uniquement après application de l'état.
+        }catch(e){
+          // Ces erreurs ne peuvent survenir que pour une demande non enregistrée (transaction annulée).
+          if(["no_pack","no_gift","pop_closed","no_cards","pop_incomplete"].includes(String(e?.message||e).trim())){
+            if(readPopPending()?.id===p.id)localStorage.removeItem(key);
+          }
+          throw e;
+        }
+      };
+      if(navigator.locks?.request)return await navigator.locks.request("mf-pop-open:"+popKey(),{ifAvailable:true},lock=>{
+        if(!lock)throw new Error("pop_open_in_progress");
+        return go();
+      });
+      return await go();
+    }finally{popOpening=false;}
+  }
   window.MF_RPC = (name, args) => {
+    if(name==="mf_pop_open")return popOpenOnce(args);
     if (!BATCHABLE(name) || (args && Object.keys(args).length)) return rpcOne(name, args);
     if (pending.has(name)) return pending.get(name);
     const p = new Promise((ok, no) => {
