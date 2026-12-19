@@ -76,3 +76,18 @@ test("la première carte suit la sortie du paquet, cadrage plein écran mobile",
  vid.fire("ended");assert.equal(ended,1);
  player.clear({keepMode:false});assert(!stage.classList.contains("mf-pop-fullscreen"));
 });
+test("le vrai booster 3D reste en scène jusqu'à la sortie et dévoile la face sans vidéo factice",()=>{
+ const src=fs.readFileSync("index.html","utf8");
+ const code=src.slice(src.indexOf("  function openPop3D("),src.indexOf("  function openPopCinema("));
+ let calls=[],callbacks,tween,ticks=new Set();
+ const box={left:0,top:0,width:390,height:844},el={offsetWidth:260,offsetHeight:364};
+ const stack={style:{},getBoundingClientRect:()=>box},s={el,flip:{}};
+ const P3={resize(){},mouth:()=>({x:195,y:220,width:300}),mouthY:()=>520,open:cb=>callbacks=cb};
+ const ctx=vm.createContext({getPopCinema:()=>({enable(){},fullscreen(){}}),shown:[s],stack,P3,mode:"pack",busy:false,removePopSealed(){},setHint(){},setBtn(){},SFX:{play(){}},D:x=>x,
+ gsap:{set:(e,p)=>Object.assign(e,p),to:(e,p)=>{tween=p;},ticker:{add:f=>ticks.add(f),remove:f=>ticks.delete(f)}},layoutStack(){},showPopCinemaCard:v=>calls.push(v)});
+ vm.runInContext(code+"\nthis.start=openPop3D;",ctx);
+ ctx.start({cut:true});assert.equal(ctx.mode,"opening");assert.equal(s.flip.rotationY,180);assert.equal(stack.style.visibility,"hidden");
+ callbacks.onTorn();assert.equal(el.opacity,1);assert.equal(stack.style.visibility,"");assert(stack.style.clipPath.includes("324px"));assert.equal(ticks.size,1);assert.equal(calls.length,0);
+ callbacks.onDone();assert.equal(calls.length,0);tween.onComplete();assert.deepEqual(calls,[true]);assert.equal(stack.style.clipPath,"");assert.equal(ticks.size,0);
+ callbacks.onDone();assert.deepEqual(calls,[true]);
+});

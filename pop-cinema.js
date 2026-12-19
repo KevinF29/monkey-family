@@ -28,7 +28,7 @@
   function metrics(w,h){w=Math.max(1,w);h=Math.max(1,h);const cover=w/h<=.8;const scale=cover?Math.max(w/720,h/1280):Math.min(w/720,h/1280);return {scale,fit:cover?"cover":"contain",width:400*scale};}
   // Deux faces CSS : utilisable même sans WebGL. Seul un geste complet sur la bande ouvre le paquet.
   function packGesture(start,end,width){
-    return start.cut&&Math.abs(end.x-start.x)>=width*.65&&Math.abs(end.y-start.y)<=width*.45;
+    return start.cut&&Math.abs(end.x-start.x)>=width*.48&&Math.abs(end.y-start.y)<=width*.45;
   }
   function presentPack(stage,{onOpen,onCancel,reduced=()=>false}={}){
     const doc=stage.ownerDocument,host=doc.createElement("div");host.className="mf-pop-sealed";
@@ -39,7 +39,7 @@
     const turn=(y,x=0)=>{rotor.style.transform=`rotateX(${x}deg) rotateY(${y}deg)`;};
     wrapper.addEventListener("pointerdown",e=>{
       if(!e.isPrimary||e.button!==0||opened)return;
-      const r=wrapper.getBoundingClientRect();start={id:e.pointerId,x:e.clientX,y:e.clientY,angle,cut:e.clientY-r.top<r.height*.20};
+      const r=wrapper.getBoundingClientRect();start={id:e.pointerId,x:e.clientX,y:e.clientY,angle,cut:e.clientY-r.top<r.height*.25};
       wrapper.setPointerCapture?.(e.pointerId);rotor.style.transition="none";
     });
     wrapper.addEventListener("pointermove",e=>{
@@ -75,7 +75,9 @@
       .stage.mf-pop-cinema .card.pop .face.back{background:#34234e url(packs/pop-cover.webp) center/100% 100% no-repeat;box-shadow:none;border-radius:0;-webkit-mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat;mask:url(packs/pop-mask.png) 0 0/100% 100% no-repeat}
       .stage.mf-pop-cinema .card.pop .face.back::before,.stage.mf-pop-cinema .card.pop .face.back .emb{display:none}
       .stage.mf-pop-cinema .card.pop .aura{display:none}
-      .stage.mf-pop-cinema .card.pop .face.front{overflow:hidden;isolation:isolate}
+      .stage.mf-pop-cinema .card.pop .face.front{overflow:hidden;isolation:isolate;clip-path:inset(0 round 5.5% / 4%);border-radius:5.5%/4%}
+      .stage.mf-pop-cinema .card.pop .face.front canvas,.stage.mf-pop-cinema .card.pop .face.back,.stage.mf-pop-cinema .card.pop .holo{clip-path:inset(0 round 5.5% / 4%)}
+      .mf-pop-3d-exit{z-index:8}
       body.mf-pop-fullscreen{overflow:hidden;overscroll-behavior:none}
       .stage.mf-pop-fullscreen{position:fixed;inset:0;width:100vw;height:100dvh;min-height:0;max-width:none;border-radius:0;z-index:100001;background:radial-gradient(ellipse at 50% 45%,#362057,#100820 75%);touch-action:none}
       body.mf-pop-fullscreen #open{position:fixed;z-index:100002;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(86vw,420px);margin:0}

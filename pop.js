@@ -464,6 +464,8 @@ function draw(cv,card,o){
   }else POP_PAINT.delete(cv);
   const c=cv.getContext("2d"),k=cv.width/W,R=card.R||RAR[RI[card.rarity]||0],ph=o.phase||0;
   c.save();c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,W,H);
+  // Le canvas lui-même est arrondi : la transparence ne dépend plus du masque CSS en 3D.
+  rr(c,0,0,W,H,58);c.clip();
   // la carte vue à la bonne définition (miniature en vignette, original en grand)
   const view={...card,img:pickImg(card,hi),forms:(card.forms||[]).map(f=>({...f,img:pickImg(f,hi)}))};
   const d={...view,cheap:o.cheap},F=o.cheap||o.still?null:formsNow(view);
