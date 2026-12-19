@@ -54,7 +54,7 @@
     const exit=doc.createElement("button");exit.className="mf-pop-exit";exit.type="button";exit.textContent="×";exit.setAttribute("aria-label","Revenir aux boosters");exit.onclick=()=>onCancel?.();
     host.append(canvas,seam,loading,exit);stage.appendChild(host);
     let T,renderer,scene,camera,rotor,intact,body,band,env,lease,renderCanvas=canvas,ready=false,removed=false,committed=false,pendingLaunch=false,locked=false,animating=false,raf=0,timeout=0,observer,angle=0,tilt=0,drag=null,progress=0,dir=1,finishOpening=null;
-    let tearRaf=0,pendingTear=null,waitRaf=0;
+    let tearRaf=0,pendingTear=null,waitMotion=null;
     let spinRaf=0,spinTime=0,spin=null,moving=false,table=null,cameraHeight=5.38;
     const morphParts=[];
     const geos=[],mats=[],textures=[],bandMeshes=[];
@@ -80,7 +80,7 @@
       renderCanvas.removeEventListener("webglcontextlost",lost);
       geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());env?.dispose();if(lease)lease.release();else{renderer?.dispose();renderer?.forceContextLoss?.();}
     }
-    function remove(){if(removed)return;removed=true;clearTimeout(timeout);cancelAnimationFrame(raf);cancelAnimationFrame(tearRaf);cancelAnimationFrame(waitRaf);stopSpin();observer?.disconnect();dispose();host.remove();}
+    function remove(){if(removed)return;removed=true;clearTimeout(timeout);cancelAnimationFrame(raf);cancelAnimationFrame(tearRaf);waitMotion?.cancel();stopSpin();observer?.disconnect();dispose();host.remove();}
     function fail(reason="chargement trop long"){if(removed)return;const msg=String(reason?.message||reason);console.warn("Booster V6 :",msg); if(animating){finishOpening?.();return;} if(committed){remove();return;}remove();onFallback?.(msg);}
     function resize(){
       if(!renderer||removed)return;
@@ -124,22 +124,17 @@
       const step=now=>{if(removed)return;const p=clamp((now-start)/Math.max(1,ms));try{fn(p);if(p<1)raf=requestAnimationFrame(step);else done?.();}catch(e){fail();}};
       raf=requestAnimationFrame(step);
     }
-    // Attente réelle du serveur/artwork : le sachet reste vivant, mais aucune carte n'est révélée.
-    // On ne recalcule pas les morphs : seules les rotations changent, au maximum 30 fois/s.
+    // Attente réelle du serveur/artwork : mouvement du sachet en composition CSS,
+    // sans recalcul de géométrie ni rendu WebGL, et sans révéler de carte.
     function waitForCards(){
-      if(reduced())return;
-      const start=performance.now(),fromAngle=angle,fromTilt=tilt,target=Math.round(angle/(Math.PI*2))*Math.PI*2;
-      let last=0;
-      const frame=now=>{
-        waitRaf=0;if(removed||animating||!committed||reduced())return;
-        if(!last||now-last>=31){
-          last=now;const elapsed=now-start,k=smooth(elapsed/260),phase=Math.max(0,elapsed-260)/1000;
-          angle=fromAngle+(target-fromAngle)*k+.024*Math.sin(phase*3);
-          tilt=fromTilt*(1-k)+.012*Math.sin(phase*2.4);
-          try{draw();}catch(e){fail(e);return;}
-        }
-        waitRaf=requestAnimationFrame(frame);
-      };waitRaf=requestAnimationFrame(frame);
+      if(reduced()||typeof host.animate!=="function")return;
+      try{waitMotion=host.animate([
+        {transform:"translateY(0px) rotate(0deg)"},
+        {transform:"translateY(-2px) rotate(.3deg)"},
+        {transform:"translateY(0px) rotate(0deg)"},
+        {transform:"translateY(2px) rotate(-.3deg)"},
+        {transform:"translateY(0px) rotate(0deg)"}
+      ],{duration:1100,iterations:Infinity,easing:"ease-in-out"});}catch(_){}
     }
     function commit(){
       if(committed||removed)return;committed=true;drag=null;exit.remove();host.style.pointerEvents="none";seam.style.display="none";waitForCards();onOpen?.({cut:true,model:api});
@@ -188,7 +183,7 @@
     
     function startOpening({onFrame,onEnd,fast=false}){
       if(!ready||removed||!committed||animating)return false;
-      cancelAnimationFrame(waitRaf);waitRaf=0;stopSpin();setMoving(true);animating=true;host.style.pointerEvents="none";
+      waitMotion?.cancel();waitMotion=null;stopSpin();setMoving(true);animating=true;host.style.pointerEvents="none";
       let ended=false;
       finishOpening=()=>{if(ended)return;ended=true;animating=false;finishOpening=null;remove();onEnd?.();};
       if(reduced()){finishOpening();return true;}
