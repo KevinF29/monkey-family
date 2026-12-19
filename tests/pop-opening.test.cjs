@@ -19,7 +19,7 @@ function fixture(opts={}){
 test('inspection, rotation et ouverture concurrente : aucun RPC avant déchirure et exactement un après',async()=>{
  const f=fixture();await f.c.openReal();assert.equal(f.calls.length,0);await f.c.openReal();assert.equal(f.calls.length,0);
  const p=f.launch();await f.c.openReal({popSealed:true});assert.equal(f.calls.length,1);assert.deepEqual(f.calls[0],{name:'mf_pop_open',args:{p_free:false}});assert.equal(f.events.includes('cinema'),false);
- f.resolve();await p;assert.deepEqual(Array.from(f.c.deckCards,x=>x.key),Object.keys(cards));assert.deepEqual(Array.from(f.c.S.popFresh),['PC-003']);assert.equal(f.c.S.stock,1);assert.deepEqual(f.events.slice(-4),['save','art:'+Object.keys(cards).join(','),'stack:'+Object.keys(cards).join(','),'cinema']);
+ f.resolve();await p;assert.deepEqual(Array.from(f.c.deckCards,x=>x.key),Object.keys(cards));assert.deepEqual(Array.from(f.c.S.popFresh),['PC-003']);assert.equal(f.c.S.stock,1);assert.deepEqual(f.events.slice(-5),['save','art:PC-001','art:'+Object.keys(cards).slice(1).join(','),'stack:'+Object.keys(cards).join(','),'cinema']);
 });
 test('cadeau choisi au départ : ne consomme jamais un booster normal si le cadeau disparaît',async()=>{
  const f=fixture({gift:true});await f.c.openReal();f.c.gift=false;const p=f.launch();assert.deepEqual(f.calls[0].args,{p_gift:true});f.reject('no_gift');await p;assert.equal(f.calls.length,1);assert(!f.events.includes('cinema'));
@@ -71,4 +71,13 @@ test('ancien trait effacé au masquage et au prêt du canvas ; service worker va
  assert.match(raw,/api\.hide=function\(\)\{[^\n]*clearCutOverlay\(\);cc\.style\.display="none"/);
  assert.match(raw,/clearCutOverlay\(\);cc\.style\.display="none";cv\.before\(marker\)/);
  assert.doesNotThrow(()=>new vm.Script(fs.readFileSync('sw.js','utf8')));
+});
+
+test('sortie Pop : attend uniquement le premier artwork, jamais les 4 autres ou les sons',async()=>{
+ const starts=[];let firstDone,restDone,voiceDone;
+ const f=fixture({prepareDeckArt:cs=>{starts.push(cs.map(c=>c.key).join(','));return new Promise(ok=>{if(cs.length===1)firstDone=ok;else restDone=ok;});},VOICE:{prepareDeck:()=>new Promise(ok=>{voiceDone=ok;})}});
+ await f.c.openReal();const p=f.launch();f.resolve();await new Promise(setImmediate);
+ assert.deepEqual(starts,['PC-001']);assert(!f.events.includes('cinema'));assert.equal(f.calls.length,1);
+ firstDone();await p;
+ assert.deepEqual(starts,['PC-001','PC-002,PC-003,PC-004,PC-005']);assert(f.events.includes('cinema'));assert.equal(typeof restDone,'function');assert.equal(typeof voiceDone,'function');restDone();voiceDone();
 });
