@@ -105,3 +105,11 @@ test("masque distinct pour chaque rareté, sans injection de chemin",()=>{
  assert.equal(rarityMask("../secret"),"url(packs/pop-mask.png)");
  assert.equal(CLIPS.booster.file,"booster-v5-clean");
 });
+test("son de la première carte : au premier pixel visible, une fois, même si on passe",()=>{
+ const {firstCardSound,boosterFrame}=require("../pop-cinema.js");
+ let times=0;const cue=firstCardSound(()=>times++);
+ assert.equal(cue(boosterFrame(1.4)),false);assert.equal(cue({clip:1}),false);
+ assert.equal(cue(boosterFrame(98/60)),true);assert.equal(times,1);
+ assert.equal(cue(boosterFrame(2)),false);assert.equal(cue(null,true),false);assert.equal(times,1);
+ const skip=firstCardSound(()=>times++);assert.equal(skip(null,true),true);assert.equal(times,2);
+});

@@ -2901,15 +2901,16 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     layoutStack(0);mode="pop-fx";busy=true;setHint("");setBtn("Passer l’animation");
     shown.forEach(n=>{gsap.killTweensOf(n.el);gsap.killTweensOf(n.tilt);gsap.set(n.tilt,{rotationX:0,rotationY:0});gsap.set(n.el,{opacity:0});});
     gsap.set(s.flip,{rotationY:180});
+    const firstSound=window.MF_POP_CINEMA.firstCardSound(()=>SFX.play("flip"));
     const follow=t=>{
       const f=window.MF_POP_CINEMA.boosterFrame(t);if(!f)return;
       const m=window.MF_POP_CINEMA.metrics(stage.clientWidth,stage.clientHeight),y=f.y*m.scale;
       const bottom=stage.clientHeight/2+y+280*m.scale-f.clip*560*m.scale;
       stack.style.visibility="";stack.style.clipPath=`inset(0 0 ${Math.max(0,stage.clientHeight-bottom)}px 0)`;
-      gsap.set(s.el,{x:0,y,scale:1,rotation:0,opacity:1});
+      gsap.set(s.el,{x:0,y,scale:1,rotation:0,opacity:1});firstSound(f);
     };
     let finished=false;
-    const finish=()=>{if(finished)return;finished=true;removePopSealed();stack.style.clipPath="";stack.style.visibility="";gsap.set(s.el,{x:0,y:0,scale:1,rotation:0,opacity:1});showPopCinemaCard(true);};
+    const finish=()=>{if(finished)return;finished=true;removePopSealed();stack.style.clipPath="";stack.style.visibility="";gsap.set(s.el,{x:0,y:0,scale:1,rotation:0,opacity:1});firstSound(null,true);showPopCinemaCard(true);};
     if(model&&model===popSealed&&model.startOpening({fast:$("fast").checked,onFrame:follow,onEnd:finish}))return;
     removePopSealed();cinema.play(window.MF_POP_CINEMA.CLIPS.booster,{still:true,fast:$("fast").checked,onFrame:follow,onEnd:finish});
   }
@@ -2928,7 +2929,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       stack.style.visibility="";
       // Conserver les choix de l’atelier qui n’ont pas de vidéo (par ex. Clap).
       if(!alreadyVisible&&s.c.r>=RIDX.Rare&&s.c.animId&&!reduce){busy=false;mode="special";revealSpecial();return;}
-      SFX.play("flip");popCardReady(s);return;
+      if(!alreadyVisible)SFX.play("flip");popCardReady(s);return;
     }
     stack.style.visibility=alreadyVisible?"":"hidden";busy=true;mode="pop-fx";setHint("");setBtn("Passer l’animation");
     cinema.play(meta,{fast:$("fast").checked,onCue:()=>popCardReady(s)});

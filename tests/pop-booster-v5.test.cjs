@@ -24,3 +24,17 @@ test("chargement statique sans fetch, gzip ou CORS : données identiques",()=>{
  assert(Buffer.from(w.MF_V5_GEOMETRY_PARTS.join(""),"base64").equals(zlib.gunzipSync(fs.readFileSync(base+"v5-mesh.bin.gz"))));
  for(const name of w.MF_V5_GEOMETRY_META.images)assert(Buffer.from(w.MF_V5_TEXTURES[name].split(",")[1],"base64").equals(fs.readFileSync(base+name)));
 });
+test("rotation amortie : suit le doigt, puis conserve l'inertie et revient de face",()=>{
+ const {spinStep}=require("../pop-booster-v5.js");
+ let s={angle:0,tilt:0,vx:0,vy:0,targetAngle:2,targetTilt:.2};
+ for(let i=0;i<20;i++)s=spinStep(s,1/60,true);
+ assert(Math.abs(s.angle-2)<.001);assert(Math.abs(s.tilt-.2)<.001);
+ s.vx=10;s.vy=1;const a=s.angle;s=spinStep(s,1/60,false);assert(s.angle>a);
+ for(let i=0;i<600;i++)s=spinStep(s,1/60,false);
+ assert(Math.abs(s.angle-Math.round(s.angle/(2*Math.PI))*2*Math.PI)<.006);assert(Math.abs(s.tilt)<.006);assert(Math.abs(s.vx)<.025);
+});
+test("résolution élevée au repos, budget GPU limité pendant la rotation",()=>{
+ const {pixelRatio}=require("../pop-booster-v5.js");
+ assert.equal(pixelRatio(3,360,600),2.25);assert.equal(pixelRatio(3,360,600,true),1.5);
+ assert(pixelRatio(3,1000,1000,true)<=1);assert.equal(pixelRatio(1,360,600),1);
+});

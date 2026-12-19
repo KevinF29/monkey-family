@@ -30,6 +30,14 @@
     const top=a[0]+(b[0]-a[0])*f,bottom=a[1]+(b[1]-a[1])*f;
     return {y:top+280-640,clip:Math.max(0,Math.min(1,1-(bottom-top)/560))};
   }
+  // The card is already face up while emerging; play once when pixels first become visible.
+  function firstCardSound(play){
+    let played=false;
+    return (frame,force=false)=>{
+      if(played||(!force&&(!frame||frame.clip>=1)))return false;
+      played=true;play();return true;
+    };
+  }
   function metrics(w,h){w=Math.max(1,w);h=Math.max(1,h);const cover=w/h<=.8;const scale=cover?Math.max(w/720,h/1280):Math.min(w/720,h/1280);return {scale,fit:cover?"cover":"contain",width:400*scale};}
   // Deux faces CSS : utilisable même sans WebGL. Seul un geste complet sur la bande ouvre le paquet.
   function packGesture(start,end,width){
@@ -166,6 +174,6 @@
     function hold(meta){clear();enable();if(meta){bg.src=BASE+meta.file+"-last.jpg";bg.classList.add("on");}}
     return {play,hold,enable,fullscreen,clear,skip:()=>{const a=active;if(a)finish(a,true);},isPlaying:()=>!!active};
   }
-  const api={create,selection,CLIPS,boosterFrame,metrics,presentPack,packGesture,rearGeometry,rarityMask};
+  const api={create,selection,CLIPS,boosterFrame,firstCardSound,metrics,presentPack,packGesture,rearGeometry,rarityMask};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MF_POP_CINEMA=api;
 })(typeof window!=="undefined"?window:globalThis);
