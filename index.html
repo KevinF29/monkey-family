@@ -2631,14 +2631,15 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     api.ok=true;
     if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load("72px 'Dela Gothic One'"),document.fonts.load("700 26px 'Barlow Condensed'")]).then(()=>{
       [false,true].forEach((b,i)=>{const n=art(b),ax=arts[i].getContext("2d");ax.setTransform(1,0,0,1,0,0);ax.clearRect(0,0,n.width,n.height);ax.drawImage(n,0,0);tex[i].needsUpdate=true;});}).catch(()=>{});
+    function clearCutOverlay(){st.cut=null;st.trail=0;st.guide=0;st.dirty=false;cx2.setTransform(1,0,0,1,0,0);cx2.clearRect(0,0,cc.width,cc.height);}
     api.show=function(anim){
-      st.state="idle";packG.visible=true;cv.classList.remove("off");cv.tabIndex=0;
+      clearCutOverlay();cc.style.display="";st.state="idle";packG.visible=true;cv.classList.remove("off");cv.tabIndex=0;
       topG.position.set(0,tearY,0);topG.rotation.set(0,0,0);bodyG.position.set(0,0,0);bodyG.rotation.set(0,0,0);
       setOpacity(topG,1);setOpacity(bodyG,1);st.try=st.trx=st.ry=st.rx=0;st.vy=st.vxr=0;st.press=0;st.sway=1;st.drag=false;st.cut=null;
       packG.rotation.set(0,0,0);
       if(anim){st.pop=.6;gsap.to(st,{pop:1,duration:D(.5),ease:"back.out(1.6)"});}else st.pop=1;packG.scale.setScalar(st.pop);
     };
-    api.hide=function(){packG.visible=false;st.state="gone";cv.classList.add("off");cv.removeAttribute("tabindex");};
+    api.hide=function(){packG.visible=false;st.state="gone";clearCutOverlay();cc.style.display="none";cv.classList.add("off");cv.removeAttribute("tabindex");};
     api.setEnabled=function(on){mem.en=on;st.enabled=on;};
     api.resize=resize;
     // Prêt du contexte graphique existant au modèle Blender : un seul WebGL actif.
@@ -2646,13 +2647,13 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       if(killed||api.lost||api.v5Borrowed||!cv.isConnected)return null;
       const marker=document.createComment("v5-renderer"),oldStyle=cv.getAttribute("style"),oldClass=cv.className;
       const pixel=renderer.getPixelRatio(),exposure=renderer.toneMappingExposure,tone=renderer.toneMapping,color=renderer.getClearColor(new T.Color()).clone(),alpha=renderer.getClearAlpha();
-      cv.before(marker);api.v5Borrowed=true;host.prepend(cv);
+      clearCutOverlay();cc.style.display="none";cv.before(marker);api.v5Borrowed=true;host.prepend(cv);
       cv.style.cssText="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:1;filter:none;display:block";
       let released=false;
       return {T,renderer,release(){
         if(released)return;released=true;marker.replaceWith(cv);cv.className=oldClass;
         if(oldStyle===null)cv.removeAttribute("style");else cv.setAttribute("style",oldStyle);
-        api.v5Borrowed=false;
+        api.v5Borrowed=false;clearCutOverlay();cc.style.display=st.state==="idle"?"":"none";
         try{renderer.setPixelRatio(pixel);renderer.toneMappingExposure=exposure;renderer.toneMapping=tone;renderer.setClearColor(color,alpha);resize();renderer.clear();}catch(_){}
       }};
     };
@@ -2737,9 +2738,9 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   try{if(localStorage.getItem(KEY+"-3d")==="0")use3d=false;}catch(e){}
   $("three3d").checked=use3d;$("three3d").disabled=!P3.ok;
   if(!P3.ok)$("three3d").parentElement.title="WebGL indisponible sur cet appareil : booster 2D";
-  P3.onLost=()=>{if(!use3d)return;use3d=false;$("three3d").checked=false;$("three3d").disabled=true;applyPackMode();if(mode==="pack"){gsap.set(pack,{display:"block",opacity:1});packHint();}
+  P3.onLost=()=>{if(!use3d)return;use3d=false;$("three3d").checked=false;$("three3d").disabled=true;applyPackMode();if(mode==="pack"&&!popPresentation?.idle){gsap.set(pack,{display:"block",opacity:1});packHint();}
     };
-  function applyPackMode(){stage.classList.toggle("is3d",use3d);if(use3d){if(mode==="pack")P3.show(false);}else P3.hide();}
+  function applyPackMode(){stage.classList.toggle("is3d",use3d);if(popPresentation?.idle)return;if(use3d){if(mode==="pack")P3.show(false);}else P3.hide();}
   P3.onTap=()=>{if(mode==="pop-sealed")popSealed?.launch({cut:false});else open();};
   P3.onCut=dir=>{if(mode==="pop-sealed")popSealed?.launch({cut:true,dir});else open({cut:true,dir});};
   P3.onRip=()=>SFX.play("rip");
@@ -2803,6 +2804,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     const gift=pending?pending.p_gift:intent?intent.gift:giftOn(),free=pending?pending.p_free:intent?intent.free:!limitOn(),popM=!!pending||!!intent||gift||(PSIDE==="pop"&&popOn());
     // Le booster Blender V6 est présenté avant tout tirage Pop, avec les replis V5/2D.
     if(popM&&window.MF_POP_CINEMA&&!o?.popSealed){
+      if(popPresentation?.idle&&popSealed){if(pending||gift||free||(S.stock|0)>0)popSealed.launch();return;}
       if(pending||gift||free||(S.stock|0)>0)presentPopSealed(opts=>{mode="pack";return open({...opts,popSealed:true,popIntent:{gift,free}});});
       else renderPacks();
       return;
@@ -2876,24 +2878,25 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     return popCinema;
   }
   function removePopSealed(){if(popSealed){popSealed.remove();popSealed=null;}}
-  function resetPopCinema(){removePopSealed();popTestCards=null;popPresentation=null;if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
-  function presentPopSealed(start,{inline=false}={}){
-    popPresentation={start,inline};
+  function resetPopCinema(){removePopSealed();popTestCards=null;popPresentation=null;stage.classList.remove("mf-pop-idle");if(popCinema)popCinema.clear({keepMode:false});stack.style.visibility="";stack.style.clipPath="";}
+  function presentPopSealed(start,{inline=false,idle=false,key="",canOpen=()=>true}={}){
+    const presentation={start,inline,idle,key,canOpen};popPresentation=presentation;
+    stage.classList.toggle("mf-pop-idle",idle);
     const cinema=getPopCinema();hidePack();cinema.enable();
     if(!inline){cinema.fullscreen();cinema.hold(window.MF_POP_CINEMA.CLIPS.booster);}
-    mode="pop-sealed";busy=false;
-    setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");
-    setBtn("Ouvrir le booster");
-    const launch=o=>{if(mode!=="pop-sealed"||busy)return;popPresentation=null;if(!o?.model&&!o?.flatTorn)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
+    mode=idle?"pack":"pop-sealed";busy=false;
+    if(!idle){setHint("Tourne le booster · glisse sur le pointillé du haut pour déchirer");setBtn("Ouvrir le booster");}
+    const active=()=>popPresentation===presentation&&mode===(idle?"pack":"pop-sealed")&&!busy;
+    const launch=o=>{if(!active())return;if(!canOpen()){backToPack();return;}popPresentation=null;stage.classList.remove("mf-pop-idle");if(!o?.model&&!o?.flatTorn)removePopSealed();if(inline)cinema.fullscreen();start(o||{cut:false});};
     const fallback=(reason)=>{
-      if(mode!=="pop-sealed"||busy)return;
+      if(!active())return;
       removePopSealed();
       setHint(reason?"Mode 2D · "+String(reason).slice(0,100):"Touche le booster ou glisse sur le pointillé pour ouvrir");
-      popSealed=window.MF_POP_CINEMA.presentPack(stage,{flat:true,onOpen:o=>launch(o||{cut:true}),onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k)});
+      popSealed=window.MF_POP_CINEMA.presentPack(stage,{flat:true,onOpen:o=>launch(o||{cut:true}),onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k),canOpen});
     };
-    const opts={onOpen:launch,onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3};
+    const opts={onOpen:launch,onCancel:backToPack,reduced:()=>reduce,sound:k=>SFX.play(k),engine:P3,canOpen};
     const tryV5=reason=>{
-      if(mode!=="pop-sealed"||busy)return;
+      if(!active())return;
       removePopSealed();
       if(!window.MF_POP_BOOSTER_V5){fallback(reason);return;}
       if(reason)setHint("Booster V5 de secours · "+String(reason).slice(0,90));
@@ -2904,7 +2907,17 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       else tryV5();
     }else fallback();
   }
-  // Modèle réel V5, puis raccord avec la trajectoire Blender mesurée. MP4 V3.2 en secours.
+  // Affiche le même modèle dès l’écran principal, sans tirage à la sélection.
+  function syncPopIdle(pop,gift,pending){
+    if(mode!=="pack"||busy||!window.MF_POP_CINEMA)return;
+    if(!pop){if(popPresentation?.idle){resetPopCinema();if(use3d)P3.show(false);else gsap.set(pack,{display:"block",opacity:1,x:0,y:0,rotation:0,scale:1});}return;}
+    const free=pending?pending.p_free:!limitOn(),key=JSON.stringify([use3d,reduce,gift,free,pending?.id||null]);
+    if(popPresentation?.idle&&popPresentation.key===key&&popSealed)return;
+    resetPopCinema();
+    const canOpen=()=>!!(pending||gift||free||(S.stock|0)>0);
+    presentPopSealed(o=>{mode="pack";return open({...o,popSealed:true,popIntent:{gift,free}});},{inline:true,idle:true,key,canOpen});
+  }
+  // Modèle Blender puis raccord avec la trajectoire mesurée. MP4 de secours.
   function openPopCinema(o){
     const cinema=getPopCinema(),s=shown[0],model=o?.model,flatTorn=!!o?.flatTorn;
     if(!model&&!flatTorn)removePopSealed();
@@ -3386,6 +3399,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 
   $("three3d").addEventListener("change",e=>{use3d=e.target.checked;try{localStorage.setItem(KEY+"-3d",use3d?"1":"0");}catch(_){}
     if(mode==="pop-sealed"&&popPresentation&&!busy){const {start,inline}=popPresentation;removePopSealed();presentPopSealed(start,{inline});applyPackMode();return;}
+    if(mode==="pack"&&popPresentation?.idle){resetPopCinema();renderPacks();applyPackMode();return;}
     if(mode==="pack"){if(use3d){gsap.killTweensOf(pack);gsap.set(pack,{display:"none"});}else{P3.hide();backToPack();}}
     applyPackMode();if(mode==="pack")packHint();});
   applyPackMode();packHint();
@@ -4630,7 +4644,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
   function popBinder(){return popOn()||!!(SRV&&window.MF_POP&&MF_POP.teaser());}
   const PSEL=(function(){const el=$("packSel");if(!el)return {sync(){}};
     const nm=el.querySelector(".psname b"),dots=el.querySelectorAll(".psdots i");
-    function set(sd){if(sd===PSIDE||busy||mode!=="pack")return;PSIDE=sd;try{SFX.play("flip");}catch(e){}sync();renderPacks();try{if(use3d)P3.show(true);}catch(e){}}
+    function set(sd){if(sd===PSIDE||busy||mode!=="pack")return;PSIDE=sd;try{SFX.play("flip");}catch(e){}sync();renderPacks();try{if(use3d&&!popPresentation?.idle)P3.show(true);}catch(e){}}
     function sync(){const on=popOn();el.hidden=!on;if(!on&&PSIDE!=="classic"){PSIDE="classic";if(mode==="pack"&&!busy)renderPacks();}
       nm.textContent=PSIDE==="pop"?"Booster Pop-Culture":"Booster classique";dots.forEach((d,i)=>d.classList.toggle("on",(i===1)===(PSIDE==="pop")));
       const bs=$("bsw");if(bs)bs.hidden=!popBinder();document.body.classList.toggle("popsel",on);}
@@ -4642,7 +4656,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     return {sync,set};})();
   function renderPacks(){
     const pending=SRV&&window.MF_POP_PENDING?.(),el=$("packs"),gift=pending?pending.p_gift:giftOn(),pop=!!pending||gift||(PSIDE==="pop"&&popOn()),xp=pop?null:XPK(),nx=((SRV&&S.xpacks)||[]).length,nr=((SRV&&S.rpacks)||[]).length;
-    if(mode==="pack"&&!busy)try{setSkin(pop?"pop":xp?xp.skin:SEASON);}catch(e){}
+    if(mode==="pack"&&!busy){try{setSkin(pop?"pop":xp?xp.skin:SEASON);}catch(e){}syncPopIdle(pop,gift,pending);}
     if(mode==="pack"&&!busy&&SFX.mute){SFX.mute=false;VOICE.stopMusic(1200);}  // an opening that failed: no music left behind
     const xLbl=pending?"Reprendre le booster Pop-Culture":pop?"Ouvrir le booster Pop-Culture":xp&&xp.rk?`Ouvrir le booster ${xp.rk}`:"Ouvrir le booster exclusif",xTag=(gift?` <span class="xpk">+ ${S.popGift} Pop-Culture</span>`:"")+(nx?` <span class="xpk">+ ${nx} exclusi${nx>1?"fs":"f"}</span>`:"")+(nr?` <span class="xpk">+ ${nr} de rareté</span>`:"");
     if(!limitOn()){el.innerHTML=`<b>Boosters illimités${xTag}</b><span>mode test</span>`;stage.classList.remove("nopack");
@@ -4651,7 +4665,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     el.innerHTML=`<b>Boosters ${S.stock}/${PACK_MAX}${S.special>0?` <span class="spk">+ ${S.special} spécia${S.special>1?"ux":"l"}</span>`:""}${xTag}</b>`+(S.stock<PACK_MAX&&S.nextAt?`<span>+1 dans ${hms(S.nextAt-Date.now())}</span>`:`<span>stock plein</span>`);
     const empty=pending||gift?false:pop?(S.stock|0)<=0:avail()<=0;stage.classList.toggle("nopack",empty);stage.classList.toggle("special",S.special>0&&!xp);
     {const ph=pack.querySelector(".hint");if(ph)ph.textContent=empty?"Plus de booster pour le moment":"Touche pour ouvrir";}
-    if(mode==="pack"&&!busy){const want=empty?(use3d?"Reviens quand le prochain booster sera prêt":""):use3d?(P3.coarse?"Glisse le doigt sur le pointillé pour ouvrir":"Clique sur le paquet pour l'ouvrir · glisse pour le tourner"):"";if(hint.textContent!==want)setHint(want);}
+    if(mode==="pack"&&!busy){const want=empty?(use3d?"Reviens quand le prochain booster sera prêt":""):popPresentation?.idle?(use3d?"Tourne le booster · glisse sur le pointillé pour déchirer":"Touche ou glisse sur le pointillé pour ouvrir"):use3d?(P3.coarse?"Glisse le doigt sur le pointillé pour ouvrir":"Clique sur le paquet pour l'ouvrir · glisse pour le tourner"):"";if(hint.textContent!==want)setHint(want);}
     if(mode==="pack"&&!busy){const lbl=xp||pop?xLbl:S.special>0?"Ouvrir le booster spécial":"Ouvrir le booster";
       if(empty){setBtn("Prochain booster dans "+hms(S.nextAt-Date.now()),true);}else if(openBtn.disabled||/Prochain|^Ouvrir le booster|^Reprendre le booster/.test(openBtn.textContent)&&openBtn.textContent!==lbl)setBtn(lbl);}
   }

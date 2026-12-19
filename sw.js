@@ -2,7 +2,7 @@
 // Isoler le cache du site de test : GitHub Pages partage la même origine avec la production.
 const IS_TEST=new URL(self.registration.scope).pathname.includes("/monkey-family-test/");
 const CACHE_PREFIX=IS_TEST?"monkey-family-test-shell-":"mf-";
-const VERSION=CACHE_PREFIX+"pop-cinema-v4-8";
+const VERSION=CACHE_PREFIX+"pop-cinema-v4-9";
 const STATIC_CACHE=VERSION+"-static";
 const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","pop-cinema.js","pop-booster-v5.js","pop-booster-v6.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","stop.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
 // Ressources statiques versionnées : cache prioritaire, renouvelé à chaque version du SW.
@@ -12,7 +12,8 @@ const shellPath=new Set(SHELL.map(p=>new URL(p,SCOPE).pathname));
 function staticAsset(u){
   if(u.search)return false; // les URL versionnées ou particulières gardent leur sémantique réseau
   const p=u.pathname.slice(SCOPE.pathname.length);
-  return /^packs\/pop-v6\/(meta|geometry-[0-4]|texture-[0-4])\.js$/.test(p)\n    || /^packs\/pop-cinema-v1\/v5-(model\.json|mesh\.bin\.gz|geometry-[0-2]\.js|textures-[0-1]\.js)$/.test(p)
+  return /^packs\/pop-v6\/(meta|geometry-[0-4]|texture-[0-4])\.js$/.test(p)
+    || /^packs\/pop-cinema-v1\/v5-(model\.json|mesh\.bin\.gz|geometry-[0-2]\.js|textures-[0-1]\.js)$/.test(p)
     || /^(packs|icons)\//.test(p)&&/\.(webp|png|jpe?g|gif|svg|ico)$/i.test(p)
     || /^lib\//.test(p)&&/\.(js|wasm)$/i.test(p);
 }
