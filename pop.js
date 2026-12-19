@@ -837,15 +837,18 @@ function boosterIdle(){
 async function tear(){
   if(!CARDS.length||!pb||pb.phase!=="pack")return;
   pb.phase="tearing";setAct([]);$("#pbText").textContent="Ouverture…";
-  let res;try{res=await rpc("mf_pop_open",{p_free:true});}catch(e){pb.phase="pack";$("#pbText").textContent=errMsg(e);boosterIdle();return;}
-  if(!setFromRes(res)){pb.phase="pack";boosterIdle();return;}
+  const opening=pb;
+  let res;try{res=await rpc("mf_pop_open",{p_free:true});}catch(e){
+    if(pb===opening){pb.phase="pack";boosterIdle();$("#pbText").textContent=/pop_open_in_progress/.test(String(e?.message||e))?"Une ouverture Pop-Culture est déjà en cours.":"Résultat incertain : vérifie ton classeur et ton stock avant de réessayer.";}return;}
+  if(pb!==opening||hub.hidden){if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);if(pb===opening)pb.phase="done";return;}
+  if(!setFromRes(res)){pb.phase="pack";boosterIdle();$("#pbText").textContent="Booster enregistré côté serveur, mais catalogue incomplet. Vérifie ton classeur.";return;}
   $("#pbText").textContent="";
   if(PB3.ok){PB3.tear(()=>{$("#pbScene").hidden=true;pb.i=0;showCard();});return;}
   const pack=$("#pbPack");pack.classList.remove("flipped");pack.classList.add("shake");
   setTimeout(()=>{pack.classList.add("gone");setTimeout(()=>{$("#pbScene").hidden=true;pb.i=0;showCard();},reduce?0:420);},reduce?0:600);
 }
 function setFromRes(res){
-  const fresh=new Set(res.fresh||[]);const cards=(res.cards||[]).map(cardById).filter(Boolean);if(!cards.length)return false;
+  const fresh=new Set(res.fresh||[]);const cards=(res.cards||[]).map(cardById).filter(Boolean);if(!cards.length||cards.length!==(res.cards||[]).length){if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);return false;}
   cards.sort((a,b)=>RI[a.rarity]-RI[b.rarity]);pb.cards=cards.map(c=>({c,fresh:fresh.has(c.id)}));
   if(window.MF_APPLY)window.MF_APPLY(res.state);else applyState(res.state);return true;}
 /* le booster a été déchiré sur l'écran principal : on montre ses cartes ici, puis on revient */
@@ -1113,16 +1116,17 @@ function renderAnims(){
   const list=window.MF_ANIM_LIST?window.MF_ANIM_LIST():[{v:"Commune",name:"Aucune animation (simple retournement)"}];
   const cnt=k=>CARDS.filter(c=>c.rarity===k).length;
   const curA=k=>{const v=String(ANIMCFG[k]||"Commune");if(list.some(o=>o.v===v))return v;const f=list.find(o=>o.v.split(":")[0]===v.split(":")[0]);return f?f.v:"Commune";};
-  pane.innerHTML=`<p class="ph-note">Pour chaque rareté de l'extension, choisis l'animation jouée à l'ouverture d'un booster. Tu peux prendre une animation Pop-Culture (atelier) ou une animation des boosters classiques ; la bannière affiche le nom de la rareté Pop-Culture. Les cartes 4 et 5 restent face cachée et brillent avant d'être révélées (si l'animation choisie n'est pas « Aucune »).</p>
+  pane.innerHTML=`<p class="ph-note">Pour chaque rareté de l'extension, choisis l'animation jouée à l'ouverture d'un booster. Tu peux prendre une animation Pop-Culture (atelier) ou une animation des boosters classiques ; la bannière affiche le nom de la rareté Pop-Culture. Les cinématiques Blender disponibles sont jouées avant la révélation et leur fond reste affiché. Les autres choix gardent leur animation existante.</p>
   <div style="overflow-x:auto"><table class="pt-tab"><thead><tr><th>Rareté</th><th>Cartes</th><th>Animation</th><th></th></tr></thead><tbody>
   ${RAR.map(R=>`<tr><td><span class="pt-dot" style="background:${rarCss(R)}"></span>${R.name}</td><td>${cnt(R.key)}</td>
     <td><select data-an="${R.key}" style="font:500 15px var(--ui);padding:6px 8px;border-radius:6px;background:var(--field);color:var(--fg);border:1px solid var(--line);max-width:260px">${list.map(o=>`<option value="${esc(o.v)}" ${curA(R.key)===o.v?"selected":""}>${esc(o.name)}</option>`).join("")}</select></td>
     <td><button class="ph-btn" type="button" data-test="${R.key}">Tester</button></td></tr>`).join("")}
   </tbody></table></div>
-  <div class="ph-row"><button class="ph-btn" type="button" id="paReset">Revenir aux animations de départ</button></div>
+  <div class="ph-row"><button class="ph-btn" type="button" data-test-pack="A">Tester 5 cartes (A)</button><button class="ph-btn" type="button" data-test-pack="B">Tester 5 cartes (B)</button></div><p class="ph-note">Aperçus sans tirage ni attribution de cartes.</p><div class="ph-row"><button class="ph-btn" type="button" id="paReset">Revenir aux animations de départ</button></div>
   <p class="ph-note" id="paMsg" role="status"></p>`;
   $$("[data-an]",pane).forEach(sel=>sel.addEventListener("change",()=>{ANIMCFG[sel.dataset.an]=sel.value;saveAnim();$("#paMsg",pane).textContent="Enregistré.";}));
   $$("[data-test]",pane).forEach(b=>b.addEventListener("click",()=>{close();let n=0;const go=()=>{const ok=window.MF_TEST_POP_ANIM&&window.MF_TEST_POP_ANIM(b.dataset.test);if(ok)return;if(++n<60)setTimeout(go,300);else open("anims");};setTimeout(go,300);}));
+  $$("[data-test-pack]",pane).forEach(b=>b.addEventListener("click",()=>{const kind=b.dataset.testPack;close();if(!window.MF_TEST_POP_PACK?.(kind)){open("anims");$("#paMsg",hub).textContent="Aperçu indisponible : vérifie que le catalogue est chargé et qu’aucune ouverture n’est en cours.";}}));
   $("#paReset",pane).addEventListener("click",()=>{ANIMCFG={...DEF_ANIM};saveAnim();renderAnims();});
 }
 
