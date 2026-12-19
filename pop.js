@@ -435,7 +435,7 @@ function rand(seed){let s=seed;return()=>((s=(s*16807)%2147483647)/2147483647);}
 function effects(c,R,ph){
   if(R.sheen){c.save();c.globalCompositeOperation="source-atop";const p=((ph%360)/360)*(W+H*2)-H,g=c.createLinearGradient(p,0,p+380,H);
     g.addColorStop(0,"rgba(255,255,255,0)");g.addColorStop(.5,R.rainbow||R.crystal?"rgba(255,255,255,.2)":"rgba(255,255,255,.13)");g.addColorStop(1,"rgba(255,255,255,0)");c.fillStyle=g;c.fillRect(0,0,W,H);c.restore();}
-  if(R.sparkle){const rnd=rand(R.rainbow?29:R.crystal?41:17);c.save();
+  if(R.sparkle){const rnd=rand(R.rainbow?29:R.crystal?41:17);c.save();c.globalCompositeOperation="source-atop";
     for(let i=0;i<(R.crystal?30:22);i++){const x=60+rnd()*(W-120),y=60+rnd()*(H-120),sz=8+rnd()*16,tw=(Math.sin(ph*Math.PI/30+i*1.7)+1)/2;if(tw<.2)continue;
       c.globalAlpha=tw;c.shadowColor=R.rainbow?`hsl(${(ph*2+i*40)%360} 95% 65%)`:R.crystal?`hsl(${[205,265,320,165][i%4]} 100% 80%)`:"#ffe27a";c.shadowBlur=16;c.fillStyle="#fff";
       c.beginPath();c.moveTo(x,y-sz);c.quadraticCurveTo(x,y,x+sz,y);c.quadraticCurveTo(x,y,x,y+sz);c.quadraticCurveTo(x,y,x-sz,y);c.quadraticCurveTo(x,y,x,y-sz);c.fill();}

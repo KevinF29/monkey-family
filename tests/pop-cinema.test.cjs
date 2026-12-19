@@ -5,7 +5,7 @@ function fake(){
   constructor(tag){this.tag=tag;this.listeners={};this.currentTime=0;this.clientWidth=390;this.clientHeight=620;this.classList={s:new Set(),add(k){this.s.add(k)},remove(k){this.s.delete(k)},contains(k){return this.s.has(k)}};this.style={setProperty(){}};}
   setAttribute(){} removeAttribute(k){delete this[k]} addEventListener(k,f){this.listeners[k]=f} fire(k){this.listeners[k]?.()} pause(){} load(){this.currentTime=0} play(){return Promise.resolve()}
   prepend(e){this.children??=[];this.children.unshift(e)}
-  requestVideoFrameCallback(){return 1}cancelVideoFrameCallback(){}
+  requestVideoFrameCallback(cb){this.frame=cb;return 1}cancelVideoFrameCallback(){}
  }
  const doc={createElement:t=>new El(t),head:{appendChild(){}}};const stage=new El("stage");stage.ownerDocument=doc;
  return {stage};
@@ -46,7 +46,7 @@ test("verrou RPC : appels simultanés refusés, pas de réessai",async()=>{
 test("médias présents, timings et intégration service worker",()=>{
  for(const meta of Object.values(CLIPS)){
   assert(fs.existsSync("packs/pop-cinema-v1/"+meta.file+".mp4"));
-  if(meta!==CLIPS.booster)assert(fs.existsSync("packs/pop-cinema-v1/"+meta.file+"-last.jpg"));
+  assert(fs.existsSync("packs/pop-cinema-v1/"+meta.file+"-last.jpg"));
   assert(meta.cue<=meta.duration);
  }
  const html=fs.readFileSync("index.html","utf8"),sw=fs.readFileSync("sw.js","utf8");
@@ -88,4 +88,20 @@ test("la pile ne dépasse pas du cadre de face, tranche fine seulement en inclin
  const code=html.slice(html.indexOf("  function openPopCinema("),html.indexOf("  function popCardReady("));
  assert(code.includes("CLIPS.booster"));assert(code.includes("boosterFrame"));assert(!code.includes("P3.open("));
  assert(html.includes('classList.remove("mf-pop-rear")'));
+});
+
+test("les images vidéo pilotent seules la position quand disponibles",async()=>{
+ const {stage}=fake();const player=create(stage),vid=stage.children[1],frames=[];
+ player.play(CLIPS.booster,{onFrame:t=>frames.push(t)});await Promise.resolve();
+ vid.currentTime=1.8;vid.fire("timeupdate");assert.equal(frames.length,0);
+ vid.frame(0,{mediaTime:1.75});assert.deepEqual(frames,[1.75]);player.clear();
+});
+test("masque distinct pour chaque rareté, sans injection de chemin",()=>{
+ const {rarityMask}=require("../pop-cinema.js");
+ for(const key of ["rare","super-rare","ultra-rare","epique","legendaire","secret","ultime-secrete"]){
+  const path="packs/pop-cinema-v1/mask-"+key+".png";
+  assert.equal(rarityMask(key),"url("+path+")");assert(fs.existsSync(path));
+ }
+ assert.equal(rarityMask("../secret"),"url(packs/pop-mask.png)");
+ assert.equal(CLIPS.booster.file,"booster-v5-clean");
 });
