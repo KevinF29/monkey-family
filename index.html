@@ -713,6 +713,12 @@ body.popsel{--psh:54px}
 .binder{position:fixed;inset:0;z-index:100;isolation:isolate;background-color:#0c0a12;background-image:radial-gradient(120% 90% at 50% 40%,#2a2238,#0c0a12 75%);min-height:100dvh;color:#f3eee4;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;
   padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));touch-action:pan-y}
 .binder[hidden]{display:none}
+#mfBinderLive .mf-binder-toolbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;width:100%;max-width:1180px;box-sizing:border-box;margin:0 auto;padding:max(8px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px));color:#edc681;flex:none}
+#mfBinderLive .mf-binder-toolbar .sbtn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;margin:0;padding:8px 12px;font-size:14px;line-height:1.2}
+#mfBinderLive .mf-binder-back{grid-column:1;grid-row:1;justify-self:start}
+#mfBinderLive .mf-binder-old{grid-column:3;grid-row:1;justify-self:end}
+#mfBinderLive .mf-binder-toolbar [data-loading]{grid-column:1/-1;grid-row:2;text-align:center;overflow-wrap:anywhere}
+@media(max-width:360px){#mfBinderLive .mf-binder-toolbar{column-gap:4px}#mfBinderLive .mf-binder-toolbar .sbtn{padding-inline:9px;font-size:13px}}
 .btop{display:flex;justify-content:space-between;align-items:center;font:400 20px var(--display);letter-spacing:.06em;color:#ffd98a}
 .bbtn{appearance:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;width:44px;height:44px;font:600 22px/1 var(--ui);cursor:pointer;display:grid;place-items:center}
 .bbtn:disabled{opacity:.3;cursor:default}
@@ -4167,10 +4173,10 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       gsap.killTweensOf(root);if(use3)G3.stop();leavesEl.innerHTML="";root.querySelectorAll(".bzoom").forEach(z=>z.remove());
       modernSet=next;setupSet(next);modernScroll=window.scrollY;modernReady=false;
       const host=document.createElement("section");host.id="mfBinderLive";host.style.cssText="position:absolute;inset:0;z-index:20;background:#130f1d;display:flex;flex-direction:column;min-height:0";
-      const top=document.createElement("div");top.style.cssText="display:flex;align-items:center;gap:8px;padding:6px 10px;color:#edc681";
-      const exit=document.createElement("button");exit.type="button";exit.className="bbtn";exit.textContent="‹ Retour";exit.setAttribute("aria-label","Quitter le classeur");
+      const top=document.createElement("div");top.className="mf-binder-toolbar";
+      const exit=document.createElement("button");exit.type="button";exit.className="sbtn mf-binder-back";exit.textContent="‹ Retour";exit.setAttribute("aria-label","Quitter le classeur");
       const loading=document.createElement("small");loading.dataset.loading="1";loading.textContent="Chargement…";loading.setAttribute("role","status");
-      const old=document.createElement("button");old.type="button";old.className="sbtn";old.style.marginLeft="auto";old.textContent="Ancien classeur";
+      const old=document.createElement("button");old.type="button";old.className="sbtn mf-binder-old";old.textContent="Ancien classeur";
       top.append(exit,loading,old);const frame=document.createElement("iframe");frame.title="Classeur Monkey Family";frame.style.cssText="width:100%;flex:1;min-height:0;border:0;background:#130f1d";
       host.append(top,frame);modernHost=host;modernFrame=frame;root.appendChild(host);root.classList.add("modern-binder");
       document.querySelector(".wrap").style.display="none";cancelAnimationFrame(foilRaf);root.hidden=false;root.style.opacity="1";document.body.style.overflow="hidden";P3.pause&&P3.pause(true);
