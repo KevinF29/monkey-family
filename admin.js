@@ -128,7 +128,19 @@
   }
   function renderBinderTest(){
     const body = $("mfaBody");
-    body.innerHTML = `<p class="shint"><b>Classeur Blender V1.3</b><br>Cartes fictives, couvertures Classique et Pop-Culture, pages interactives et mode 2D. Aucun tirage, achat ou changement de collection.</p><a class="sbtn big" href="binder-test-v13/index.html" target="_blank" rel="noopener noreferrer">Tester le nouveau classeur 3D ↗</a><p class="shint">La démonstration s’ouvre séparément. Ferme son onglet pour revenir à l’administration.</p>`;
+    body.innerHTML = `<p class="shint"><b>Classeur Blender V1.4</b><br>Teste ta collection personnelle en lecture seule ou utilise les cartes fictives.</p><button class="sbtn big" id="mfBinderReal" type="button">Tester avec mes vraies cartes</button><a class="sbtn big" href="binder-test-v13/index.html" target="_blank" rel="noopener noreferrer">Tester avec des cartes fictives ↗</a><p class="shint">Aucune carte, banane ou donnée de collection ne sera modifiée.</p>`;
+    $("mfBinderReal").addEventListener("click",()=>{
+      if(!document.body.classList.contains("admin")||$("mfBinderOverlay"))return;
+      if(!window.MF_BINDER_TEST_SESSION){$("mfBinderReal").textContent="Actualise le jeu pour charger le test V1.4";return;}
+      const overlay=document.createElement("div");overlay.id="mfBinderOverlay";
+      overlay.style.cssText="position:fixed;inset:0;z-index:2147483640;background:#130f1d;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
+      overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.setAttribute("aria-label","Test classeur avec ma collection");
+      const bar=document.createElement("div");bar.style.cssText="display:flex;align-items:center;padding:6px;gap:8px;color:#edc681";
+      const back=document.createElement("button");back.className="sbtn";back.type="button";back.textContent="‹ Retour admin";bar.append(back,document.createTextNode("Classeur · lecture seule"));
+      const frame=document.createElement("iframe");frame.id="mfBinderFrame";frame.title="Classeur Blender avec ma collection";frame.style.cssText="width:100%;flex:1;min-height:0;border:0";
+      back.onclick=()=>{overlay.remove();if($("mfBinderReal"))$("mfBinderReal").focus();};
+      overlay.append(bar,frame);document.body.appendChild(overlay);frame.src="binder-test-v13/index.html?collection=real&v=14";back.focus();
+    });
   }
   function linkBox(link, label){
     return `<div class="mflinkbox"><p class="shint">${label}</p><input class="mflink" readonly value="${esc(link)}"><button type="button" class="sbtn mfcopy">Copier le lien</button></div>`;
