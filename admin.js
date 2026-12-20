@@ -28,6 +28,10 @@
     adm.innerHTML = `<span class="sl"><b>Admin</b><small>Joueurs, liens personnels et médias</small></span><button type="button" class="sbtn" id="mfAdminBtn">Gérer</button>`;
     box.insertBefore(adm, save);
     $("mfAdminBtn").addEventListener("click", openAdmin);
+    const test=document.createElement("div");test.className="srow mfadminrow";test.id="mfBinderTestRow";
+    test.innerHTML=`<span class="sl"><b>Classeur Blender 3D</b><small>Test V1.4 · ma collection personnelle</small></span><button type="button" class="sbtn" id="mfBinderTestBtn">Tester</button>`;
+    box.insertBefore(test,save);
+    $("mfBinderTestBtn").addEventListener("click",()=>{if(!document.body.classList.contains("admin"))return;tab="binder";openAdmin();});
     setupInstall();
     setupPush();
   }
@@ -111,7 +115,7 @@
     const d = document.createElement("div"); d.id = "mfadmin"; d.className = "shop"; d.hidden = true;
     d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", "Admin");
     d.innerHTML = `<div class="shopbox"><div class="shophead"><b>Admin</b><span class="shopbal" id="mfaCount"></span><button class="bbtn" id="mfaClose" type="button" aria-label="Fermer">✕</button></div>
-      <div class="stabs" role="tablist"><button type="button" role="tab" data-mt="players" aria-selected="true">Joueurs</button><button type="button" role="tab" data-mt="events" aria-selected="false">Événements</button><button type="button" role="tab" data-mt="import" aria-selected="false">Importer les médias</button><button type="button" role="tab" data-mt="export" aria-selected="false">Exporter pour Claude</button><button type="button" role="tab" data-mt="errs" aria-selected="false">Bugs</button><button type="button" role="tab" data-mt="binder" aria-selected="false">Classeur 3D</button></div>
+      <div class="stabs" role="tablist"><button type="button" role="tab" data-mt="binder" aria-selected="false">Classeur 3D</button><button type="button" role="tab" data-mt="players" aria-selected="true">Joueurs</button><button type="button" role="tab" data-mt="events" aria-selected="false">Événements</button><button type="button" role="tab" data-mt="import" aria-selected="false">Importer les médias</button><button type="button" role="tab" data-mt="export" aria-selected="false">Exporter pour Claude</button><button type="button" role="tab" data-mt="errs" aria-selected="false">Bugs</button></div>
       <div class="shopbody" id="mfaBody"></div></div>`;
     document.body.appendChild(d);
     $("mfaClose").addEventListener("click", closeAdmin);
@@ -164,7 +168,8 @@
       catch(err){ btn.disabled = false; btn.textContent = "Créer son accès"; $("mfNote").innerHTML = `<p class="shint mferr">${esc(/duplicate|unique/i.test(err.message) ? "Ce pseudo existe déjà." : err.message)}</p>`; }
     });
     let list = [], packs = null;
-    try{ [list, packs] = await Promise.all([MF_ADMIN.list(), window.MF_RPC("mf_admin_players").catch(() => null)]); }catch(err){ body.querySelector(".shint:last-child").textContent = "Erreur : " + err.message; return; }
+    try{ [list, packs] = await Promise.all([MF_ADMIN.list(), window.MF_RPC("mf_admin_players").catch(() => null)]); }catch(err){ if(tab==="players"&&body.querySelector(".shint:last-child"))body.querySelector(".shint:last-child").textContent = "Erreur : " + err.message; return; }
+    if(tab!=="players"||!body.querySelector("#mfAdd"))return;
     $("mfaCount").textContent = list.length + " joueur" + (list.length > 1 ? "s" : "");
     const P = Object.fromEntries((Array.isArray(packs) ? packs : []).map(x => [x.uid, x]));
     const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min"; };
