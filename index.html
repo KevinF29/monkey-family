@@ -3542,6 +3542,49 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       for(let i=0;i<n;i++)PAGES.push({cat,part:i+1,parts:n,cards:list.slice(i*9,i*9+9)});});
       const tt=root.querySelector(".btop > b");if(tt)tt.textContent=setName();root.setAttribute("aria-label","Classeur "+setName());
       root.querySelectorAll("#bsw button").forEach(bt=>bt.setAttribute("aria-pressed",String(!!bt.dataset.pop===(SET==="pop"))));}
+    // Lecture seule : même découpage que le classeur actuel, sans changer SET, PAGES ou la navigation du joueur.
+    window.MF_BINDER_TEST_SESSION=function(frameWindow){
+      const valid=()=>ADMIN&&!PREVIEW&&document.getElementById("mfBinderFrame")?.contentWindow===frameWindow;
+      if(!valid())return null;
+      const lookup=new Map();
+      function collection(SET){
+        const BC=SET==="pop"?popAdapt():CARDS, PAGES=[];let cats=[];
+      const order=SET==="pop"?(window.MF_POP?MF_POP.cats():[]):CAT_ORDER;
+      cats=[...order.filter(c=>c===EXCL_CAT?SET!=="pop":BC.some(x=>bcat(x)===c)),...[...new Set(BC.map(bcat))].filter(c=>!order.includes(c))];
+      PAGES.length=0;
+    // pages: each category starts on a fresh page, 9 sleeves per page
+    cats.forEach(cat=>{const ci=c=>{const i=CAT_ORDER.indexOf(c.cat);return i<0?99:i;};let list=BC.filter(c=>bcat(c)===cat).sort((a,b)=>cat===EXCL_CAT?ci(a)-ci(b)||a.name.localeCompare(b.name,"fr"):a.num.localeCompare(b.num,"fr",{numeric:true})||nat(a.num)-nat(b.num));
+      if(cat===EXCL_CAT){/* first page: the ultimate card ("La famille") in the middle, the category rewards around it; event cards on the next pages */
+        // event cards grouped by frame (all the Gaming ones together, then all the candy-cane ones...), by name inside each group
+        const FR_ORDER=["gaming","candy","frost","gold"],fi=c=>{const i=FR_ORDER.indexOf(c.frame||"gold");return i<0?99:i;};
+        const ult=list.filter(c=>c.cat===ULT_CAT),rew=list.filter(c=>!c.ev&&c.cat!==ULT_CAT),evs=list.filter(c=>c.ev).sort((a,b)=>fi(a)-fi(b)||a.name.localeCompare(b.name,"fr"));
+        const mid=ult.length?ult.shift():null,first=Array(9).fill(null),extra=[];
+        // each category keeps its own sleeve, even before its reward card is created (Personnages has two)
+        const SPOT={"Lieux mémorables":[0],"Heures perdues":[1],"Répliques Cultes":[2],"Running gags":[3],"Objets Cultes":[5],"Moments légendaires":[6],"Personnages":[7,8]};
+        if(mid)first[4]=mid;rew.forEach(c=>{const k=(SPOT[c.cat]||[]).find(k=>!first[k]);if(k!==undefined)first[k]=c;else extra.push(c);});
+        list=first.concat(extra,ult,evs);while(list.length>9&&list.length%9&&list[list.length-1]===null)list.pop();}
+      const n=cat===EXCL_CAT&&SET!=="pop"?Math.max(2,Math.ceil(list.length/9)):Math.ceil(list.length/9);  // 2 pages kept ready for the exclusive cards to come
+      for(let i=0;i<n;i++)PAGES.push({cat,part:i+1,parts:n,cards:list.slice(i*9,i*9+9)});});
+
+        return PAGES.map(p=>({cat:p.cat,part:p.part,parts:p.parts,cards:Array.from({length:9},(_,i)=>{
+          const c=p.cards[i];if(!c)return null;
+          const id=SET+":"+c.key;lookup.set(id,c);
+          return {id,num:String(c.num),name:String(c.name).trim(),category:p.cat,rarity:c.rarity,count:own(c),foil:!!RofC(c)?.foil,fresh:isFresh(c),real:true};
+        })}));
+      }
+      const sets=[collection("classic"),collection("pop")];
+      return {sets,async render(id,hi=false){
+        const c=lookup.get(id);if(!valid()||!c||!own(c))return null;
+        if(c.pop){await MF_POP.prepareArt([c.key],!hi);}
+        else{const a=ART.get(c.key);if(a){
+          const jobs=(a.forms||[a]).filter(f=>f?.asset).map(f=>ensureArt(f,hi));let timer;
+          try{await Promise.race([Promise.all(jobs),new Promise(res=>{timer=setTimeout(res,6000);})]);}finally{clearTimeout(timer);}
+        }}
+        if(!valid()||!own(c))return null;
+        const cv=document.createElement("canvas");cv.width=hi?750:240;cv.height=hi?1050:336;
+        paint(cv,c,0);return cv;
+      }};
+    };
     setupSet("classic");
     const B={leaves:[],cur:0,spread:true,anim:false,open:false,pw:0};
     const scratch=document.createElement("canvas");scratch.width=750;scratch.height=1050;const sx=scratch.getContext("2d");
