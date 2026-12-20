@@ -111,7 +111,7 @@
     const d = document.createElement("div"); d.id = "mfadmin"; d.className = "shop"; d.hidden = true;
     d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", "Admin");
     d.innerHTML = `<div class="shopbox"><div class="shophead"><b>Admin</b><span class="shopbal" id="mfaCount"></span><button class="bbtn" id="mfaClose" type="button" aria-label="Fermer">✕</button></div>
-      <div class="stabs" role="tablist"><button type="button" role="tab" data-mt="players" aria-selected="true">Joueurs</button><button type="button" role="tab" data-mt="events" aria-selected="false">Événements</button><button type="button" role="tab" data-mt="import" aria-selected="false">Importer les médias</button><button type="button" role="tab" data-mt="export" aria-selected="false">Exporter pour Claude</button><button type="button" role="tab" data-mt="errs" aria-selected="false">Bugs</button></div>
+      <div class="stabs" role="tablist"><button type="button" role="tab" data-mt="players" aria-selected="true">Joueurs</button><button type="button" role="tab" data-mt="events" aria-selected="false">Événements</button><button type="button" role="tab" data-mt="import" aria-selected="false">Importer les médias</button><button type="button" role="tab" data-mt="export" aria-selected="false">Exporter pour Claude</button><button type="button" role="tab" data-mt="errs" aria-selected="false">Bugs</button><button type="button" role="tab" data-mt="binder" aria-selected="false">Classeur 3D</button></div>
       <div class="shopbody" id="mfaBody"></div></div>`;
     document.body.appendChild(d);
     $("mfaClose").addEventListener("click", closeAdmin);
@@ -124,7 +124,11 @@
   function closeAdmin(){ $("mfadmin").hidden = true; document.body.style.overflow = ""; }
   function render(){
     const d = $("mfadmin"); d.querySelectorAll("[data-mt]").forEach(b => b.setAttribute("aria-selected", b.dataset.mt === tab));
-    if (tab === "players") renderPlayers(); else if (tab === "events") renderEvents(); else if (tab === "import") renderImport(); else if (tab === "errs") renderErrs(); else renderExport();
+    if (tab === "players") renderPlayers(); else if (tab === "events") renderEvents(); else if (tab === "import") renderImport(); else if (tab === "errs") renderErrs(); else if (tab === "binder") renderBinderTest(); else renderExport();
+  }
+  function renderBinderTest(){
+    const body = $("mfaBody");
+    body.innerHTML = `<p class="shint"><b>Classeur Blender V1.3</b><br>Cartes fictives, couvertures Classique et Pop-Culture, pages interactives et mode 2D. Aucun tirage, achat ou changement de collection.</p><a class="sbtn big" href="binder-test-v13/index.html" target="_blank" rel="noopener noreferrer">Tester le nouveau classeur 3D ↗</a><p class="shint">La démonstration s’ouvre séparément. Ferme son onglet pour revenir à l’administration.</p>`;
   }
   function linkBox(link, label){
     return `<div class="mflinkbox"><p class="shint">${label}</p><input class="mflink" readonly value="${esc(link)}"><button type="button" class="sbtn mfcopy">Copier le lien</button></div>`;
