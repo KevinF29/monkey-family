@@ -283,8 +283,8 @@ function ensurePopArt(card,all,low){
   }
   return jobs;
 }
-async function preparePopArt(ids){
-  const jobs=ids.flatMap(id=>ensurePopArt(cardById(id),true));if(!jobs.length)return;
+async function preparePopArt(ids,low=false){
+  const jobs=ids.flatMap(id=>ensurePopArt(cardById(id),true,low));if(!jobs.length)return;
   let timer;try{await Promise.race([Promise.all(jobs),new Promise(resolve=>{timer=setTimeout(resolve,6000);})]);}finally{clearTimeout(timer);}
 }
 function rebuild(){

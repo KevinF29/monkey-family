@@ -11,13 +11,15 @@ canvas{display:block;width:100%;height:100%}footer{padding:10px 0 20px;flex-dire
 dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d;border-radius:16px}dialog canvas{height:min(64vh,105vw);width:auto}dialog::backdrop{background:#080413c9}
 @media(max-width:740px){header{padding:9px 0;gap:5px}b{width:100%;text-align:center;font-size:15px}button,select{padding:9px;font-size:12px;max-width:31vw}small{font-size:11px}footer{gap:6px;padding:4px 0 14px}}
 </style>
-<header><b>MONKEY FAMILY · TEST</b><select id="edition" aria-label="Collection"><option>Classique</option><option>Pop-Culture</option></select><select id="cat" aria-label="Catégorie"></select><select id="rare" aria-label="Rareté"></select><button id="mode">2D</button></header>
+<header><b>MONKEY FAMILY · TEST</b><select id="edition" aria-label="Collection"><option>Classique</option><option>Pop-Culture</option></select><select id="cat" aria-label="Catégorie"></select><select id="rare" aria-label="Rareté"></select><button id="mode">2D</button><select id="toc" aria-label="Sommaire" hidden></select></header>
 <main id="stage"><canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas></main>
-<footer><small>Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button></nav>
+<footer><small id="testLabel">Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button></nav>
 <input id="slide" aria-label="Progression du geste" type="range" min="0" max="100" value="0"><small>Glissez pour tourner · Touchez une carte pour l’agrandir</small></footer>
 <dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><button id="exit">Fermer</button></dialog>
 <script>window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
 <script type="module">import * as dep from '../lib/three-r160.module.min.js';const $=s=>document.getElementById(s),stage=$('stage'),flat=$('flat'),gl=$('gl'),PI=Math.PI,clamp=x=>Math.max(0,Math.min(1,x))
+const real=new URLSearchParams(location.search).get("collection")==="real";let session=null;
+if(real){try{session=window.parent!==window?window.parent.MF_BINDER_TEST_SESSION?.(window):null}catch(e){}if(!session){document.getElementById("status").textContent="Ouvre ce test depuis ton espace Admin connecté.";document.body.dataset.ready="blocked";throw Error("Admin requis")}document.getElementById("testLabel").textContent="Ta collection · lecture seule";document.getElementById("toc").hidden=false}
 const parts=await Promise.all(Array.from({length:7},(_,i)=>fetch('./model-'+i+'.txt').then(r=>{if(!r.ok)throw Error('Modèle indisponible');return r.text()})));
 const compressed=Uint8Array.from(atob(parts.join('')),c=>c.charCodeAt(0));
 const bytes=new Uint8Array(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),size=new DataView(bytes.buffer).getUint32(12,true),d=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+size))),off=28+size
@@ -25,10 +27,14 @@ function buffer(i){let b=d.bufferViews[i];return bytes.subarray(off+b.byteOffset
 const covers=d.images.map(v=>{let im=new Image;im.src=URL.createObjectURL(new Blob([buffer(v.bufferView)],{type:v.mimeType}));return im})
 let T,R,scene,camera,leaf,left,cover,back,front,dos,right,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=0,shadow,stack=[]
 let sets=[0,1].map(e=>Array.from({length:63},(_,i)=>({id:i+1,name:['Orion','Nova','Luna','Sol','Atlas','Iris','Vega'][i%7]+' • '+String(i+1).padStart(2,'0'),rarity:['Rare','Super Rare','Épique'][i%3],category:['Astre','Jungle','Océan'][Math.floor(i/3)%3],count:i%8===5?0:i%5===1?3:1,hue:(i*53+e*64+226)%360})))
+let realPages=[],activeJobs=0,queue=[];
+function enqueue(job){queue.push(job);pump()}
+function pump(){while(activeJobs<3&&queue.length){const job=queue.shift();if(!job.valid())continue;activeJobs++;Promise.resolve().then(job.run).catch(()=>{}).finally(()=>{activeJobs--;pump()})}}
 function card(c,x,y,w,h,o,img){
  c.save();c.translate(x,y);c.scale(w/240,h/336);c.fillStyle='#241e33';c.fillRect(0,0,240,336)
- if(!o?.count){c.strokeStyle='#514460';c.lineWidth=2;c.setLineDash([6,6]);c.strokeRect(10,10,220,316);c.fillStyle='#907ea6';c.textAlign='center';c.font='26px Georgia';c.fillText(o?'◇  '+o.id:'—',120,177)}
+ if(!o?.count){c.strokeStyle='#514460';c.lineWidth=2;c.setLineDash([6,6]);c.strokeRect(10,10,220,316);c.fillStyle='#907ea6';c.textAlign='center';c.font='26px Georgia';c.fillText(o?'◇  '+(o.num??o.id):'—',120,177)}
  else if(img)c.drawImage(img,0,0,240,336)
+ else if(o.real){c.fillStyle='#edc681';c.textAlign='center';c.font='20px system-ui';c.fillText(o.failed?'Image indisponible':'Chargement…',120,155);c.font='15px system-ui';c.fillText(o.num,120,190)}
  else if(!o.src){
  let g=c.createLinearGradient(0,0,200,336);g.addColorStop(0,'hsl('+o.hue+',60%,49%)');g.addColorStop(1,'#0f0b22');c.fillStyle=g;c.fillRect(0,0,240,336);c.strokeStyle='#f8d48b';c.lineWidth=4;c.strokeRect(5,5,230,326);c.lineWidth=1;c.strokeRect(12,12,216,312);c.textAlign='center';c.fillStyle='#ffedba';c.font='bold 17px Georgia';c.fillText(o.rarity.toUpperCase(),120,47);c.font='bold 24px Georgia';c.fillText(o.name,120,286)
  c.translate(120,157);for(let i=0;i<24;i++){c.rotate(PI/12);c.beginPath();c.moveTo(0,66);c.lineTo(0,i%2?93:78);c.stroke()}c.beginPath();c.arc(0,0,61,0,2*PI);c.stroke();c.font='78px Georgia';c.fillText(['✦','☾','♛','✧','☀'][o.id%5],0,25)
@@ -40,7 +46,8 @@ function page(i){
  let a=document.createElement('canvas');a.width=720;a.height=1008;let c=a.getContext('2d'),entry={a};cache.set(i,entry)
  if(R&&!canvas2){entry.map=new T.CanvasTexture(a);entry.map.flipY=false;entry.map.colorSpace=T.SRGBColorSpace;entry.map.anisotropy=4}
  for(let k=0;k<9;k++){let o=items[i*9+k],x=k%3*240,y=Math.floor(k/3)*336;card(c,x,y,240,336,o)
- if(o?.count&&o.src){let im=new Image;if(/^https?:/.test(o.src))im.crossOrigin='anonymous';im.onload=()=>{if(cache.get(i)!==entry)return;card(c,x,y,240,336,o,im);if(entry.map)entry.map.needsUpdate=true;draw()};im.src=o.src}}
+ if(o?.count&&o.real&&session){enqueue({valid:()=>cache.get(i)===entry,run:async()=>{let img=null;try{img=await session.render(o.id,false)}catch(e){}if(cache.get(i)!==entry)return;card(c,x,y,240,336,img?o:{...o,failed:true},img);if(entry.map)entry.map.needsUpdate=true;draw()}})}
+ else if(o?.count&&o.src){let im=new Image;if(/^https?:/.test(o.src))im.crossOrigin='anonymous';im.onload=()=>{if(cache.get(i)!==entry)return;card(c,x,y,240,336,o,im);if(entry.map)entry.map.needsUpdate=true;draw()};im.src=o.src}}
  return entry
 }
 function init(){
@@ -118,8 +125,9 @@ function draw(){
  let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+.41*Math.sin(t*PI)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
  }
- for(let id of ['cat','rare','edition','mode','slide'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
+ for(let id of ['cat','rare','edition','mode','slide','toc'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
  $('status').textContent=opened===1&&!items.length?"Aucune carte pour ces filtres":opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):(spread&&cur?'Pages '+a+(a<pages?' – '+(a+1):''):'Page '+(a+1))+'  /  '+pages
+ if(real&&opened===1&&realPages.length){let p=realPages[Math.min(a,realPages.length-1)];if(p)$('status').textContent+=' · '+p.cat+' '+p.part+'/'+p.parts}
  $('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
  $('slide').value=Math.round((opened===1?t:opened)*100)
 }
@@ -137,7 +145,8 @@ function zoom(i,k){
  let o=items[i*9+k];if(!o?.count)return
  let ctx=$('big').getContext('2d');ctx.drawImage(page(i).a,k%3*240,Math.floor(k/3)*336,240,336,0,0,480,672)
  if(o.src){let im=new Image;im.onload=()=>{if($('zoom').open&&$('zoom').dataset.id===String(o.id))ctx.drawImage(im,0,0,480,672)};im.src=o.src}
- $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;$('zoom').showModal()
+ $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;$('zoom').showModal();
+ if(o.real&&session){const token=String(o.id);session.render(o.id,true).then(im=>{if(im&&$('zoom').open&&$('zoom').dataset.id===token){ctx.clearRect(0,0,480,672);ctx.drawImage(im,0,0,480,672)}}).catch(()=>{})}
 }
 function tap(x,y){
  if(!opened)return toggle()
@@ -172,21 +181,27 @@ $('slide').oninput=e=>progress(+e.target.value/100);$('slide').onchange=()=>comm
 function resize(){let next=stage.clientWidth>=740&&stage.clientWidth/stage.clientHeight>1.05
  if(next!==spread){cur=next?Math.ceil(cur/2):Math.min(pages-1,cur*2);spread=next}
  R?.setSize(stage.clientWidth,stage.clientHeight,false);draw()}
-function fallback(v){const next=v||!R;if(next!==canvas2){for(const e of cache.values())e.map?.dispose();cache.clear()}canvas2=next;flat.style.display=canvas2?'block':'none';gl.style.display=canvas2?'none':'block';$('mode').textContent=canvas2?'3D':'2D';$('mode').disabled=!R;resize()}
+function fallback(v){const next=v||!R;if(next!==canvas2){for(const e of cache.values())e.map?.dispose();cache.clear();queue=[]}canvas2=next;flat.style.display=canvas2?'block':'none';gl.style.display=canvas2?'none':'block';$('mode').textContent=canvas2?'3D':'2D';$('mode').disabled=!R;resize()}
 $('mode').onclick=()=>fallback(!canvas2)
 function refresh(reset=false){
+ if(real){const all=session.sets[edition]||[], rows=all.flatMap(p=>p.cards).filter(Boolean);if(reset){for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){let sel=$(id);sel.replaceChildren(new Option(label,''));for(const v of new Set(rows.map(o=>o[key])))sel.add(new Option(v,v))}}
+ const cat=$('cat').value,rare=$('rare').value;realPages=all.filter(p=>!cat||p.cat===cat).map(p=>({...p,cards:p.cards.map(o=>o&&(!rare||o.rarity===rare)?o:null)})).filter(p=>!rare||p.cards.some(Boolean));
+ items=realPages.flatMap(p=>p.cards);let toc=$('toc');toc.replaceChildren(new Option('Sommaire · '+rows.filter(o=>o.count>0).length+'/'+rows.length,''));const seen=new Set();realPages.forEach((p,i)=>{if(seen.has(p.cat))return;seen.add(p.cat);const group=rows.filter(o=>o.category===p.cat);toc.add(new Option(p.cat+' · '+group.filter(o=>o.count>0).length+'/'+group.length+' · p. '+(i+1),String(i)))});
+ for(let a of cache.values())a.map?.dispose();cache.clear();queue=[];pages=Math.max(1,realPages.length);cur=0;t=0;scrub=null;resize();return}
+
  if(reset)for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){
  let s=$(id);s.replaceChildren(new Option(label,''));for(let v of new Set(sets[edition].map(o=>o[key])))s.add(new Option(v,v))}
  items=sets[edition].filter(o=>(!$('cat').value||o.category===$('cat').value)&&(!$('rare').value||o.rarity===$('rare').value))
  for(let a of cache.values())a.map?.dispose();cache.clear();pages=Math.max(1,Math.ceil(items.length/9));cur=0;t=0;scrub=null;resize()
 }
+$('toc').onchange=()=>{const v=$('toc').value;if(v!=='')window.MFBook.goToPage(Number(v));$('toc').value=''};
 $('cat').onchange=$('rare').onchange=()=>refresh();$('edition').onchange=()=>{edition=$('edition').selectedIndex;opened=0;refresh(true)}
 window.addEventListener('keydown',e=>{if($('zoom').open||['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);if(e.key==='Escape'){if(drag)release({pointerId:drag.id},true);else commit(true)}})
 await Promise.all(covers.map(i=>new Promise((res,rej)=>{i.onload=res;i.onerror=rej;if(i.complete&&i.naturalWidth)res()})))
 try{T=dep;init()}catch(e){console.error(e);R=null}
 refreshInit()
 function refreshInit(){canvas2=!R;refresh(true);fallback(canvas2);new ResizeObserver(resize).observe(stage)}
-window.MFBook={setCards(data,index=edition){sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
+window.MFBook={setCards(data,index=edition){if(real)return;sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
 document.body.dataset.ready=R?'3D':'2D'
 gl.addEventListener('webglcontextlost',e=>{e.preventDefault();R=null;for(const entry of cache.values())entry.map?.dispose();cache.clear();fallback(true);document.body.dataset.ready='2D'})
 
