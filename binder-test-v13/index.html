@@ -1,0 +1,195 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover"><title>Monkey Family • Collection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fff4da;background:radial-gradient(ellipse at 50% 40%,#37294a,#130f1d 68%);font:14px system-ui;height:100dvh;display:flex;flex-direction:column;align-items:center}
+header,footer,nav{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+header{width:min(1140px,96%);padding:18px 0;border-bottom:1px solid #ffffff20}
+b{font: bold 18px Georgia;letter-spacing:2px;color:#edc681;margin-right:auto}
+button,select{background:#251d34;border:1px solid #ffffff28;color:inherit;padding:10px 15px;border-radius:22px;cursor:pointer;font:inherit}
+button:hover,select:hover{border-color:#e4ba72}button:disabled{opacity:.35}#go{background:#efcc8d;color:#26162c;font-weight:650}
+main{width:100%;flex:1;min-height:0;position:relative;touch-action:none;cursor:grab}
+canvas{display:block;width:100%;height:100%}footer{padding:10px 0 20px;flex-direction:column}small{color:#c3b4cf;letter-spacing:.3px}input{width:min(60vw,320px);accent-color:#edc681}
+dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d;border-radius:16px}dialog canvas{height:min(64vh,105vw);width:auto}dialog::backdrop{background:#080413c9}
+@media(max-width:740px){header{padding:9px 0;gap:5px}b{width:100%;text-align:center;font-size:15px}button,select{padding:9px;font-size:12px;max-width:31vw}small{font-size:11px}footer{gap:6px;padding:4px 0 14px}}
+</style>
+<header><b>MONKEY FAMILY · TEST</b><select id="edition" aria-label="Collection"><option>Classique</option><option>Pop-Culture</option></select><select id="cat" aria-label="Catégorie"></select><select id="rare" aria-label="Rareté"></select><button id="mode">2D</button></header>
+<main id="stage"><canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas></main>
+<footer><small>Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button></nav>
+<input id="slide" aria-label="Progression du geste" type="range" min="0" max="100" value="0"><small>Glissez pour tourner · Touchez une carte pour l’agrandir</small></footer>
+<dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><button id="exit">Fermer</button></dialog>
+<script>window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
+<script type="module">import * as dep from '../lib/three-r160.module.min.js';const $=s=>document.getElementById(s),stage=$('stage'),flat=$('flat'),gl=$('gl'),PI=Math.PI,clamp=x=>Math.max(0,Math.min(1,x))
+const parts=await Promise.all(Array.from({length:7},(_,i)=>fetch('./model-'+i+'.txt').then(r=>{if(!r.ok)throw Error('Modèle indisponible');return r.text()})));
+const compressed=Uint8Array.from(atob(parts.join('')),c=>c.charCodeAt(0));
+const bytes=new Uint8Array(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),size=new DataView(bytes.buffer).getUint32(12,true),d=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+size))),off=28+size
+function buffer(i){let b=d.bufferViews[i];return bytes.subarray(off+b.byteOffset,off+b.byteOffset+b.byteLength)}
+const covers=d.images.map(v=>{let im=new Image;im.src=URL.createObjectURL(new Blob([buffer(v.bufferView)],{type:v.mimeType}));return im})
+let T,R,scene,camera,leaf,left,cover,back,front,dos,right,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=0,shadow,stack=[]
+let sets=[0,1].map(e=>Array.from({length:63},(_,i)=>({id:i+1,name:['Orion','Nova','Luna','Sol','Atlas','Iris','Vega'][i%7]+' • '+String(i+1).padStart(2,'0'),rarity:['Rare','Super Rare','Épique'][i%3],category:['Astre','Jungle','Océan'][Math.floor(i/3)%3],count:i%8===5?0:i%5===1?3:1,hue:(i*53+e*64+226)%360})))
+function card(c,x,y,w,h,o,img){
+ c.save();c.translate(x,y);c.scale(w/240,h/336);c.fillStyle='#241e33';c.fillRect(0,0,240,336)
+ if(!o?.count){c.strokeStyle='#514460';c.lineWidth=2;c.setLineDash([6,6]);c.strokeRect(10,10,220,316);c.fillStyle='#907ea6';c.textAlign='center';c.font='26px Georgia';c.fillText(o?'◇  '+o.id:'—',120,177)}
+ else if(img)c.drawImage(img,0,0,240,336)
+ else if(!o.src){
+ let g=c.createLinearGradient(0,0,200,336);g.addColorStop(0,'hsl('+o.hue+',60%,49%)');g.addColorStop(1,'#0f0b22');c.fillStyle=g;c.fillRect(0,0,240,336);c.strokeStyle='#f8d48b';c.lineWidth=4;c.strokeRect(5,5,230,326);c.lineWidth=1;c.strokeRect(12,12,216,312);c.textAlign='center';c.fillStyle='#ffedba';c.font='bold 17px Georgia';c.fillText(o.rarity.toUpperCase(),120,47);c.font='bold 24px Georgia';c.fillText(o.name,120,286)
+ c.translate(120,157);for(let i=0;i<24;i++){c.rotate(PI/12);c.beginPath();c.moveTo(0,66);c.lineTo(0,i%2?93:78);c.stroke()}c.beginPath();c.arc(0,0,61,0,2*PI);c.stroke();c.font='78px Georgia';c.fillText(['✦','☾','♛','✧','☀'][o.id%5],0,25)
+ }c.restore()
+ if(o?.count>1){c.fillStyle='#160f23';c.fillRect(x+w*.68,y+h*.87,w*.32,h*.13);c.fillStyle='#ffdc97';c.font='bold '+w*.13+'px system-ui';c.fillText('×'+o.count,x+w*.73,y+h*.969)}
+}
+function page(i){
+ if(cache.has(i))return cache.get(i)
+ let a=document.createElement('canvas');a.width=720;a.height=1008;let c=a.getContext('2d'),entry={a};cache.set(i,entry)
+ if(R&&!canvas2){entry.map=new T.CanvasTexture(a);entry.map.flipY=false;entry.map.colorSpace=T.SRGBColorSpace;entry.map.anisotropy=4}
+ for(let k=0;k<9;k++){let o=items[i*9+k],x=k%3*240,y=Math.floor(k/3)*336;card(c,x,y,240,336,o)
+ if(o?.count&&o.src){let im=new Image;if(/^https?:/.test(o.src))im.crossOrigin='anonymous';im.onload=()=>{if(cache.get(i)!==entry)return;card(c,x,y,240,336,o,im);if(entry.map)entry.map.needsUpdate=true;draw()};im.src=o.src}}
+ return entry
+}
+function init(){
+ R=new T.WebGLRenderer({canvas:gl,alpha:true,antialias:true});R.setPixelRatio(Math.min(1.6,devicePixelRatio));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap
+ scene=new T.Scene;camera=new T.OrthographicCamera(-1,1,1,-1,.1,80)
+ let textures=covers.map((im,i)=>{let tx=new T.Texture(im);tx.flipY=false;tx.colorSpace=i===3||i===4?T.NoColorSpace:T.SRGBColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=Math.min(6,R.capabilities.getMaxAnisotropy());tx.needsUpdate=true;return tx})
+ let printed=textures[3].clone();printed.repeat.set(1.58,2.31);printed.needsUpdate=true
+ let materials=d.materials.map((m,i)=>{let p=m.pbrMetallicRoughness||{},v=p.baseColorFactor||[1,1,1,1],tex=p.baseColorTexture,alpha=v[3]
+ const mat=new T.MeshStandardMaterial({color:new T.Color(...v.slice(0,3)),map:tex?textures[tex.index]:null,metalness:Math.min(.62,p.metallicFactor??1),roughness:p.roughnessFactor??1,side:T.DoubleSide,transparent:alpha<1,opacity:alpha,depthWrite:alpha===1})
+ if(m.normalTexture){mat.normalMap=i>=10?printed:textures[3];mat.normalScale.setScalar(m.normalTexture.scale*(i>=10?.39:.67));if(i<10)mat.roughnessMap=textures[4]}
+ if(i===3||i===4){mat.metalness=.88;mat.roughness=i===3?.24:.19}
+ mat.envMapIntensity=i===3||i===4?1.12:i>=10?.21:.36
+ return mat})
+ const env=new T.Scene();env.background=new T.Color(0x282133)
+ function panel(x,y,z,w,h,power){
+  const light=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(power,power*.94,power*.9),side:T.DoubleSide}))
+  light.position.set(x,y,z);light.lookAt(0,0,0);env.add(light)
+ }
+ panel(-3,4,-3,1.5,6,4);panel(4,3,1,1.6,6,3);panel(0,4,-1.7,4,1,2.1);panel(-2,-3,3,6,2,2)
+ const gen=new T.PMREMGenerator(R);scene.environment=gen.fromScene(env,.04).texture;gen.dispose()
+ for(const light of env.children){light.geometry.dispose();light.material.dispose()}
+ function attr(i){let a=d.accessors[i],b=buffer(a.bufferView),n={VEC2:2,VEC3:3,SCALAR:1}[a.type],A={5123:Uint16Array,5126:Float32Array,5125:Uint32Array}[a.componentType];return new T.BufferAttribute(new A(bytes.buffer,b.byteOffset+(a.byteOffset||0),n*a.count),n)}
+ let nodes=d.nodes.map(v=>{
+ let o=new T.Group
+ if(v.mesh!=null){let m=d.meshes[v.mesh],p=m.primitives[0],g=new T.BufferGeometry
+ g.setIndex(attr(p.indices));for(let [n,key]of Object.entries({POSITION:'position',NORMAL:'normal',TEXCOORD_0:'uv'}))if(n in p.attributes)g.setAttribute(key,attr(p.attributes[n]))
+ if(p.targets){g.morphTargetsRelative=true;for(let [k,n] of [['position','POSITION'],['normal','NORMAL']])if(n in p.targets[0])g.morphAttributes[k]=p.targets.map(a=>attr(a[n]))}
+ o=new T.Mesh(g,materials[p.material]);o.frustumCulled=false;o.castShadow=!o.material.transparent;o.receiveShadow=true}
+ o.name=v.name;if(v.translation)o.position.fromArray(v.translation);if(v.rotation)o.quaternion.fromArray(v.rotation);if(v.scale)o.scale.fromArray(v.scale);return o})
+ d.nodes.forEach((v,i)=>v.children?.forEach(j=>nodes[i].add(nodes[j])));d.scenes[0].nodes.forEach(i=>scene.add(nodes[i]))
+ let get=n=>scene.getObjectByName(n);leaf=get('Leaf');cover=get('Cover');dos=get('Dos');front=get('Slots_F');back=get('Slots_B');right=get('Next_Slots_F')
+ left=leaf.clone();left.name='Previous';left.position.y=-.014;scene.add(left);bend(left,1)
+ // Keep the resting hinge independent of the next animated sheet.
+ for(const name of ['Eyelets','Margin']){
+  const mesh=left.getObjectByName(name),src=mesh.geometry,baked=new T.BufferGeometry()
+  baked.setIndex(src.index)
+  for(const [key,base] of Object.entries(src.attributes)){
+   const targets=src.morphAttributes[key],last=targets?.[targets.length-1]
+   if(!last){baked.setAttribute(key,base);continue}
+   const dst=base.clone()
+   for(let j=0;j<dst.array.length;j++)dst.array[j]+=last.array[j]
+   baked.setAttribute(key,dst)
+  }
+  mesh.geometry=baked
+  mesh.morphTargetInfluences=undefined
+  mesh.morphTargetDictionary=undefined
+ }
+ for(let m of [front,back,right,left.getObjectByName('Slots_B')])m.material=new T.MeshStandardMaterial({roughness:.65,envMapIntensity:.22,side:T.FrontSide})
+ for(let i=0;i<7;i++){let b=new T.Mesh(new T.BoxGeometry(4.5,.008,6),materials[1]);b.position.set(-2.6,.178+i*.009,0);scene.add(b);stack.push(b)}
+ scene.add(new T.HemisphereLight(0xfffaff,0x927cbb,1.14))
+ let sun=new T.DirectionalLight(0xffebcc,2.1);sun.position.set(-4,9,-3);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-7,right:7,top:7,bottom:-7,near:.1,far:26});sun.shadow.normalBias=.012;sun.shadow.bias=-.0002;scene.add(sun)
+ let fill=new T.DirectionalLight(0xd0ceff,1.07);fill.position.set(6,5,4);scene.add(fill)
+ shadow=new T.Mesh(new T.PlaneGeometry(24,18),new T.ShadowMaterial({opacity:.45}));shadow.rotation.x=-PI/2;shadow.position.y=-.014;shadow.receiveShadow=true;scene.add(shadow)
+}
+function bend(obj,x){for(let o of obj.children){let w=o.morphTargetInfluences;if(w)for(let j=0;j<w.length;j++)w[j]=Math.max(0,1-Math.abs(x*w.length-j-1))}}
+function assign(m,i){let a=page(i);m.material.map=a.map;m.userData.page=i}
+const max=()=>spread?Math.floor(pages/2):pages-1
+function draw(){
+ let a=spread?cur*2:cur,b=spread?a+1:a,c=spread?a+2:a+1,L=canvas2&&!spread?-1:a-1,w=stage.clientWidth,h=stage.clientHeight
+ if(!w||!h)return
+ for(let [i,e]of cache)if(i<a-1||i>c){e.map?.dispose();cache.delete(i)}
+ if(canvas2){
+ let ctx=flat.getContext('2d');flat.width=w*1.5;flat.height=h*1.5;ctx.scale(1.5,1.5);clicks=[]
+ let W=Math.min(w/(spread&&opened?2.16:1.13),h*.68),H=W*1.4,Y=(h-H)/2
+ function paint(i,x,scale=1){if(i<0||i>=pages||scale<=0)return;ctx.fillStyle='#2e1d45';ctx.fillRect(x-4,Y-5,W*scale+8,H+10);let im=page(i).a;for(let k=0;k<9;k++){let u=k%3,v=Math.floor(k/3);ctx.drawImage(im,u*240,v*336,240,336,x+u*W*scale/3+2,Y+v*H/3+2,Math.max(1,W*scale/3-4),H/3-4)}clicks.push([x,Y,W*scale,H,i])}
+ if(opened<.5)ctx.drawImage(covers[edition],(w-W)/2,Y,W,H)
+ else{let x=spread?w/2+6:(w-W)/2;paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*t));if(spread&&t>.5)paint(b,x-12+W*Math.cos(PI*t),-Math.cos(PI*t))}
+ }else{
+ for(let j=0;j<2;j++){let o=cover.getObjectByName('Edition_'+j);o.visible=j===edition;o.scale.setScalar(1)}
+ cover.rotation.z=opened*PI;dos.morphTargetInfluences.forEach((v,i,w)=>w[i]=Math.max(0,1-Math.abs(opened*w.length-i-1)))
+ left.visible=L>=0&&t<.99999;left.position.y=-.014;
+ for(const part of left.children)if(part.name!=='Eyelets'&&part.name!=='Margin')part.position.y=-.028*t**10;stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
+ assign(front,a);assign(back,b);assign(right,c);if(left.visible)assign(left.getObjectByName('Slots_B'),L)
+ bend(leaf,t);leaf.position.y=-.014*t**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*t**8
+ let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+.41*Math.sin(t*PI)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
+ Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
+ }
+ for(let id of ['cat','rare','edition','mode','slide'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
+ $('status').textContent=opened===1&&!items.length?"Aucune carte pour ces filtres":opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):(spread&&cur?'Pages '+a+(a<pages?' – '+(a+1):''):'Page '+(a+1))+'  /  '+pages
+ $('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
+ $('slide').value=Math.round((opened===1?t:opened)*100)
+}
+
+function motion(from,to,ms,step,done){
+ busy=true;let start=performance.now()
+ function frame(now){let p=clamp((now-start)/ms),q=clamp(p/.84),k=q*q*(3-2*q);if(p>.84)k-=.009*Math.sin((p-.84)*PI/.16)**2
+ step(from+(to-from)*k);draw();if(p<1)requestAnimationFrame(frame);else{busy=false;done();draw()}}
+ requestAnimationFrame(frame)
+}
+function toggle(){if(busy)return;let target=opened?0:1;cur=0;t=0;motion(opened,target,target?967:1100,v=>opened=v,()=>opened=target)}
+function settle(to){motion(t,to,Math.max(180,Math.abs(to-t)*(to?1500:1467)),v=>t=v,()=>{cur=Math.min(max(),cur+to);t=0})}
+function turn(dir){if(busy||!opened||cur+dir<0||cur+dir>max())return;if(dir<0){cur--;t=1}settle(dir>0?1:0)}
+function zoom(i,k){
+ let o=items[i*9+k];if(!o?.count)return
+ let ctx=$('big').getContext('2d');ctx.drawImage(page(i).a,k%3*240,Math.floor(k/3)*336,240,336,0,0,480,672)
+ if(o.src){let im=new Image;im.onload=()=>{if($('zoom').open&&$('zoom').dataset.id===String(o.id))ctx.drawImage(im,0,0,480,672)};im.src=o.src}
+ $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;$('zoom').showModal()
+}
+function tap(x,y){
+ if(!opened)return toggle()
+ if(canvas2){for(let [X,Y,w,h,i] of clicks.slice().reverse())if(x>=X&&x<X+w&&y>=Y&&y<Y+h)return zoom(i,Math.floor((x-X)*3/w)+3*Math.floor((y-Y)*3/h));return}
+ let ray=new T.Raycaster;ray.setFromCamera({x:x/stage.clientWidth*2-1,y:1-y/stage.clientHeight*2},camera)
+ let hit=ray.intersectObjects(left.visible?[front,left.getObjectByName('Slots_B')]:[front],false)[0]
+ if(hit)zoom(hit.object.userData.page,Math.min(2,Math.floor(hit.uv.x*3))+3*Math.min(2,Math.floor(hit.uv.y*3)))
+}
+stage.onpointerdown=e=>{if(busy||drag)return;stage.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,dir:0}}
+stage.onpointermove=e=>{if(!drag||drag.id!==e.pointerId||busy)return;let dx=drag.x-e.clientX
+ if(!drag.dir&&Math.abs(dx)>7){drag.dir=dx>0?1:-1
+ if(!opened){drag.open=true}
+ else if(cur+drag.dir<0||cur+drag.dir>max()){drag=null;draw();return}
+ else if(drag.dir<0)cur--}
+ if(drag.dir){let v=clamp(dx/(stage.clientWidth*(spread?.47:.77))+(drag.dir<0?1:0));if(drag.open)opened=clamp(Math.abs(dx)/stage.clientWidth*1.6);else t=v;draw()}}
+function release(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;let d=drag;drag=null
+ if(!d.dir){if(!cancel){let b=stage.getBoundingClientRect();tap(e.clientX-b.left,e.clientY-b.top)}}
+ else if(d.open){let to=cancel?0:+(opened>.43);motion(opened,to,450,x=>opened=x,()=>opened=to)}
+ else settle(cancel?+(d.dir<0):+(t>.5))}
+stage.onpointerup=e=>release(e);stage.onpointercancel=e=>release(e,true)
+$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);$('go').onclick=toggle;$('exit').onclick=()=>$('zoom').close()
+let scrub=null
+function progress(v){
+ if(busy||opened===1&&max()===0)return
+ if(!scrub){scrub=opened===1?(cur===max()?'back':'page'):'cover';if(scrub==='back'&&cur>0)cur--}
+ if(scrub==='cover')opened=v;else t=scrub==='back'?1-v:v;draw();$('slide').value=v*100
+}
+function commit(cancel=false){if(!scrub)return;let s=scrub;scrub=null
+ if(s==='cover'){let to=cancel?0:+(opened>=.5);motion(opened,to,320,x=>opened=x,()=>opened=to)}
+ else settle(cancel?+(s==='back'):+(t>=.5))}
+$('slide').oninput=e=>progress(+e.target.value/100);$('slide').onchange=()=>commit()
+function resize(){let next=stage.clientWidth>=740&&stage.clientWidth/stage.clientHeight>1.05
+ if(next!==spread){cur=next?Math.ceil(cur/2):Math.min(pages-1,cur*2);spread=next}
+ R?.setSize(stage.clientWidth,stage.clientHeight,false);draw()}
+function fallback(v){const next=v||!R;if(next!==canvas2){for(const e of cache.values())e.map?.dispose();cache.clear()}canvas2=next;flat.style.display=canvas2?'block':'none';gl.style.display=canvas2?'none':'block';$('mode').textContent=canvas2?'3D':'2D';$('mode').disabled=!R;resize()}
+$('mode').onclick=()=>fallback(!canvas2)
+function refresh(reset=false){
+ if(reset)for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){
+ let s=$(id);s.replaceChildren(new Option(label,''));for(let v of new Set(sets[edition].map(o=>o[key])))s.add(new Option(v,v))}
+ items=sets[edition].filter(o=>(!$('cat').value||o.category===$('cat').value)&&(!$('rare').value||o.rarity===$('rare').value))
+ for(let a of cache.values())a.map?.dispose();cache.clear();pages=Math.max(1,Math.ceil(items.length/9));cur=0;t=0;scrub=null;resize()
+}
+$('cat').onchange=$('rare').onchange=()=>refresh();$('edition').onchange=()=>{edition=$('edition').selectedIndex;opened=0;refresh(true)}
+window.addEventListener('keydown',e=>{if($('zoom').open||['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);if(e.key==='Escape'){if(drag)release({pointerId:drag.id},true);else commit(true)}})
+await Promise.all(covers.map(i=>new Promise((res,rej)=>{i.onload=res;i.onerror=rej;if(i.complete&&i.naturalWidth)res()})))
+try{T=dep;init()}catch(e){console.error(e);R=null}
+refreshInit()
+function refreshInit(){canvas2=!R;refresh(true);fallback(canvas2);new ResizeObserver(resize).observe(stage)}
+window.MFBook={setCards(data,index=edition){sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
+document.body.dataset.ready=R?'3D':'2D'
+gl.addEventListener('webglcontextlost',e=>{e.preventDefault();R=null;for(const entry of cache.values())entry.map?.dispose();cache.clear();fallback(true);document.body.dataset.ready='2D'})
+
+
+
+</script></html>
