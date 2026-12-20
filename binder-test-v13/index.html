@@ -8,14 +8,14 @@ button,select{background:#251d34;border:1px solid #ffffff28;color:inherit;paddin
 button:hover,select:hover{border-color:#e4ba72}button:disabled{opacity:.35}#go{background:#efcc8d;color:#26162c;font-weight:650}
 main{width:100%;flex:1;min-height:0;position:relative;touch-action:none;cursor:grab}
 canvas{display:block;width:100%;height:100%}footer{padding:10px 0 20px;flex-direction:column}small{color:#c3b4cf;letter-spacing:.3px}input{width:min(60vw,320px);accent-color:#edc681}
-dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d;border-radius:16px}dialog canvas{height:min(64vh,105vw);width:auto}dialog::backdrop{background:#080413c9}
+dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d;border-radius:16px}dialog canvas{height:min(64vh,105vw);width:auto;touch-action:none;cursor:grab}dialog::backdrop{background:#080413c9}
 @media(max-width:740px){header{padding:9px 0;gap:5px}b{width:100%;text-align:center;font-size:15px}button,select{padding:9px;font-size:12px;max-width:31vw}small{font-size:11px}footer{gap:6px;padding:4px 0 14px}}
 </style>
 <header><b>MONKEY FAMILY · TEST</b><select id="edition" aria-label="Collection"><option>Classique</option><option>Pop-Culture</option></select><select id="cat" aria-label="Catégorie"></select><select id="rare" aria-label="Rareté"></select><button id="mode">2D</button><select id="toc" aria-label="Sommaire" hidden></select></header>
 <main id="stage"><canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas></main>
 <footer><small id="testLabel">Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button></nav>
 <input id="slide" aria-label="Progression du geste" type="range" min="0" max="100" value="0"><small>Glissez pour tourner · Touchez une carte pour l’agrandir</small></footer>
-<dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><button id="exit">Fermer</button></dialog>
+<dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><nav><button id="zoomPrev" aria-label="Carte précédente">←</button><button id="exit">Fermer</button><button id="zoomNext" aria-label="Carte suivante">→</button></nav><small>Glissez pour changer de carte</small></dialog>
 <script>window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
 <script type="module">import * as dep from '../lib/three-r160.module.min.js';const $=s=>document.getElementById(s),stage=$('stage'),flat=$('flat'),gl=$('gl'),PI=Math.PI,clamp=x=>Math.max(0,Math.min(1,x))
 const real=new URLSearchParams(location.search).get("collection")==="real";let session=null;
@@ -43,10 +43,10 @@ function card(c,x,y,w,h,o,img){
 }
 function page(i){
  if(cache.has(i))return cache.get(i)
- let a=document.createElement('canvas');a.width=720;a.height=1008;let c=a.getContext('2d'),entry={a};cache.set(i,entry)
+ let a=document.createElement('canvas');a.width=720;a.height=1008;let c=a.getContext('2d'),entry={a,animated:[]};cache.set(i,entry)
  if(R&&!canvas2){entry.map=new T.CanvasTexture(a);entry.map.flipY=false;entry.map.colorSpace=T.SRGBColorSpace;entry.map.anisotropy=4}
  for(let k=0;k<9;k++){let o=items[i*9+k],x=k%3*240,y=Math.floor(k/3)*336;card(c,x,y,240,336,o)
- if(o?.count&&o.real&&session){enqueue({valid:()=>cache.get(i)===entry,run:async()=>{let img=null;try{img=await session.render(o.id,false)}catch(e){}if(cache.get(i)!==entry)return;card(c,x,y,240,336,img?o:{...o,failed:true},img);if(entry.map)entry.map.needsUpdate=true;draw()}})}
+ if(o?.count&&o.real&&session){enqueue({valid:()=>cache.get(i)===entry,run:async()=>{let img=null;try{img=await session.render(o.id,false)}catch(e){}if(cache.get(i)!==entry)return;card(c,x,y,240,336,img?o:{...o,failed:true},img);if(img&&o.animated)entry.animated.push({o,img,x,y});if(entry.map)entry.map.needsUpdate=true;draw()}})}
  else if(o?.count&&o.src){let im=new Image;if(/^https?:/.test(o.src))im.crossOrigin='anonymous';im.onload=()=>{if(cache.get(i)!==entry)return;card(c,x,y,240,336,o,im);if(entry.map)entry.map.needsUpdate=true;draw()};im.src=o.src}}
  return entry
 }
@@ -105,29 +105,39 @@ function init(){
 function bend(obj,x){for(let o of obj.children){let w=o.morphTargetInfluences;if(w)for(let j=0;j<w.length;j++)w[j]=Math.max(0,1-Math.abs(x*w.length-j-1))}}
 function assign(m,i){let a=page(i);m.material.map=a.map;m.userData.page=i}
 const max=()=>spread?Math.floor(pages/2):pages-1
+// Une feuille physique porte deux pages différentes : recto pair, verso impair.
+// Sur mobile, une seule page est cadrée. Entre le verso et le recto suivant,
+// on traverse le classeur ouvert, sans tourner une deuxième fois la feuille.
+function layout(cur,t,spread){
+ const pan=!spread&&cur%2===1;
+ const a=spread?cur*2:cur+(pan?1:0);
+ const flip=pan?0:t;
+ const focus=spread?0:pan? -1+2*t : 1-2*t;
+ return {a,b:a+1,c:a+2,L:a-1,flip,focus,pan};
+}
 function draw(){
- let a=spread?cur*2:cur,b=spread?a+1:a,c=spread?a+2:a+1,L=canvas2&&!spread?-1:a-1,w=stage.clientWidth,h=stage.clientHeight
+ let {a,b,c,L,flip,focus}=layout(cur,t,spread),w=stage.clientWidth,h=stage.clientHeight
  if(!w||!h)return
- for(let [i,e]of cache)if(i<a-1||i>c){e.map?.dispose();cache.delete(i)}
+ for(let [i,e]of cache)if(i<L||i>c){e.map?.dispose();cache.delete(i)}
  if(canvas2){
  let ctx=flat.getContext('2d');flat.width=w*1.5;flat.height=h*1.5;ctx.scale(1.5,1.5);clicks=[]
  let W=Math.min(w/(spread&&opened?2.16:1.13),h*.68),H=W*1.4,Y=(h-H)/2
  function paint(i,x,scale=1){if(i<0||i>=pages||scale<=0)return;ctx.fillStyle='#2e1d45';ctx.fillRect(x-4,Y-5,W*scale+8,H+10);let im=page(i).a;for(let k=0;k<9;k++){let u=k%3,v=Math.floor(k/3);ctx.drawImage(im,u*240,v*336,240,336,x+u*W*scale/3+2,Y+v*H/3+2,Math.max(1,W*scale/3-4),H/3-4)}clicks.push([x,Y,W*scale,H,i])}
  if(opened<.5)ctx.drawImage(covers[edition],(w-W)/2,Y,W,H)
- else{let x=spread?w/2+6:(w-W)/2;paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*t));if(spread&&t>.5)paint(b,x-12+W*Math.cos(PI*t),-Math.cos(PI*t))}
+ else{let x=spread?w/2+6:(w-W)/2+(1-focus)*(W+12)/2;paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*flip));if(flip>.5)paint(b,x-12+W*Math.cos(PI*flip),-Math.cos(PI*flip))}
  }else{
  for(let j=0;j<2;j++){let o=cover.getObjectByName('Edition_'+j);o.visible=j===edition;o.scale.setScalar(1)}
  cover.rotation.z=opened*PI;dos.morphTargetInfluences.forEach((v,i,w)=>w[i]=Math.max(0,1-Math.abs(opened*w.length-i-1)))
- left.visible=L>=0&&t<.99999;left.position.y=-.014;
- for(const part of left.children)if(part.name!=='Eyelets'&&part.name!=='Margin')part.position.y=-.028*t**10;stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
+ left.visible=L>=0&&flip<.99999;left.position.y=-.014;
+ for(const part of left.children)if(part.name!=='Eyelets'&&part.name!=='Margin')part.position.y=-.028*flip**10;stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
  assign(front,a);assign(back,b);assign(right,c);if(left.visible)assign(left.getObjectByName('Slots_B'),L)
- bend(leaf,t);leaf.position.y=-.014*t**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*t**8
- let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+.41*Math.sin(t*PI)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
+ bend(leaf,flip);leaf.position.y=-.014*flip**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*flip**8
+ let aspect=w/h,center=spread?2.5*(1-opened):2.55*(1-opened+opened*focus),half=Math.max(3.83+.24*(1-opened)+.41*Math.sin(flip*PI)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
  }
  for(let id of ['cat','rare','edition','mode','slide','toc'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
- $('status').textContent=opened===1&&!items.length?"Aucune carte pour ces filtres":opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):(spread&&cur?'Pages '+a+(a<pages?' – '+(a+1):''):'Page '+(a+1))+'  /  '+pages
- if(real&&opened===1&&realPages.length){let p=realPages[Math.min(a,realPages.length-1)];if(p)$('status').textContent+=' · '+p.cat+' '+p.part+'/'+p.parts}
+ $('status').textContent=opened===1&&!items.length?"Aucune carte pour ces filtres":opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):(spread&&cur?'Pages '+a+(a<pages?' – '+(a+1):''):'Page '+(spread?a+1:cur+1))+'  /  '+pages
+ if(real&&opened===1&&realPages.length){let p=realPages[Math.min(spread?a:cur,realPages.length-1)];if(p)$('status').textContent+=' · '+p.cat+' '+p.part+'/'+p.parts}
  $('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
  $('slide').value=Math.round((opened===1?t:opened)*100)
 }
@@ -141,12 +151,46 @@ function motion(from,to,ms,step,done){
 function toggle(){if(busy)return;let target=opened?0:1;cur=0;t=0;motion(opened,target,target?967:1100,v=>opened=v,()=>opened=target)}
 function settle(to){motion(t,to,Math.max(180,Math.abs(to-t)*(to?1500:1467)),v=>t=v,()=>{cur=Math.min(max(),cur+to);t=0})}
 function turn(dir){if(busy||!opened||cur+dir<0||cur+dir>max())return;if(dir<0){cur--;t=1}settle(dir>0?1:0)}
+let zoomIndex=-1,zoomToken=0,zoomAnim=null,zoomDrag=null;
+function neighbor(items,index,dir){
+ for(let j=index+dir;j>=0&&j<items.length;j+=dir)if(items[j]?.count>0)return j;
+ return -1;
+}
+function zoomStep(dir){let j=neighbor(items,zoomIndex,dir);if(j>=0)zoom(Math.floor(j/9),j%9)}
 function zoom(i,k){
  let o=items[i*9+k];if(!o?.count)return
+ zoomIndex=i*9+k;const token=++zoomToken;zoomAnim=null;
  let ctx=$('big').getContext('2d');ctx.drawImage(page(i).a,k%3*240,Math.floor(k/3)*336,240,336,0,0,480,672)
- if(o.src){let im=new Image;im.onload=()=>{if($('zoom').open&&$('zoom').dataset.id===String(o.id))ctx.drawImage(im,0,0,480,672)};im.src=o.src}
- $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;$('zoom').showModal();
- if(o.real&&session){const token=String(o.id);session.render(o.id,true).then(im=>{if(im&&$('zoom').open&&$('zoom').dataset.id===token){ctx.clearRect(0,0,480,672);ctx.drawImage(im,0,0,480,672)}}).catch(()=>{})}
+ if(o.src){let im=new Image;im.onload=()=>{if($('zoom').open&&zoomToken===token)ctx.drawImage(im,0,0,480,672)};im.src=o.src}
+ $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;
+ $('zoomPrev').disabled=neighbor(items,zoomIndex,-1)<0;$('zoomNext').disabled=neighbor(items,zoomIndex,1)<0;
+ if(!$('zoom').open)$('zoom').showModal();
+ if(o.real&&session){session.render(o.id,true).then(im=>{if(im&&$('zoom').open&&zoomToken===token){ctx.clearRect(0,0,480,672);ctx.drawImage(im,0,0,480,672);if(o.animated)zoomAnim={o,img:im};}}).catch(()=>{})}
+}
+$('zoomPrev').onclick=()=>zoomStep(-1);$('zoomNext').onclick=()=>zoomStep(1);
+$('zoom').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();zoomStep(e.key==='ArrowLeft'?-1:1)}});
+$('big').onpointerdown=e=>{if(zoomDrag||e.button!==0)return;zoomDrag={id:e.pointerId,x:e.clientX,y:e.clientY};$('big').setPointerCapture(e.pointerId)};
+$('big').onpointerup=e=>{if(zoomDrag?.id!==e.pointerId)return;let dx=e.clientX-zoomDrag.x,dy=e.clientY-zoomDrag.y;zoomDrag=null;if(Math.abs(dx)>=35&&Math.abs(dx)>Math.abs(dy)*1.3)zoomStep(dx<0?1:-1)};
+$('big').onpointercancel=()=>{zoomDrag=null};
+$('big').onlostpointercapture=()=>{zoomDrag=null};
+$('zoom').addEventListener('close',()=>{zoomToken++;zoomAnim=null;zoomDrag=null;if(zoomIndex>=0){let i=Math.floor(zoomIndex/9);cur=Math.min(max(),spread?Math.ceil(i/2):i);t=0;draw()}zoomIndex=-1});
+// Ne rafraîchir que les cartes animées visibles, sans recharger leurs images.
+// Suspendre les pages pendant le geste 3D et consacrer la cadence au zoom ouvert.
+let lastPageAnim=0,lastZoomAnim=0;
+function animateCards(now){
+ requestAnimationFrame(animateCards);
+ if(!session?.repaint||document.hidden)return;
+ if($('zoom').open){
+  if(zoomAnim&&now-lastZoomAnim>=34){lastZoomAnim=now;try{if(session.repaint(zoomAnim.o.id,zoomAnim.img)){const ctx=$('big').getContext('2d');ctx.clearRect(0,0,480,672);ctx.drawImage(zoomAnim.img,0,0,480,672)}}catch(e){}}
+  return;
+ }
+ if(opened!==1||busy||drag||scrub||now-lastPageAnim<100)return;
+ lastPageAnim=now;let changed=false,ids=spread?[cur*2-1,cur*2]:[cur];
+ for(const i of ids){const entry=cache.get(i);if(!entry?.animated.length)continue;const ctx=entry.a.getContext('2d');let dirty=false;
+  for(const {o,img,x,y} of entry.animated){try{if(session.repaint(o.id,img)){card(ctx,x,y,240,336,o,img);dirty=true}}catch(e){}}
+  if(dirty){if(entry.map)entry.map.needsUpdate=true;changed=true}
+ }
+ if(changed)draw();
 }
 function tap(x,y){
  if(!opened)return toggle()
@@ -203,6 +247,7 @@ refreshInit()
 function refreshInit(){canvas2=!R;refresh(true);fallback(canvas2);new ResizeObserver(resize).observe(stage)}
 window.MFBook={setCards(data,index=edition){if(real)return;sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
 document.body.dataset.ready=R?'3D':'2D'
+if(real)requestAnimationFrame(animateCards)
 gl.addEventListener('webglcontextlost',e=>{e.preventDefault();R=null;for(const entry of cache.values())entry.map?.dispose();cache.clear();fallback(true);document.body.dataset.ready='2D'})
 
 
