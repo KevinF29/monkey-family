@@ -13,7 +13,7 @@ dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d
 </style>
 <header><b>MONKEY FAMILY · TEST</b><select id="edition" aria-label="Collection"><option>Classique</option><option>Pop-Culture</option></select><select id="cat" aria-label="Catégorie"></select><select id="rare" aria-label="Rareté"></select><button id="mode">2D</button><select id="toc" aria-label="Sommaire" hidden></select></header>
 <main id="stage"><canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas></main>
-<footer><small id="testLabel">Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button></nav>
+<footer><small id="testLabel">Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button><button id="homeToc">Sommaire</button></nav>
 <input id="slide" aria-label="Progression du geste" type="range" min="0" max="100" value="0"><small>Glissez pour tourner · Touchez une carte pour l’agrandir</small></footer>
 <dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><nav><button id="zoomPrev" aria-label="Carte précédente">←</button><button id="exit">Fermer</button><button id="zoomNext" aria-label="Carte suivante">→</button></nav><small>Glissez pour changer de carte</small></dialog>
 <script>window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
@@ -27,7 +27,7 @@ function buffer(i){let b=d.bufferViews[i];return bytes.subarray(off+b.byteOffset
 const covers=d.images.map(v=>{let im=new Image;im.src=URL.createObjectURL(new Blob([buffer(v.bufferView)],{type:v.mimeType}));return im})
 let T,R,scene,camera,leaf,left,cover,back,front,dos,right,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=0,shadow,stack=[]
 let sets=[0,1].map(e=>Array.from({length:63},(_,i)=>({id:i+1,name:['Orion','Nova','Luna','Sol','Atlas','Iris','Vega'][i%7]+' • '+String(i+1).padStart(2,'0'),rarity:['Rare','Super Rare','Épique'][i%3],category:['Astre','Jungle','Océan'][Math.floor(i/3)%3],count:i%8===5?0:i%5===1?3:1,hue:(i*53+e*64+226)%360})))
-let realPages=[],activeJobs=0,queue=[];
+let realPages=[],activeJobs=0,queue=[],tocGroups=[],tocRarities=[],tocTotal={got:0,total:0},tocHits=[];
 function enqueue(job){queue.push(job);pump()}
 function pump(){while(activeJobs<3&&queue.length){const job=queue.shift();if(!job.valid())continue;activeJobs++;Promise.resolve().then(job.run).catch(()=>{}).finally(()=>{activeJobs--;pump()})}}
 function card(c,x,y,w,h,o,img){
@@ -41,10 +41,58 @@ function card(c,x,y,w,h,o,img){
  }c.restore()
  if(o?.count>1){c.fillStyle='#160f23';c.fillRect(x+w*.68,y+h*.87,w*.32,h*.13);c.fillStyle='#ffdc97';c.font='bold '+w*.13+'px system-ui';c.fillText('×'+o.count,x+w*.73,y+h*.969)}
 }
+function stats(rows){
+ return {got:rows.filter(o=>o.count>0).length,total:rows.length};
+}
+function summaryData(all){
+ const rows=all.flatMap(p=>p.cards).filter(Boolean);
+ tocTotal=stats(edition?rows:rows.filter(o=>o.category!=='Cartes Exclusives'));
+ tocGroups=[...new Set(all.map(p=>p.cat))].map(name=>({name,...stats(rows.filter(o=>o.category===name)),page:all.findIndex(p=>p.cat===name)+1}));
+ const meta=session?.rarityMeta?.[edition]||[];
+ const names=[...new Set([...meta.map(r=>r.name),...rows.map(o=>o.rarity)])];
+ tocRarities=names.map(name=>({...meta.find(r=>r.name===name),name,...stats(rows.filter(o=>o.rarity===name))})).filter(r=>!r.exclusive||r.total);
+}
+function summaryPaint(c){
+ tocHits=[];
+ let g=c.createLinearGradient(0,0,720,1008);g.addColorStop(0,'#30213e');g.addColorStop(1,'#17101f');c.fillStyle=g;c.fillRect(0,0,720,1008);
+ c.strokeStyle='#cfa465';c.lineWidth=3;c.strokeRect(12,12,696,984);
+ c.fillStyle='#edc681';c.font='bold 43px Georgia';c.textAlign='center';c.fillText('SOMMAIRE',360,65);
+ c.font='25px system-ui';c.fillStyle='#eee0cd';c.fillText((edition?'Pop-Culture':'Classique')+' · '+tocTotal.got+' / '+tocTotal.total+' cartes',360,106);
+ c.fillStyle='#edc681';c.textAlign='left';c.font='bold 24px system-ui';c.fillText('FAMILLES',35,153);
+ const nr=Math.ceil(tocRarities.length/2),ng=tocGroups.length,groupH=Math.min(54,Math.max(28,(820-nr*50-52)/Math.max(1,ng)));
+ let y=169;
+ function label(name,x,yy,width){c.font='bold 25px system-ui';if(c.measureText(name).width>width)c.font='bold 20px system-ui';c.fillText(name,x,yy,width)}
+ for(const item of tocGroups){
+  c.fillStyle='#49364f';c.fillRect(32,y,656,groupH-5);
+  c.fillStyle='#f9ebd9';label(item.name,45,y+(groupH-5)/2+8,430);
+  c.fillStyle='#edc681';c.font='bold 23px system-ui';c.textAlign='right';c.fillText(item.got+'/'+item.total,615,y+(groupH-5)/2+8);c.fillText('›',664,y+(groupH-5)/2+8);c.textAlign='left';
+  c.fillStyle='#6d5973';c.fillRect(45,y+groupH-11,430,3);c.fillStyle='#ddbc77';c.fillRect(45,y+groupH-11,430*(item.total?item.got/item.total:0),3);
+  tocHits.push({x:32,y,w:656,h:groupH-5,type:'cat',name:item.name});y+=groupH;
+ }
+ y+=35;c.fillStyle='#edc681';c.font='bold 24px system-ui';c.fillText('RARETÉS',35,y);y+=13;
+ const rh=Math.min(51,Math.max(35,(950-y)/Math.max(1,nr))),colors=['#a9b5b8','#74bd99','#77a9ee','#b189e9','#ffad72','#f2ca65','#d9a8fd','#eaffff'];
+ for(let i=0;i<tocRarities.length;i++){
+  const item=tocRarities[i],x=32+(i%2)*332,yy=y+Math.floor(i/2)*rh;
+  c.fillStyle='#49364f';c.fillRect(x,yy,324,rh-5);c.fillStyle=item.color||colors[i%colors.length];if(item.rainbow){const rg=c.createLinearGradient(x,yy,x,yy+rh);['#ff6464','#f2d756','#72df98','#65b6ff','#c896ff'].forEach((col,j)=>rg.addColorStop(j/4,col));c.fillStyle=rg}c.fillRect(x+8,yy+9,4,rh-23);
+  c.fillStyle='#f9ebd9';c.font='bold 23px system-ui';if(c.measureText(item.label||item.name).width>208)c.font='bold 19px system-ui';c.fillText(item.label||item.name,x+20,yy+(rh-5)/2+7,200);
+  c.fillStyle='#edc681';c.font='bold 22px system-ui';c.textAlign='right';c.fillText(item.got+'/'+item.total,x+310,yy+(rh-5)/2+7);c.textAlign='left';
+  if(item.total)tocHits.push({x,y:yy,w:324,h:rh-5,type:'rare',name:item.name});
+ }
+ c.fillStyle='#c3b4cf';c.font='21px system-ui';c.textAlign='center';c.fillText('Touchez une famille ou une rareté pour y accéder',360,974,650);c.textAlign='left';
+}
+function tocTap(u,v){
+ const hit=tocHits.find(r=>u*720>=r.x&&u*720<r.x+r.w&&v*1008>=r.y&&v*1008<r.y+r.h);
+ if(!hit)return;
+ $('cat').value='';$('rare').value=hit.type==='rare'?hit.name:'';
+ refresh();
+ const i=hit.type==='cat'?realPages.findIndex(p=>p.cat===hit.name)+1:1;
+ if(i>0&&i<pages)window.MFBook.goToPage(i);
+}
 function page(i){
  if(cache.has(i))return cache.get(i)
  let a=document.createElement('canvas');a.width=720;a.height=1008;let c=a.getContext('2d'),entry={a,animated:[]};cache.set(i,entry)
  if(R&&!canvas2){entry.map=new T.CanvasTexture(a);entry.map.flipY=false;entry.map.colorSpace=T.SRGBColorSpace;entry.map.anisotropy=4}
+ if(i===0){summaryPaint(c);return entry}
  for(let k=0;k<9;k++){let o=items[i*9+k],x=k%3*240,y=Math.floor(k/3)*336;card(c,x,y,240,336,o)
  if(o?.count&&o.real&&session){enqueue({valid:()=>cache.get(i)===entry,run:async()=>{let img=null;try{img=await session.render(o.id,false)}catch(e){}if(cache.get(i)!==entry)return;card(c,x,y,240,336,img?o:{...o,failed:true},img);if(img&&o.animated)entry.animated.push({o,img,x,y});if(entry.map)entry.map.needsUpdate=true;draw()}})}
  else if(o?.count&&o.src){let im=new Image;if(/^https?:/.test(o.src))im.crossOrigin='anonymous';im.onload=()=>{if(cache.get(i)!==entry)return;card(c,x,y,240,336,o,im);if(entry.map)entry.map.needsUpdate=true;draw()};im.src=o.src}}
@@ -118,23 +166,23 @@ function draw(){
  if(canvas2){
  let ctx=flat.getContext('2d');flat.width=w*1.5;flat.height=h*1.5;ctx.scale(1.5,1.5);clicks=[]
  let W=Math.min(w/(spread&&opened?2.16:1.13),h*.68),H=W*1.4,Y=(h-H)/2
- function paint(i,x,scale=1){if(i<0||i>=pages||scale<=0)return;ctx.fillStyle='#2e1d45';ctx.fillRect(x-4,Y-5,W*scale+8,H+10);let im=page(i).a;for(let k=0;k<9;k++){let u=k%3,v=Math.floor(k/3);ctx.drawImage(im,u*240,v*336,240,336,x+u*W*scale/3+2,Y+v*H/3+2,Math.max(1,W*scale/3-4),H/3-4)}clicks.push([x,Y,W*scale,H,i])}
+ function paint(i,x,scale=1){if(i<0||i>=pages||scale<=0)return;ctx.fillStyle='#2e1d45';ctx.fillRect(x-4,Y-5,W*scale+8,H+10);let im=page(i).a;if(i===0){ctx.drawImage(im,x,Y,W*scale,H);clicks.push([x,Y,W*scale,H,i]);return}for(let k=0;k<9;k++){let u=k%3,v=Math.floor(k/3);ctx.drawImage(im,u*240,v*336,240,336,x+u*W*scale/3+2,Y+v*H/3+2,Math.max(1,W*scale/3-4),H/3-4)}clicks.push([x,Y,W*scale,H,i])}
  if(opened<.5)ctx.drawImage(covers[edition],(w-W)/2,Y,W,H)
  else{let x=spread?w/2+6:(w-W)/2;if(spread)paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*flip));if(flip>.5)paint(b,x-12+W*Math.cos(PI*flip),-Math.cos(PI*flip))}
  }else{
  for(let j=0;j<2;j++){let o=cover.getObjectByName('Edition_'+j);o.visible=j===edition;o.scale.setScalar(1)}
  cover.rotation.z=opened*PI;dos.morphTargetInfluences.forEach((v,i,w)=>w[i]=Math.max(0,1-Math.abs(opened*w.length-i-1)))
- left.visible=spread&&L>=0&&flip<.99999;left.position.y=-.014;
- for(const part of left.children)if(part.name!=='Eyelets'&&part.name!=='Margin')part.position.y=-.028*flip**10;stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
- assign(front,a);assign(back,b);assign(right,c);if(left.visible)assign(left.getObjectByName('Slots_B'),L)
+ left.visible=L>=0;left.position.y=-.014;
+ for(const part of left.children){const hinge=part.name==='Eyelets'||part.name==='Margin';part.visible=hinge||(spread&&flip<.99999);if(!hinge)part.position.y=-.028*flip**10;}stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
+ assign(front,a);assign(back,b);assign(right,c);if(left.visible&&spread)assign(left.getObjectByName('Slots_B'),L)
  bend(leaf,flip);leaf.position.y=-.014*flip**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*flip**8
  let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+(spread?.41*Math.sin(flip*PI):0)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
  }
  for(let id of ['cat','rare','edition','mode','slide','toc'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
- $('status').textContent=opened===1&&!items.length?"Aucune carte pour ces filtres":opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):(spread&&cur?'Pages '+a+(a<pages?' – '+(a+1):''):'Page '+(spread?a+1:cur+1))+'  /  '+pages
- if(real&&opened===1&&realPages.length){let p=realPages[Math.min(spread?a:cur,realPages.length-1)];if(p)$('status').textContent+=' · '+p.cat+' '+p.part+'/'+p.parts}
- $('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
+ $('status').textContent=opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):cur===0?'Sommaire · '+tocTotal.got+' / '+tocTotal.total+' cartes':(spread?'Page'+(a<pages?'s ':' ')+(a-1)+(a<pages?' – '+a:''):'Page '+cur)+'  /  '+(pages-1)
+ if(opened===1&&cur>0&&realPages.length){let p=realPages[Math.min((spread?a-1:cur)-1,realPages.length-1)];if(p)$('status').textContent+=' · '+p.cat+' '+p.part+'/'+p.parts}
+ $('homeToc').disabled=busy||!opened||cur===0;$('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
  $('slide').value=Math.round((opened===1?t:opened)*100)
 }
 
@@ -194,9 +242,10 @@ function animateCards(now){
 }
 function tap(x,y){
  if(!opened)return toggle()
- if(canvas2){for(let [X,Y,w,h,i] of clicks.slice().reverse())if(x>=X&&x<X+w&&y>=Y&&y<Y+h)return zoom(i,Math.floor((x-X)*3/w)+3*Math.floor((y-Y)*3/h));return}
+ if(canvas2){for(let [X,Y,w,h,i] of clicks.slice().reverse())if(x>=X&&x<X+w&&y>=Y&&y<Y+h)return i===0?tocTap((x-X)/w,(y-Y)/h):zoom(i,Math.floor((x-X)*3/w)+3*Math.floor((y-Y)*3/h));return}
  let ray=new T.Raycaster;ray.setFromCamera({x:x/stage.clientWidth*2-1,y:1-y/stage.clientHeight*2},camera)
- let hit=ray.intersectObjects(left.visible?[front,left.getObjectByName('Slots_B')]:[front],false)[0]
+ let hit=ray.intersectObjects(spread&&left.visible?[front,left.getObjectByName('Slots_B')]:[front],false)[0]
+ if(hit&&hit.object.userData.page===0)return tocTap(hit.uv.x,hit.uv.y);
  if(hit)zoom(hit.object.userData.page,Math.min(2,Math.floor(hit.uv.x*3))+3*Math.min(2,Math.floor(hit.uv.y*3)))
 }
 stage.onpointerdown=e=>{if(busy||drag)return;stage.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,dir:0}}
@@ -211,7 +260,7 @@ function release(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;let d=dr
  else if(d.open){let to=cancel?0:+(opened>.43);motion(opened,to,450,x=>opened=x,()=>opened=to)}
  else settle(cancel?+(d.dir<0):+(t>.5))}
 stage.onpointerup=e=>release(e);stage.onpointercancel=e=>release(e,true)
-$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);$('go').onclick=toggle;$('exit').onclick=()=>$('zoom').close()
+$('homeToc').onclick=()=>window.MFBook.goToPage(0);$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);$('go').onclick=toggle;$('exit').onclick=()=>$('zoom').close()
 let scrub=null
 function progress(v){
  if(busy||opened===1&&max()===0)return
@@ -228,18 +277,24 @@ function resize(){let next=stage.clientWidth>=740&&stage.clientWidth/stage.clien
 function fallback(v){const next=v||!R;if(next!==canvas2){for(const e of cache.values())e.map?.dispose();cache.clear();queue=[]}canvas2=next;flat.style.display=canvas2?'block':'none';gl.style.display=canvas2?'none':'block';$('mode').textContent=canvas2?'3D':'2D';$('mode').disabled=!R;resize()}
 $('mode').onclick=()=>fallback(!canvas2)
 function refresh(reset=false){
- if(real){const all=session.sets[edition]||[], rows=all.flatMap(p=>p.cards).filter(Boolean);if(reset){for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){let sel=$(id);sel.replaceChildren(new Option(label,''));for(const v of new Set(rows.map(o=>o[key])))sel.add(new Option(v,v))}}
- const cat=$('cat').value,rare=$('rare').value;realPages=all.filter(p=>!cat||p.cat===cat).map(p=>({...p,cards:p.cards.map(o=>o&&(!rare||o.rarity===rare)?o:null)})).filter(p=>!rare||p.cards.some(Boolean));
- items=realPages.flatMap(p=>p.cards);let toc=$('toc');toc.replaceChildren(new Option('Sommaire · '+rows.filter(o=>o.count>0).length+'/'+rows.length,''));const seen=new Set();realPages.forEach((p,i)=>{if(seen.has(p.cat))return;seen.add(p.cat);const group=rows.filter(o=>o.category===p.cat);toc.add(new Option(p.cat+' · '+group.filter(o=>o.count>0).length+'/'+group.length+' · p. '+(i+1),String(i)))});
- for(let a of cache.values())a.map?.dispose();cache.clear();queue=[];pages=Math.max(1,realPages.length);cur=0;t=0;scrub=null;resize();return}
-
- if(reset)for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){
- let s=$(id);s.replaceChildren(new Option(label,''));for(let v of new Set(sets[edition].map(o=>o[key])))s.add(new Option(v,v))}
- items=sets[edition].filter(o=>(!$('cat').value||o.category===$('cat').value)&&(!$('rare').value||o.rarity===$('rare').value))
- for(let a of cache.values())a.map?.dispose();cache.clear();pages=Math.max(1,Math.ceil(items.length/9));cur=0;t=0;scrub=null;resize()
+ const all=real?(session.sets[edition]||[]):[...new Set(sets[edition].map(o=>o.category))].flatMap(cat=>{
+  const list=sets[edition].filter(o=>o.category===cat),parts=Math.ceil(list.length/9);
+  return Array.from({length:parts},(_,i)=>({cat,part:i+1,parts,cards:Array.from({length:9},(_,k)=>list[i*9+k]||null)}));
+ });
+ const rows=all.flatMap(p=>p.cards).filter(Boolean);
+ summaryData(all);
+ if(reset){for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){
+  const sel=$(id);sel.replaceChildren(new Option(label,''));for(const v of new Set(rows.map(o=>o[key])))sel.add(new Option(v,v));
+ }}
+ const cat=$('cat').value,rare=$('rare').value;
+ realPages=all.filter(p=>!cat||p.cat===cat).map(p=>({...p,cards:Array.from({length:9},(_,i)=>{const o=p.cards[i];return o&&(!rare||o.rarity===rare)?o:null})})).filter(p=>!rare||p.cards.some(Boolean));
+ items=Array(9).fill(null).concat(realPages.flatMap(p=>p.cards));
+ const toc=$('toc');toc.replaceChildren(new Option('Sommaire · '+tocTotal.got+'/'+tocTotal.total,''),new Option('Première page : sommaire','0'));const seen=new Set();
+ realPages.forEach((p,i)=>{if(seen.has(p.cat))return;seen.add(p.cat);const group=rows.filter(o=>o.category===p.cat);toc.add(new Option(p.cat+' · '+group.filter(o=>o.count>0).length+'/'+group.length+' · p. '+(i+1),String(i+1)))});
+ for(let a of cache.values())a.map?.dispose();cache.clear();queue=[];tocHits=[];pages=realPages.length+1;cur=0;t=0;scrub=null;resize()
 }
 $('toc').onchange=()=>{const v=$('toc').value;if(v!=='')window.MFBook.goToPage(Number(v));$('toc').value=''};
-$('cat').onchange=$('rare').onchange=()=>refresh();$('edition').onchange=()=>{edition=$('edition').selectedIndex;opened=0;refresh(true)}
+$('cat').onchange=$('rare').onchange=()=>{refresh();if(opened===1&&pages>1)window.MFBook.goToPage(1)};$('edition').onchange=()=>{edition=$('edition').selectedIndex;opened=0;refresh(true)}
 window.addEventListener('keydown',e=>{if($('zoom').open||['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);if(e.key==='Escape'){if(drag)release({pointerId:drag.id},true);else commit(true)}})
 await Promise.all(covers.map(i=>new Promise((res,rej)=>{i.onload=res;i.onerror=rej;if(i.complete&&i.naturalWidth)res()})))
 try{T=dep;init()}catch(e){console.error(e);R=null}
