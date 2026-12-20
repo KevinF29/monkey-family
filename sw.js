@@ -2,10 +2,10 @@
 // Isoler le cache du site de test : GitHub Pages partage la même origine avec la production.
 const IS_TEST=new URL(self.registration.scope).pathname.includes("/monkey-family-test/");
 const CACHE_PREFIX=IS_TEST?"monkey-family-test-shell-":"mf-";
-const VERSION=CACHE_PREFIX+"binder-test-v19";
+const VERSION=CACHE_PREFIX+"binder-v20";
 // Les fichiers Blender des boosters sont inchangés : conserve leur cache statique.
 const STATIC_CACHE=CACHE_PREFIX+"pop-cinema-v4-11-static";
-const SHELL=["./","index.html","config.js","cloud.js","admin.js","pop.js","pop-cinema.js","pop-booster-v5.js","pop-booster-v6.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","stop.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
+const SHELL=["./","index.html","binder-test-v13/index.html","config.js","cloud.js","admin.js","pop.js","pop-cinema.js","pop-booster-v5.js","pop-booster-v6.js","casino.js","mystere.js","slot.js","race.js","scratch.js","cocotier.js","wheel.js","blackjack.js","bonneteau.js","poker.js","plinko.js","flying.js","champ.js","tour.js","rush.js","jump.js","ninja.js","duel.js","degaine.js","stop.js","coffre.js","dozer.js","lib/gsap.min.js","lib/three.min.js","lib/three-r160.module.min.js","lib/supabase.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/badge-96.png"];
 // Ressources statiques versionnées : cache prioritaire, renouvelé à chaque version du SW.
 // Les documents, scripts et requêtes Supabase ne suivent pas cette stratégie.
 const SCOPE=new URL(self.registration.scope);
@@ -13,7 +13,8 @@ const shellPath=new Set(SHELL.map(p=>new URL(p,SCOPE).pathname));
 function staticAsset(u){
   if(u.search)return false; // les URL versionnées ou particulières gardent leur sémantique réseau
   const p=u.pathname.slice(SCOPE.pathname.length);
-  return /^packs\/pop-v6\/(meta|geometry-[0-4]|texture-[0-4])\.js$/.test(p)
+  return /^binder-test-v13\/model-[0-6]\.txt$/.test(p)
+    || /^packs\/pop-v6\/(meta|geometry-[0-4]|texture-[0-4])\.js$/.test(p)
     || /^packs\/pop-cinema-v1\/v5-(model\.json|mesh\.bin\.gz|geometry-[0-2]\.js|textures-[0-1]\.js)$/.test(p)
     || /^(packs|icons)\//.test(p)&&/\.(webp|png|jpe?g|gif|svg|ico)$/i.test(p)
     || /^lib\//.test(p)&&/\.(js|wasm)$/i.test(p);
@@ -54,7 +55,7 @@ async function networkFirst(request,navigation){
   }catch(err){
     if(cache&&!privateURL){
       const hit=await cache.match(request);if(hit)return hit;
-      if(navigation){const page=await cache.match(new URL("index.html",SCOPE).href);if(page)return page;}
+      if(navigation){const path=u.pathname===new URL("binder-test-v13/index.html",SCOPE).pathname?"binder-test-v13/index.html":"index.html";const page=await cache.match(new URL(path,SCOPE).href);if(page)return page;if(path!=="index.html")throw err;}
     }
     throw err;
   }
