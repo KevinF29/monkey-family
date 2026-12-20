@@ -25,7 +25,7 @@ const compressed=Uint8Array.from(atob(parts.join('')),c=>c.charCodeAt(0));
 const bytes=new Uint8Array(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),size=new DataView(bytes.buffer).getUint32(12,true),d=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+size))),off=28+size
 function buffer(i){let b=d.bufferViews[i];return bytes.subarray(off+b.byteOffset,off+b.byteOffset+b.byteLength)}
 const covers=d.images.map(v=>{let im=new Image;im.src=URL.createObjectURL(new Blob([buffer(v.bufferView)],{type:v.mimeType}));return im})
-let T,R,scene,camera,leaf,left,cover,back,front,dos,right,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=0,shadow,stack=[]
+let T,R,scene,camera,leaf,left,cover,back,front,dos,right,summaryMesh,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=0,shadow,stack=[]
 let sets=[0,1].map(e=>Array.from({length:63},(_,i)=>({id:i+1,name:['Orion','Nova','Luna','Sol','Atlas','Iris','Vega'][i%7]+' • '+String(i+1).padStart(2,'0'),rarity:['Rare','Super Rare','Épique'][i%3],category:['Astre','Jungle','Océan'][Math.floor(i/3)%3],count:i%8===5?0:i%5===1?3:1,hue:(i*53+e*64+226)%360})))
 let realPages=[],activeJobs=0,queue=[],tocGroups=[],tocRarities=[],tocTotal={got:0,total:0},tocHits=[];
 function enqueue(job){queue.push(job);pump()}
@@ -54,31 +54,31 @@ function summaryData(all){
 }
 function summaryPaint(c){
  tocHits=[];
- let g=c.createLinearGradient(0,0,720,1008);g.addColorStop(0,'#30213e');g.addColorStop(1,'#17101f');c.fillStyle=g;c.fillRect(0,0,720,1008);
- c.strokeStyle='#cfa465';c.lineWidth=3;c.strokeRect(12,12,696,984);
- c.fillStyle='#edc681';c.font='bold 43px Georgia';c.textAlign='center';c.fillText('SOMMAIRE',360,65);
- c.font='25px system-ui';c.fillStyle='#eee0cd';c.fillText((edition?'Pop-Culture':'Classique')+' · '+tocTotal.got+' / '+tocTotal.total+' cartes',360,106);
- c.fillStyle='#edc681';c.textAlign='left';c.font='bold 24px system-ui';c.fillText('FAMILLES',35,153);
+ c.fillStyle='#ffffff';c.fillRect(0,0,720,1008);
+ c.strokeStyle='#d5bc8d';c.lineWidth=2;c.strokeRect(12,12,696,984);
+ c.fillStyle='#80561c';c.font='bold 43px Georgia';c.textAlign='center';c.fillText('SOMMAIRE',360,65);
+ c.font='25px system-ui';c.fillStyle='#44374c';c.fillText((edition?'Pop-Culture':'Classique')+' · '+tocTotal.got+' / '+tocTotal.total+' cartes',360,106);
+ c.fillStyle='#80561c';c.textAlign='left';c.font='bold 24px system-ui';c.fillText('FAMILLES',35,153);
  const nr=Math.ceil(tocRarities.length/2),ng=tocGroups.length,groupH=Math.min(54,Math.max(28,(820-nr*50-52)/Math.max(1,ng)));
  let y=169;
  function label(name,x,yy,width){c.font='bold 25px system-ui';if(c.measureText(name).width>width)c.font='bold 20px system-ui';c.fillText(name,x,yy,width)}
  for(const item of tocGroups){
-  c.fillStyle='#49364f';c.fillRect(32,y,656,groupH-5);
-  c.fillStyle='#f9ebd9';label(item.name,45,y+(groupH-5)/2+8,430);
-  c.fillStyle='#edc681';c.font='bold 23px system-ui';c.textAlign='right';c.fillText(item.got+'/'+item.total,615,y+(groupH-5)/2+8);c.fillText('›',664,y+(groupH-5)/2+8);c.textAlign='left';
-  c.fillStyle='#6d5973';c.fillRect(45,y+groupH-11,430,3);c.fillStyle='#ddbc77';c.fillRect(45,y+groupH-11,430*(item.total?item.got/item.total:0),3);
+  c.fillStyle='#f4f0f6';c.fillRect(32,y,656,groupH-5);
+  c.fillStyle='#30213e';label(item.name,45,y+(groupH-5)/2+8,430);
+  c.fillStyle='#80561c';c.font='bold 23px system-ui';c.textAlign='right';c.fillText(item.got+'/'+item.total,615,y+(groupH-5)/2+8);c.fillText('›',664,y+(groupH-5)/2+8);c.textAlign='left';
+  c.fillStyle='#ddd5e1';c.fillRect(45,y+groupH-11,430,3);c.fillStyle='#ac8645';c.fillRect(45,y+groupH-11,430*(item.total?item.got/item.total:0),3);
   tocHits.push({x:32,y,w:656,h:groupH-5,type:'cat',name:item.name});y+=groupH;
  }
- y+=35;c.fillStyle='#edc681';c.font='bold 24px system-ui';c.fillText('RARETÉS',35,y);y+=13;
+ y+=35;c.fillStyle='#80561c';c.font='bold 24px system-ui';c.fillText('RARETÉS',35,y);y+=13;
  const rh=Math.min(51,Math.max(35,(950-y)/Math.max(1,nr))),colors=['#a9b5b8','#74bd99','#77a9ee','#b189e9','#ffad72','#f2ca65','#d9a8fd','#eaffff'];
  for(let i=0;i<tocRarities.length;i++){
   const item=tocRarities[i],x=32+(i%2)*332,yy=y+Math.floor(i/2)*rh;
-  c.fillStyle='#49364f';c.fillRect(x,yy,324,rh-5);c.fillStyle=item.color||colors[i%colors.length];if(item.rainbow){const rg=c.createLinearGradient(x,yy,x,yy+rh);['#ff6464','#f2d756','#72df98','#65b6ff','#c896ff'].forEach((col,j)=>rg.addColorStop(j/4,col));c.fillStyle=rg}c.fillRect(x+8,yy+9,4,rh-23);
-  c.fillStyle='#f9ebd9';c.font='bold 23px system-ui';if(c.measureText(item.label||item.name).width>208)c.font='bold 19px system-ui';c.fillText(item.label||item.name,x+20,yy+(rh-5)/2+7,200);
-  c.fillStyle='#edc681';c.font='bold 22px system-ui';c.textAlign='right';c.fillText(item.got+'/'+item.total,x+310,yy+(rh-5)/2+7);c.textAlign='left';
+  c.fillStyle='#f4f0f6';c.fillRect(x,yy,324,rh-5);c.fillStyle=item.color||colors[i%colors.length];if(item.rainbow){const rg=c.createLinearGradient(x,yy,x,yy+rh);['#ff6464','#f2d756','#72df98','#65b6ff','#c896ff'].forEach((col,j)=>rg.addColorStop(j/4,col));c.fillStyle=rg}c.fillRect(x+8,yy+9,4,rh-23);
+  c.fillStyle='#30213e';c.font='bold 23px system-ui';if(c.measureText(item.label||item.name).width>208)c.font='bold 19px system-ui';c.fillText(item.label||item.name,x+20,yy+(rh-5)/2+7,200);
+  c.fillStyle='#80561c';c.font='bold 22px system-ui';c.textAlign='right';c.fillText(item.got+'/'+item.total,x+310,yy+(rh-5)/2+7);c.textAlign='left';
   if(item.total)tocHits.push({x,y:yy,w:324,h:rh-5,type:'rare',name:item.name});
  }
- c.fillStyle='#c3b4cf';c.font='21px system-ui';c.textAlign='center';c.fillText('Touchez une famille ou une rareté pour y accéder',360,974,650);c.textAlign='left';
+ c.fillStyle='#65576e';c.font='21px system-ui';c.textAlign='center';c.fillText('Touchez une famille ou une rareté pour y accéder',360,974,650);c.textAlign='left';
 }
 function tocTap(u,v){
  const hit=tocHits.find(r=>u*720>=r.x&&u*720<r.x+r.w&&v*1008>=r.y&&v*1008<r.y+r.h);
@@ -128,6 +128,11 @@ function init(){
  d.nodes.forEach((v,i)=>v.children?.forEach(j=>nodes[i].add(nodes[j])));d.scenes[0].nodes.forEach(i=>scene.add(nodes[i]))
  let get=n=>scene.getObjectByName(n);leaf=get('Leaf');cover=get('Cover');dos=get('Dos');front=get('Slots_F');back=get('Slots_B');right=get('Next_Slots_F')
  left=leaf.clone();left.name='Previous';left.position.y=-.014;scene.add(left);bend(left,1)
+ // The paper has a continuous UV grid and the same 16 morph targets as the leaf.
+ // Keep only its recto triangles: the verso and ordinary card surfaces stay independent.
+ const paper=leaf.getObjectByName('Page'),geo=paper.geometry.clone(),norm=geo.getAttribute('normal'),indices=geo.index.array,top=[];
+ for(let k=0;k<indices.length;k+=3){const a=indices[k],b=indices[k+1],c=indices[k+2];if(norm.getY(a)>.5&&norm.getY(b)>.5&&norm.getY(c)>.5)top.push(a,b,c)}
+ geo.setIndex(top);summaryMesh=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.FrontSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));summaryMesh.name='SummaryPaper';summaryMesh.frustumCulled=false;summaryMesh.visible=false;leaf.add(summaryMesh);
  // Keep the resting hinge independent of the next animated sheet.
  for(const name of ['Eyelets','Margin']){
   const mesh=left.getObjectByName(name),src=mesh.geometry,baked=new T.BufferGeometry()
@@ -174,7 +179,9 @@ function draw(){
  cover.rotation.z=opened*PI;dos.morphTargetInfluences.forEach((v,i,w)=>w[i]=Math.max(0,1-Math.abs(opened*w.length-i-1)))
  left.visible=L>=0;left.position.y=-.014;
  for(const part of left.children){const hinge=part.name==='Eyelets'||part.name==='Margin';part.visible=hinge||(spread&&flip<.99999);if(!hinge)part.position.y=-.028*flip**10;}stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
- assign(front,a);assign(back,b);assign(right,c);if(left.visible&&spread)assign(left.getObjectByName('Slots_B'),L)
+ const plain=a===0;summaryMesh.visible=plain;front.visible=!plain;
+ for(const name of ['CardEdges','Lip','Sleeves'])leaf.getObjectByName(name).visible=!plain;
+ if(plain)assign(summaryMesh,a);else assign(front,a);assign(back,b);assign(right,c);if(left.visible&&spread)assign(left.getObjectByName('Slots_B'),L)
  bend(leaf,flip);leaf.position.y=-.014*flip**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*flip**8
  let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+(spread?.41*Math.sin(flip*PI):0)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
@@ -200,6 +207,8 @@ function settle(to){
 }
 function turn(dir){if(busy||!opened||cur+dir<0||cur+dir>max())return;if(dir<0){cur--;t=1}settle(dir>0?1:0)}
 let zoomIndex=-1,zoomToken=0,zoomAnim=null,zoomDrag=null;
+function stopAudio(){try{session?.stopSound?.()}catch(e){}}
+window.addEventListener('pagehide',stopAudio);
 function neighbor(items,index,dir){
  for(let j=index+dir;j>=0&&j<items.length;j+=dir)if(items[j]?.count>0)return j;
  return -1;
@@ -213,6 +222,7 @@ function zoom(i,k){
  $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;
  $('zoomPrev').disabled=neighbor(items,zoomIndex,-1)<0;$('zoomNext').disabled=neighbor(items,zoomIndex,1)<0;
  if(!$('zoom').open)$('zoom').showModal();
+ if(o.real){try{session?.playSound?.(o.id)}catch(e){}}
  if(o.real&&session){session.render(o.id,true).then(im=>{if(im&&$('zoom').open&&zoomToken===token){ctx.clearRect(0,0,480,672);ctx.drawImage(im,0,0,480,672);if(o.animated)zoomAnim={o,img:im};}}).catch(()=>{})}
 }
 $('zoomPrev').onclick=()=>zoomStep(-1);$('zoomNext').onclick=()=>zoomStep(1);
@@ -221,7 +231,7 @@ $('big').onpointerdown=e=>{if(zoomDrag||e.button!==0)return;zoomDrag={id:e.point
 $('big').onpointerup=e=>{if(zoomDrag?.id!==e.pointerId)return;let dx=e.clientX-zoomDrag.x,dy=e.clientY-zoomDrag.y;zoomDrag=null;if(Math.abs(dx)>=35&&Math.abs(dx)>Math.abs(dy)*1.3)zoomStep(dx<0?1:-1)};
 $('big').onpointercancel=()=>{zoomDrag=null};
 $('big').onlostpointercapture=()=>{zoomDrag=null};
-$('zoom').addEventListener('close',()=>{zoomToken++;zoomAnim=null;zoomDrag=null;if(zoomIndex>=0){let i=Math.floor(zoomIndex/9);cur=Math.min(max(),spread?Math.ceil(i/2):i);t=0;draw()}zoomIndex=-1});
+$('zoom').addEventListener('close',()=>{stopAudio();zoomToken++;zoomAnim=null;zoomDrag=null;if(zoomIndex>=0){let i=Math.floor(zoomIndex/9);cur=Math.min(max(),spread?Math.ceil(i/2):i);t=0;draw()}zoomIndex=-1});
 // Ne rafraîchir que les cartes animées visibles, sans recharger leurs images.
 // Suspendre les pages pendant le geste 3D et consacrer la cadence au zoom ouvert.
 let lastPageAnim=0,lastZoomAnim=0;
@@ -244,7 +254,8 @@ function tap(x,y){
  if(!opened)return toggle()
  if(canvas2){for(let [X,Y,w,h,i] of clicks.slice().reverse())if(x>=X&&x<X+w&&y>=Y&&y<Y+h)return i===0?tocTap((x-X)/w,(y-Y)/h):zoom(i,Math.floor((x-X)*3/w)+3*Math.floor((y-Y)*3/h));return}
  let ray=new T.Raycaster;ray.setFromCamera({x:x/stage.clientWidth*2-1,y:1-y/stage.clientHeight*2},camera)
- let hit=ray.intersectObjects(spread&&left.visible?[front,left.getObjectByName('Slots_B')]:[front],false)[0]
+ const target=summaryMesh.visible?summaryMesh:front;
+ let hit=ray.intersectObjects(spread&&left.visible?[target,left.getObjectByName('Slots_B')]:[target],false)[0]
  if(hit&&hit.object.userData.page===0)return tocTap(hit.uv.x,hit.uv.y);
  if(hit)zoom(hit.object.userData.page,Math.min(2,Math.floor(hit.uv.x*3))+3*Math.min(2,Math.floor(hit.uv.y*3)))
 }
@@ -300,7 +311,7 @@ await Promise.all(covers.map(i=>new Promise((res,rej)=>{i.onload=res;i.onerror=r
 try{T=dep;init()}catch(e){console.error(e);R=null}
 refreshInit()
 function refreshInit(){canvas2=!R;refresh(true);fallback(canvas2);new ResizeObserver(resize).observe(stage)}
-window.MFBook={setCards(data,index=edition){if(real)return;sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
+window.MFBook={stopAudio,setCards(data,index=edition){if(real)return;sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
 document.body.dataset.ready=R?'3D':'2D'
 if(real)requestAnimationFrame(animateCards)
 gl.addEventListener('webglcontextlost',e=>{e.preventDefault();R=null;for(const entry of cache.values())entry.map?.dispose();cache.clear();fallback(true);document.body.dataset.ready='2D'})
