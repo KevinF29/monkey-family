@@ -105,19 +105,14 @@ function init(){
 function bend(obj,x){for(let o of obj.children){let w=o.morphTargetInfluences;if(w)for(let j=0;j<w.length;j++)w[j]=Math.max(0,1-Math.abs(x*w.length-j-1))}}
 function assign(m,i){let a=page(i);m.material.map=a.map;m.userData.page=i}
 const max=()=>spread?Math.floor(pages/2):pages-1
-// Une feuille physique porte deux pages différentes : recto pair, verso impair.
-// Sur mobile, une seule page est cadrée. Entre le verso et le recto suivant,
-// on change de cadrage directement, sans coulissement ni feuille fictive.
-function layout(cur,t,spread,hold=null){
- const pan=!spread&&cur%2===1;
- const a=spread?cur*2:cur+(pan?1:0);
- const flip=pan?0:t;
- const focus=spread?0:pan?(hold??(t>=.5?1:-1)):1-2*t;
- return {a,b:a+1,c:a+2,L:a-1,flip,focus,pan};
+// Bureau : double page physique. Mobile : chaque page tourne dans le même
+// cadre fixe, la suivante est révélée dessous, sans déplacement de caméra.
+function layout(cur,t,spread){
+ const a=spread?cur*2:cur;
+ return {a,b:a+1,c:a+(spread?2:1),L:a-1,flip:t};
 }
 function draw(){
- const hold=drag?.dir<0||scrub==='back'?1:drag?.dir>0||scrub==='page'?-1:null;
- let {a,b,c,L,flip,focus}=layout(cur,t,spread,hold),w=stage.clientWidth,h=stage.clientHeight
+ let {a,b,c,L,flip}=layout(cur,t,spread),w=stage.clientWidth,h=stage.clientHeight
  if(!w||!h)return
  for(let [i,e]of cache)if(i<L||i>c){e.map?.dispose();cache.delete(i)}
  if(canvas2){
@@ -125,15 +120,15 @@ function draw(){
  let W=Math.min(w/(spread&&opened?2.16:1.13),h*.68),H=W*1.4,Y=(h-H)/2
  function paint(i,x,scale=1){if(i<0||i>=pages||scale<=0)return;ctx.fillStyle='#2e1d45';ctx.fillRect(x-4,Y-5,W*scale+8,H+10);let im=page(i).a;for(let k=0;k<9;k++){let u=k%3,v=Math.floor(k/3);ctx.drawImage(im,u*240,v*336,240,336,x+u*W*scale/3+2,Y+v*H/3+2,Math.max(1,W*scale/3-4),H/3-4)}clicks.push([x,Y,W*scale,H,i])}
  if(opened<.5)ctx.drawImage(covers[edition],(w-W)/2,Y,W,H)
- else{let x=spread?w/2+6:(w-W)/2+(1-focus)*(W+12)/2;paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*flip));if(flip>.5)paint(b,x-12+W*Math.cos(PI*flip),-Math.cos(PI*flip))}
+ else{let x=spread?w/2+6:(w-W)/2;if(spread)paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*flip));if(flip>.5)paint(b,x-12+W*Math.cos(PI*flip),-Math.cos(PI*flip))}
  }else{
  for(let j=0;j<2;j++){let o=cover.getObjectByName('Edition_'+j);o.visible=j===edition;o.scale.setScalar(1)}
  cover.rotation.z=opened*PI;dos.morphTargetInfluences.forEach((v,i,w)=>w[i]=Math.max(0,1-Math.abs(opened*w.length-i-1)))
- left.visible=L>=0&&flip<.99999;left.position.y=-.014;
+ left.visible=spread&&L>=0&&flip<.99999;left.position.y=-.014;
  for(const part of left.children)if(part.name!=='Eyelets'&&part.name!=='Margin')part.position.y=-.028*flip**10;stack.forEach((m,i)=>m.visible=L>=0&&i<Math.min(7,cur+1))
  assign(front,a);assign(back,b);assign(right,c);if(left.visible)assign(left.getObjectByName('Slots_B'),L)
  bend(leaf,flip);leaf.position.y=-.014*flip**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*flip**8
- let aspect=w/h,center=spread?2.5*(1-opened):2.55*(1-opened+opened*focus),half=Math.max(3.83+.24*(1-opened)+.41*Math.sin(flip*PI)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
+ let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+(spread?.41*Math.sin(flip*PI):0)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
  }
  for(let id of ['cat','rare','edition','mode','slide','toc'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
@@ -152,7 +147,6 @@ function motion(from,to,ms,step,done){
 function toggle(){if(busy)return;let target=opened?0:1;cur=0;t=0;motion(opened,target,target?967:1100,v=>opened=v,()=>opened=target)}
 function settle(to){
  const done=()=>{cur=Math.min(max(),cur+to);t=0};
- if(!spread&&cur%2===1){done();draw();return}
  const duration=spread?(to?1500:1467):760;
  motion(t,to,Math.max(spread?180:120,Math.abs(to-t)*duration),v=>t=v,done)
 }
@@ -211,7 +205,7 @@ stage.onpointermove=e=>{if(!drag||drag.id!==e.pointerId||busy)return;let dx=drag
  if(!opened){drag.open=true}
  else if(cur+drag.dir<0||cur+drag.dir>max()){drag=null;draw();return}
  else if(drag.dir<0)cur--}
- if(drag.dir){let v=clamp(dx/(stage.clientWidth*(spread?.47:.38))+(drag.dir<0?1:0));if(drag.open)opened=clamp(Math.abs(dx)/stage.clientWidth*1.6);else{t=v;if(!spread&&cur%2===1)return}draw()}}
+ if(drag.dir){let v=clamp(dx/(stage.clientWidth*(spread?.47:.38))+(drag.dir<0?1:0));if(drag.open)opened=clamp(Math.abs(dx)/stage.clientWidth*1.6);else t=v;draw()}}
 function release(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;let d=drag;drag=null
  if(!d.dir){if(!cancel){let b=stage.getBoundingClientRect();tap(e.clientX-b.left,e.clientY-b.top)}}
  else if(d.open){let to=cancel?0:+(opened>.43);motion(opened,to,450,x=>opened=x,()=>opened=to)}
