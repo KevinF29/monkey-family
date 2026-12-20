@@ -107,16 +107,17 @@ function assign(m,i){let a=page(i);m.material.map=a.map;m.userData.page=i}
 const max=()=>spread?Math.floor(pages/2):pages-1
 // Une feuille physique porte deux pages différentes : recto pair, verso impair.
 // Sur mobile, une seule page est cadrée. Entre le verso et le recto suivant,
-// on traverse le classeur ouvert, sans tourner une deuxième fois la feuille.
-function layout(cur,t,spread){
+// on change de cadrage directement, sans coulissement ni feuille fictive.
+function layout(cur,t,spread,hold=null){
  const pan=!spread&&cur%2===1;
  const a=spread?cur*2:cur+(pan?1:0);
  const flip=pan?0:t;
- const focus=spread?0:pan? -1+2*t : 1-2*t;
+ const focus=spread?0:pan?(hold??(t>=.5?1:-1)):1-2*t;
  return {a,b:a+1,c:a+2,L:a-1,flip,focus,pan};
 }
 function draw(){
- let {a,b,c,L,flip,focus}=layout(cur,t,spread),w=stage.clientWidth,h=stage.clientHeight
+ const hold=drag?.dir<0||scrub==='back'?1:drag?.dir>0||scrub==='page'?-1:null;
+ let {a,b,c,L,flip,focus}=layout(cur,t,spread,hold),w=stage.clientWidth,h=stage.clientHeight
  if(!w||!h)return
  for(let [i,e]of cache)if(i<L||i>c){e.map?.dispose();cache.delete(i)}
  if(canvas2){
@@ -149,7 +150,12 @@ function motion(from,to,ms,step,done){
  requestAnimationFrame(frame)
 }
 function toggle(){if(busy)return;let target=opened?0:1;cur=0;t=0;motion(opened,target,target?967:1100,v=>opened=v,()=>opened=target)}
-function settle(to){motion(t,to,Math.max(180,Math.abs(to-t)*(to?1500:1467)),v=>t=v,()=>{cur=Math.min(max(),cur+to);t=0})}
+function settle(to){
+ const done=()=>{cur=Math.min(max(),cur+to);t=0};
+ if(!spread&&cur%2===1){done();draw();return}
+ const duration=spread?(to?1500:1467):760;
+ motion(t,to,Math.max(spread?180:120,Math.abs(to-t)*duration),v=>t=v,done)
+}
 function turn(dir){if(busy||!opened||cur+dir<0||cur+dir>max())return;if(dir<0){cur--;t=1}settle(dir>0?1:0)}
 let zoomIndex=-1,zoomToken=0,zoomAnim=null,zoomDrag=null;
 function neighbor(items,index,dir){
@@ -205,7 +211,7 @@ stage.onpointermove=e=>{if(!drag||drag.id!==e.pointerId||busy)return;let dx=drag
  if(!opened){drag.open=true}
  else if(cur+drag.dir<0||cur+drag.dir>max()){drag=null;draw();return}
  else if(drag.dir<0)cur--}
- if(drag.dir){let v=clamp(dx/(stage.clientWidth*(spread?.47:.77))+(drag.dir<0?1:0));if(drag.open)opened=clamp(Math.abs(dx)/stage.clientWidth*1.6);else t=v;draw()}}
+ if(drag.dir){let v=clamp(dx/(stage.clientWidth*(spread?.47:.38))+(drag.dir<0?1:0));if(drag.open)opened=clamp(Math.abs(dx)/stage.clientWidth*1.6);else{t=v;if(!spread&&cur%2===1)return}draw()}}
 function release(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;let d=drag;drag=null
  if(!d.dir){if(!cancel){let b=stage.getBoundingClientRect();tap(e.clientX-b.left,e.clientY-b.top)}}
  else if(d.open){let to=cancel?0:+(opened>.43);motion(opened,to,450,x=>opened=x,()=>opened=to)}
