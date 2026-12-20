@@ -29,7 +29,7 @@
     box.insertBefore(adm, save);
     $("mfAdminBtn").addEventListener("click", openAdmin);
     const test=document.createElement("div");test.className="srow mfadminrow";test.id="mfBinderTestRow";
-    test.innerHTML=`<span class="sl"><b>Classeur Blender 3D</b><small>Test V1.5 · ma collection personnelle</small></span><button type="button" class="sbtn" id="mfBinderTestBtn">Tester</button>`;
+    test.innerHTML=`<span class="sl"><b>Classeur Blender 3D</b><small>Test V1.6 · ma collection personnelle</small></span><button type="button" class="sbtn" id="mfBinderTestBtn">Tester</button>`;
     box.insertBefore(test,save);
     $("mfBinderTestBtn").addEventListener("click",()=>{if(!document.body.classList.contains("admin"))return;tab="binder";openAdmin();});
     setupInstall();
@@ -132,10 +132,10 @@
   }
   function renderBinderTest(){
     const body = $("mfaBody");
-    body.innerHTML = `<p class="shint"><b>Classeur Blender V1.5</b><br>Teste ta collection personnelle en lecture seule ou utilise les cartes fictives.</p><button class="sbtn big" id="mfBinderReal" type="button">Tester avec mes vraies cartes</button><a class="sbtn big" href="binder-test-v13/index.html?v=15" target="_blank" rel="noopener noreferrer">Tester avec des cartes fictives ↗</a><p class="shint">Aucune carte, banane ou donnée de collection ne sera modifiée.</p>`;
+    body.innerHTML = `<p class="shint"><b>Classeur Blender V1.6</b><br>Teste ta collection personnelle en lecture seule ou utilise les cartes fictives.</p><button class="sbtn big" id="mfBinderReal" type="button">Tester avec mes vraies cartes</button><a class="sbtn big" href="binder-test-v13/index.html?v=16" target="_blank" rel="noopener noreferrer">Tester avec des cartes fictives ↗</a><p class="shint">Aucune carte, banane ou donnée de collection ne sera modifiée.</p>`;
     $("mfBinderReal").addEventListener("click",()=>{
       if(!document.body.classList.contains("admin")||$("mfBinderOverlay"))return;
-      if(!window.MF_BINDER_TEST_SESSION){$("mfBinderReal").textContent="Actualise le jeu pour charger le test V1.5";return;}
+      if(!window.MF_BINDER_TEST_SESSION){$("mfBinderReal").textContent="Actualise le jeu pour charger le test V1.6";return;}
       const overlay=document.createElement("div");overlay.id="mfBinderOverlay";
       overlay.style.cssText="position:fixed;inset:0;z-index:2147483640;background:#130f1d;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
       overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.setAttribute("aria-label","Test classeur avec ma collection");
@@ -143,7 +143,7 @@
       const back=document.createElement("button");back.className="sbtn";back.type="button";back.textContent="‹ Retour admin";bar.append(back,document.createTextNode("Classeur · lecture seule"));
       const frame=document.createElement("iframe");frame.id="mfBinderFrame";frame.title="Classeur Blender avec ma collection";frame.style.cssText="width:100%;flex:1;min-height:0;border:0";
       back.onclick=()=>{overlay.remove();if($("mfBinderReal"))$("mfBinderReal").focus();};
-      overlay.append(bar,frame);document.body.appendChild(overlay);frame.src="binder-test-v13/index.html?collection=real&v=15";back.focus();
+      overlay.append(bar,frame);document.body.appendChild(overlay);frame.src="binder-test-v13/index.html?collection=real&v=16";back.focus();
     });
   }
   function linkBox(link, label){
