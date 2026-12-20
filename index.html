@@ -2132,7 +2132,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
     function stop(){stopVoice();stopMusic();}
     document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
     function start(a,u,loop,vol){clearInterval(a._f);try{if(a.src!==u)a.src=u;a.muted=false;a.loop=!!loop;a.currentTime=0;a.volume=vol;const p=a.play();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
-    return {has:k=>!!RSND[k],hasMusic:k=>!!CSND[k],stop,stopMusic,
+    return {has:k=>!!RSND[k],hasMusic:k=>!!CSND[k],unlock,stop,stopMusic,
       prep:k=>load(k,"music"),
       async prepareDeck(cards,fast){if(!PREFS.snd)return;const jobs=[];for(const c of cards){if(!c.pop&&!fast&&RSND[c.rarity])jobs.push(load(c.rarity,"voice"));if(CSND[c.key])jobs.push(load(c.key,"music"));}
         if(!jobs.length)return;let timer;try{await Promise.race([Promise.all(jobs),new Promise(resolve=>{timer=setTimeout(resolve,2500);})]);}finally{clearTimeout(timer);}},
@@ -3574,7 +3574,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
       }
       const sets=[collection("classic"),collection("pop")];
       const rarityMeta=[RARITIES.map(R=>({name:R.name,label:R.excl?"Exclusives":R.name,color:R.a,rainbow:!!R.rainbow,exclusive:!!R.excl})),(window.MF_POP?.rarities?.()||[]).map(R=>({name:R.name,color:R.color,rainbow:R.key==="secret"}))];
-      return {sets,rarityMeta,repaint(id,cv){const c=lookup.get(id);if(!valid()||!c||!own(c)||!cv||!((cv.width===240&&cv.height===336)||(cv.width===750&&cv.height===1050)))return false;paint(cv,c,0);return true;},async render(id,hi=false){
+      return {sets,rarityMeta,playSound(id){const c=lookup.get(id);if(!valid()||!c||!own(c))return false;if(!VOICE.hasMusic(c.key)){VOICE.stopMusic(0);return false;}VOICE.unlock();VOICE.music(c.key);return true;},stopSound(){if(valid())VOICE.stopMusic(0);},repaint(id,cv){const c=lookup.get(id);if(!valid()||!c||!own(c)||!cv||!((cv.width===240&&cv.height===336)||(cv.width===750&&cv.height===1050)))return false;paint(cv,c,0);return true;},async render(id,hi=false){
         const c=lookup.get(id);if(!valid()||!c||!own(c))return null;
         if(c.pop){await MF_POP.prepareArt([c.key],!hi);}
         else{const a=ART.get(c.key);if(a){
