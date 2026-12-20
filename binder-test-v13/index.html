@@ -15,19 +15,19 @@ dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d
 <main id="stage"><canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas></main>
 <footer><small id="testLabel">Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button><button id="homeToc">Sommaire</button></nav>
 <input id="slide" aria-label="Progression du geste" type="range" min="0" max="100" value="0"><small>Glissez pour tourner · Touchez une carte pour l’agrandir</small></footer>
-<dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><nav><button id="zoomPrev" aria-label="Carte précédente">←</button><button id="exit">Fermer</button><button id="zoomNext" aria-label="Carte suivante">→</button></nav><small>Glissez pour changer de carte</small></dialog>
+<dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><nav><button id="zoomPrev" aria-label="Carte précédente">←</button><button id="exit">Fermer</button><button id="zoomNext" aria-label="Carte suivante">→</button></nav><button id="cardActions" hidden>Détails · Recycler</button><small>Glissez pour changer de carte</small></dialog>
 <script>window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
 <script type="module">import * as dep from '../lib/three-r160.module.min.js';const $=s=>document.getElementById(s),stage=$('stage'),flat=$('flat'),gl=$('gl'),PI=Math.PI,clamp=x=>Math.max(0,Math.min(1,x))
-const real=new URLSearchParams(location.search).get("collection")==="real";let session=null;
-if(real){try{session=window.parent!==window?window.parent.MF_BINDER_TEST_SESSION?.(window):null}catch(e){}if(!session){document.getElementById("status").textContent="Ouvre ce test depuis ton espace Admin connecté.";document.body.dataset.ready="blocked";throw Error("Admin requis")}document.getElementById("testLabel").textContent="Ta collection · lecture seule";document.getElementById("toc").hidden=false}
+const collectionMode=new URLSearchParams(location.search).get("collection"),live=collectionMode==="live",real=live||collectionMode==="real";let session=null;
+if(real){try{session=window.parent!==window?(live?window.parent.MF_BINDER_LIVE_SESSION?.(window):window.parent.MF_BINDER_TEST_SESSION?.(window)):null}catch(e){}if(!session){document.getElementById("status").textContent=live?"Ouvre le classeur depuis Monkey Family.":"Ouvre ce test depuis ton espace Admin connecté.";document.body.dataset.ready="blocked";throw Error("Admin requis")}document.getElementById("testLabel").textContent="Ta collection · lecture seule";document.getElementById("toc").hidden=false;if(live){document.querySelector("header b").textContent="MONKEY FAMILY";document.getElementById("testLabel").hidden=true;if(!session.allowPop)document.getElementById("edition").options[1].remove();}}
 const parts=await Promise.all(Array.from({length:7},(_,i)=>fetch('./model-'+i+'.txt').then(r=>{if(!r.ok)throw Error('Modèle indisponible');return r.text()})));
 const compressed=Uint8Array.from(atob(parts.join('')),c=>c.charCodeAt(0));
 const bytes=new Uint8Array(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),size=new DataView(bytes.buffer).getUint32(12,true),d=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+size))),off=28+size
 function buffer(i){let b=d.bufferViews[i];return bytes.subarray(off+b.byteOffset,off+b.byteOffset+b.byteLength)}
 const covers=d.images.map(v=>{let im=new Image;im.src=URL.createObjectURL(new Blob([buffer(v.bufferView)],{type:v.mimeType}));return im})
-let T,R,scene,camera,leaf,left,cover,back,front,dos,right,summaryMesh,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=0,shadow,stack=[]
+let T,R,scene,camera,leaf,left,cover,back,front,dos,right,summaryMesh,canvas2=false,opened=0,cur=0,t=0,spread=false,busy=false,drag=null,items=[],pages=1,cache=new Map,clicks=[],edition=live&&session.initialEdition===1&&session.allowPop?1:0,shadow,stack=[]
 let sets=[0,1].map(e=>Array.from({length:63},(_,i)=>({id:i+1,name:['Orion','Nova','Luna','Sol','Atlas','Iris','Vega'][i%7]+' • '+String(i+1).padStart(2,'0'),rarity:['Rare','Super Rare','Épique'][i%3],category:['Astre','Jungle','Océan'][Math.floor(i/3)%3],count:i%8===5?0:i%5===1?3:1,hue:(i*53+e*64+226)%360})))
-let realPages=[],activeJobs=0,queue=[],tocGroups=[],tocRarities=[],tocTotal={got:0,total:0},tocHits=[];
+let disposed=false,realPages=[],activeJobs=0,queue=[],tocGroups=[],tocRarities=[],tocTotal={got:0,total:0},tocHits=[];
 function enqueue(job){queue.push(job);pump()}
 function pump(){while(activeJobs<3&&queue.length){const job=queue.shift();if(!job.valid())continue;activeJobs++;Promise.resolve().then(job.run).catch(()=>{}).finally(()=>{activeJobs--;pump()})}}
 function card(c,x,y,w,h,o,img){
@@ -165,6 +165,7 @@ function layout(cur,t,spread){
  return {a,b:a+1,c:a+(spread?2:1),L:a-1,flip:t};
 }
 function draw(){
+ if(disposed)return;
  let {a,b,c,L,flip}=layout(cur,t,spread),w=stage.clientWidth,h=stage.clientHeight
  if(!w||!h)return
  for(let [i,e]of cache)if(i<L||i>c){e.map?.dispose();cache.delete(i)}
@@ -214,7 +215,7 @@ function neighbor(items,index,dir){
  return -1;
 }
 function zoomStep(dir){let j=neighbor(items,zoomIndex,dir);if(j>=0)zoom(Math.floor(j/9),j%9)}
-function zoom(i,k){
+function zoom(i,k,play=true){
  let o=items[i*9+k];if(!o?.count)return
  zoomIndex=i*9+k;const token=++zoomToken;zoomAnim=null;
  let ctx=$('big').getContext('2d');ctx.drawImage(page(i).a,k%3*240,Math.floor(k/3)*336,240,336,0,0,480,672)
@@ -222,9 +223,10 @@ function zoom(i,k){
  $('zoom').dataset.id=o.id;$('caption').textContent=o.name+' · '+o.rarity+' · ×'+o.count;
  $('zoomPrev').disabled=neighbor(items,zoomIndex,-1)<0;$('zoomNext').disabled=neighbor(items,zoomIndex,1)<0;
  if(!$('zoom').open)$('zoom').showModal();
- if(o.real){try{session?.playSound?.(o.id)}catch(e){}}
+ $('cardActions').hidden=!live||edition===1&&!session.allowPopActions;$('cardActions').textContent=o.count>1?'Détails · Recycler':'Détails · Incliner'; if(o.real&&play){try{session?.playSound?.(o.id)}catch(e){}}
  if(o.real&&session){session.render(o.id,true).then(im=>{if(im&&$('zoom').open&&zoomToken===token){ctx.clearRect(0,0,480,672);ctx.drawImage(im,0,0,480,672);if(o.animated)zoomAnim={o,img:im};}}).catch(()=>{})}
 }
+$('cardActions').onclick=()=>{const o=items[zoomIndex];if(o?.count&&live){try{session.openActions?.(o.id)}catch(e){}}};
 $('zoomPrev').onclick=()=>zoomStep(-1);$('zoomNext').onclick=()=>zoomStep(1);
 $('zoom').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();zoomStep(e.key==='ArrowLeft'?-1:1)}});
 $('big').onpointerdown=e=>{if(zoomDrag||e.button!==0)return;zoomDrag={id:e.pointerId,x:e.clientX,y:e.clientY};$('big').setPointerCapture(e.pointerId)};
@@ -236,8 +238,10 @@ $('zoom').addEventListener('close',()=>{stopAudio();zoomToken++;zoomAnim=null;zo
 // Suspendre les pages pendant le geste 3D et consacrer la cadence au zoom ouvert.
 let lastPageAnim=0,lastZoomAnim=0;
 function animateCards(now){
+ if(disposed)return;
  requestAnimationFrame(animateCards);
  if(!session?.repaint||document.hidden)return;
+ if(live&&pendingRefresh&&!busy&&!drag&&!scrub&&!$('zoom').open)refreshFromParent();
  if($('zoom').open){
   if(zoomAnim&&now-lastZoomAnim>=34){lastZoomAnim=now;try{if(session.repaint(zoomAnim.o.id,zoomAnim.img)){const ctx=$('big').getContext('2d');ctx.clearRect(0,0,480,672);ctx.drawImage(zoomAnim.img,0,0,480,672)}}catch(e){}}
   return;
@@ -286,12 +290,14 @@ function resize(){let next=stage.clientWidth>=740&&stage.clientWidth/stage.clien
  if(next!==spread){cur=next?Math.ceil(cur/2):Math.min(pages-1,cur*2);spread=next}
  R?.setSize(stage.clientWidth,stage.clientHeight,false);draw()}
 function fallback(v){const next=v||!R;if(next!==canvas2){for(const e of cache.values())e.map?.dispose();cache.clear();queue=[]}canvas2=next;flat.style.display=canvas2?'block':'none';gl.style.display=canvas2?'none':'block';$('mode').textContent=canvas2?'3D':'2D';$('mode').disabled=!R;resize()}
-$('mode').onclick=()=>fallback(!canvas2)
-function refresh(reset=false){
- const all=real?(session.sets[edition]||[]):[...new Set(sets[edition].map(o=>o.category))].flatMap(cat=>{
+$('mode').onclick=()=>{fallback(!canvas2);if(live)session.saveMode?.(canvas2)}
+let snapshotSignature='',pendingRefresh=false;
+function refresh(reset=false,provided=null){
+ const all=real?(provided||session.sets[edition]||[]):[...new Set(sets[edition].map(o=>o.category))].flatMap(cat=>{
   const list=sets[edition].filter(o=>o.category===cat),parts=Math.ceil(list.length/9);
   return Array.from({length:parts},(_,i)=>({cat,part:i+1,parts,cards:Array.from({length:9},(_,k)=>list[i*9+k]||null)}));
  });
+ if(live)snapshotSignature=JSON.stringify(all);
  const rows=all.flatMap(p=>p.cards).filter(Boolean);
  summaryData(all);
  if(reset){for(let [id,key,label]of [['cat','category','Catégories'],['rare','rarity','Raretés']]){
@@ -304,17 +310,31 @@ function refresh(reset=false){
  realPages.forEach((p,i)=>{if(seen.has(p.cat))return;seen.add(p.cat);const group=rows.filter(o=>o.category===p.cat);toc.add(new Option(p.cat+' · '+group.filter(o=>o.count>0).length+'/'+group.length+' · p. '+(i+1),String(i+1)))});
  for(let a of cache.values())a.map?.dispose();cache.clear();queue=[];tocHits=[];pages=realPages.length+1;cur=0;t=0;scrub=null;resize()
 }
+function refreshFromParent(force=false){
+ if(!live)return;
+ if(busy||drag||scrub||($('zoom').open&&!force)){pendingRefresh=true;return;}
+ pendingRefresh=false;
+ const all=session.sets[edition]||[];
+ if(JSON.stringify(all)===snapshotSignature)return;
+ const pageIndex=spread?cur*2:cur,wasOpen=opened,wasZoom=$('zoom').open,selectedId=items[zoomIndex]?.id;
+ refresh(false,all);
+ opened=wasOpen;
+ if(wasOpen===1){cur=Math.min(max(),spread?Math.ceil(pageIndex/2):pageIndex);t=0;draw()}
+ if(wasZoom){const j=items.findIndex(o=>o?.id===selectedId&&o.count>0);
+  if(j>=0)zoom(Math.floor(j/9),j%9,false);else $('zoom').close();}
+}
 $('toc').onchange=()=>{const v=$('toc').value;if(v!=='')window.MFBook.goToPage(Number(v));$('toc').value=''};
-$('cat').onchange=$('rare').onchange=()=>{refresh();if(opened===1&&pages>1)window.MFBook.goToPage(1)};$('edition').onchange=()=>{edition=$('edition').selectedIndex;opened=0;refresh(true)}
-window.addEventListener('keydown',e=>{if($('zoom').open||['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);if(e.key==='Escape'){if(drag)release({pointerId:drag.id},true);else commit(true)}})
+$('cat').onchange=$('rare').onchange=()=>{refresh();if(opened===1&&pages>1)window.MFBook.goToPage(1)};$('edition').onchange=()=>{edition=$('edition').selectedIndex;if(live)session.selectEdition?.(edition);opened=0;refresh(true)}
+window.addEventListener('keydown',e=>{if($('zoom').open||['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);if(e.key==='Escape'){if(drag)release({pointerId:drag.id},true);else if(scrub)commit(true);else if(live&&!busy)session.close?.()}})
 await Promise.all(covers.map(i=>new Promise((res,rej)=>{i.onload=res;i.onerror=rej;if(i.complete&&i.naturalWidth)res()})))
 try{T=dep;init()}catch(e){console.error(e);R=null}
 refreshInit()
-function refreshInit(){canvas2=!R;refresh(true);fallback(canvas2);new ResizeObserver(resize).observe(stage)}
-window.MFBook={stopAudio,setCards(data,index=edition){if(real)return;sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
+function refreshInit(){canvas2=!R||(live&&session.preferred2D);$('edition').selectedIndex=edition;refresh(true);fallback(canvas2);new ResizeObserver(resize).observe(stage)}
+function disposeBook(){if(disposed)return;stopAudio();disposed=true;queue=[];for(const e of cache.values())e.map?.dispose();cache.clear();try{R?.dispose();R?.forceContextLoss()}catch(e){}R=null}
+window.MFBook={dispose:disposeBook,stopAudio,selectEdition(i){if(!live||busy||drag||i===edition||i===1&&!session.allowPop)return;$('edition').selectedIndex=i;$('edition').onchange()},refreshFromParent,resumeAfterActions(){refreshFromParent(true)},setCards(data,index=edition){if(real)return;sets[index]=data;refresh(true)},progress,commit,turn,toggle,fallback,goToPage(i){if(busy)return;opened=1;t=0;cur=Math.max(0,Math.min(max(),spread?Math.ceil(i/2):i));draw()},state:()=>({cur,opened,t,spread,canvas2,pages,busy})}
 document.body.dataset.ready=R?'3D':'2D'
-if(real)requestAnimationFrame(animateCards)
-gl.addEventListener('webglcontextlost',e=>{e.preventDefault();R=null;for(const entry of cache.values())entry.map?.dispose();cache.clear();fallback(true);document.body.dataset.ready='2D'})
+if(real)requestAnimationFrame(animateCards);if(live)session.ready?.()
+gl.addEventListener('webglcontextlost',e=>{e.preventDefault();if(disposed)return;R=null;for(const entry of cache.values())entry.map?.dispose();cache.clear();fallback(true);document.body.dataset.ready='2D'})
 
 
 
