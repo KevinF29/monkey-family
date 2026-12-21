@@ -10,13 +10,20 @@ main{width:100%;flex:1;min-height:0;position:relative;touch-action:none;cursor:g
 canvas{display:block;width:100%;height:100%}footer{padding:10px 0 20px;flex-direction:column}small{color:#c3b4cf;letter-spacing:.3px}input{width:min(60vw,320px);accent-color:#edc681}
 dialog{background:#21192c;color:white;text-align:center;border:1px solid #efcc8d;border-radius:16px}dialog canvas{height:min(64vh,105vw);width:auto;touch-action:none;cursor:grab}dialog::backdrop{background:#080413c9}
 @media(max-width:740px){header{padding:9px 0;gap:5px}b{width:100%;text-align:center;font-size:15px}button,select{padding:9px;font-size:12px;max-width:31vw}small{font-size:11px}footer{gap:6px;padding:4px 0 14px}}
+/* Le classeur officiel privilégie la surface de lecture. Les outils de test restent accessibles dans le prototype. */
+body.live-clean header{display:none}
+body.live-clean footer{width:100%;padding:3px 8px max(8px,env(safe-area-inset-bottom,0px));gap:4px;flex:none}
+body.live-clean footer #testLabel,body.live-clean footer #prev,body.live-clean footer #go,body.live-clean footer #next,body.live-clean footer #slide,body.live-clean footer small:last-child{display:none}
+body.live-clean[data-ready="3D"] #status,body.live-clean[data-ready="2D"] #status{display:none}
+body.live-clean:not([data-ready="3D"]):not([data-ready="2D"]) #homeToc{display:none}
+body.live-clean #homeToc{min-height:44px;padding:8px 20px;max-width:none;font-size:14px;color:#edc681}
 </style>
 <header><b>MONKEY FAMILY · TEST</b><select id="edition" aria-label="Collection"><option>Classique</option><option>Pop-Culture</option></select><select id="cat" aria-label="Catégorie"></select><select id="rare" aria-label="Rareté"></select><button id="mode">2D</button><select id="toc" aria-label="Sommaire" hidden></select></header>
 <main id="stage"><canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas></main>
 <footer><small id="testLabel">Cartes fictives · aucune modification de ta collection</small><small id="status">Préparation du classeur…</small><nav><button id="prev" aria-label="Page précédente">←</button><button id="go">Ouvrir</button><button id="next" aria-label="Page suivante">→</button><button id="homeToc">Sommaire</button></nav>
 <input id="slide" aria-label="Progression du geste" type="range" min="0" max="100" value="0"><small>Glissez pour tourner · Touchez une carte pour l’agrandir</small></footer>
 <dialog id="zoom"><canvas width="480" height="672" id="big"></canvas><p id="caption"></p><nav><button id="zoomPrev" aria-label="Carte précédente">←</button><button id="exit">Fermer</button><button id="zoomNext" aria-label="Carte suivante">→</button></nav><button id="cardActions" hidden>Détails · Recycler</button><small>Glissez pour changer de carte</small></dialog>
-<script>window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
+<script>if(new URLSearchParams(location.search).get("collection")==="live")document.body.classList.add("live-clean");window.addEventListener("unhandledrejection",()=>{if(!document.body.dataset.ready)document.getElementById("status").textContent="Chargement impossible. Vérifie ta connexion puis actualise la page."});</script>
 <script type="module">import * as dep from '../lib/three-r160.module.min.js';const $=s=>document.getElementById(s),stage=$('stage'),flat=$('flat'),gl=$('gl'),PI=Math.PI,clamp=x=>Math.max(0,Math.min(1,x))
 const collectionMode=new URLSearchParams(location.search).get("collection"),live=collectionMode==="live",real=live||collectionMode==="real";let session=null;
 if(real){try{session=window.parent!==window?(live?window.parent.MF_BINDER_LIVE_SESSION?.(window):window.parent.MF_BINDER_TEST_SESSION?.(window)):null}catch(e){}if(!session){document.getElementById("status").textContent=live?"Ouvre le classeur depuis Monkey Family.":"Ouvre ce test depuis ton espace Admin connecté.";document.body.dataset.ready="blocked";throw Error("Admin requis")}document.getElementById("testLabel").textContent="Ta collection · lecture seule";document.getElementById("toc").hidden=false;if(live){document.querySelector("header b").textContent="MONKEY FAMILY";document.getElementById("testLabel").hidden=true;if(!session.allowPop)document.getElementById("edition").options[1].remove();}}
@@ -57,10 +64,17 @@ function summaryPaint(c){
  c.fillStyle='#ffffff';c.fillRect(0,0,720,1008);
  c.strokeStyle='#d5bc8d';c.lineWidth=2;c.strokeRect(12,12,696,984);
  c.fillStyle='#80561c';c.font='bold 43px Georgia';c.textAlign='center';c.fillText('SOMMAIRE',360,65);
- c.font='25px system-ui';c.fillStyle='#44374c';c.fillText((edition?'Pop-Culture':'Classique')+' · '+tocTotal.got+' / '+tocTotal.total+' cartes',360,106);
- c.fillStyle='#80561c';c.textAlign='left';c.font='bold 24px system-ui';c.fillText('FAMILLES',35,153);
- const nr=Math.ceil(tocRarities.length/2),ng=tocGroups.length,groupH=Math.min(54,Math.max(28,(820-nr*50-52)/Math.max(1,ng)));
- let y=169;
+ if(live){
+  const options=[{label:'Classique',type:'edition',name:'0',active:edition===0}];
+  if(session.allowPop)options.push({label:'Pop-Culture',type:'edition',name:'1',active:edition===1});
+  if(R)options.push({label:canvas2?'Passer en 3D':'Passer en 2D',type:'mode',name:'mode',active:false});
+  const w=Math.min(248,(656-(options.length-1)*10)/options.length),start=(720-(options.length*w+(options.length-1)*10))/2;
+  options.forEach((o,j)=>{const x=start+j*(w+10),yy=77;c.fillStyle=o.active?'#80561c':'#f4f0f6';c.fillRect(x,yy,w,42);c.strokeStyle='#d5bc8d';c.strokeRect(x,yy,w,42);c.fillStyle=o.active?'#fff':'#44374c';c.font='bold 23px system-ui';c.fillText(o.label,x+w/2,yy+28,w-10);tocHits.push({x,y:yy,w,h:42,type:o.type,name:o.name});});
+ }
+ c.font='25px system-ui';c.fillStyle='#44374c';c.fillText((edition?'Pop-Culture':'Classique')+' · '+tocTotal.got+' / '+tocTotal.total+' cartes',360,live?151:106);
+ c.fillStyle='#80561c';c.textAlign='left';c.font='bold 24px system-ui';c.fillText('FAMILLES',35,live?190:153);
+ const nr=Math.ceil(tocRarities.length/2),ng=tocGroups.length,groupH=Math.min(54,Math.max(28,((live?780:820)-nr*50-52)/Math.max(1,ng)));
+ let y=live?206:169;
  function label(name,x,yy,width){c.font='bold 25px system-ui';if(c.measureText(name).width>width)c.font='bold 20px system-ui';c.fillText(name,x,yy,width)}
  for(const item of tocGroups){
   c.fillStyle='#f4f0f6';c.fillRect(32,y,656,groupH-5);
@@ -83,6 +97,11 @@ function summaryPaint(c){
 function tocTap(u,v){
  const hit=tocHits.find(r=>u*720>=r.x&&u*720<r.x+r.w&&v*1008>=r.y&&v*1008<r.y+r.h);
  if(!hit)return;
+ if(hit.type==='edition'){
+  const next=Number(hit.name);if(next===edition||next===1&&!session.allowPop)return;
+  $('edition').selectedIndex=next;$('edition').onchange();opened=1;t=0;draw();return;
+ }
+ if(hit.type==='mode'){$('mode').onclick();return;}
  $('cat').value='';$('rare').value=hit.type==='rare'?hit.name:'';
  refresh();
  const i=hit.type==='cat'?realPages.findIndex(p=>p.cat===hit.name)+1:1;
@@ -171,7 +190,7 @@ function draw(){
  for(let [i,e]of cache)if(i<L||i>c){e.map?.dispose();cache.delete(i)}
  if(canvas2){
  let ctx=flat.getContext('2d');flat.width=w*1.5;flat.height=h*1.5;ctx.scale(1.5,1.5);clicks=[]
- let W=Math.min(w/(spread&&opened?2.16:1.13),h*.68),H=W*1.4,Y=(h-H)/2
+ let W=Math.min(w/(spread&&opened?(live?2.12:2.16):(live?1.07:1.13)),h*(live?.69:.68)),H=W*1.4,Y=(h-H)/2
  function paint(i,x,scale=1){if(i<0||i>=pages||scale<=0)return;ctx.fillStyle='#2e1d45';ctx.fillRect(x-4,Y-5,W*scale+8,H+10);let im=page(i).a;if(i===0){ctx.drawImage(im,x,Y,W*scale,H);clicks.push([x,Y,W*scale,H,i]);return}for(let k=0;k<9;k++){let u=k%3,v=Math.floor(k/3);ctx.drawImage(im,u*240,v*336,240,336,x+u*W*scale/3+2,Y+v*H/3+2,Math.max(1,W*scale/3-4),H/3-4)}clicks.push([x,Y,W*scale,H,i])}
  if(opened<.5)ctx.drawImage(covers[edition],(w-W)/2,Y,W,H)
  else{let x=spread?w/2+6:(w-W)/2;if(spread)paint(L,x-W-12);paint(c,x);paint(a,x,Math.cos(PI*flip));if(flip>.5)paint(b,x-12+W*Math.cos(PI*flip),-Math.cos(PI*flip))}
@@ -184,13 +203,13 @@ function draw(){
  for(const name of ['CardEdges','Lip','Sleeves'])leaf.getObjectByName(name).visible=!plain;
  if(plain)assign(summaryMesh,a);else assign(front,a);assign(back,b);assign(right,c);if(left.visible&&spread)assign(left.getObjectByName('Slots_B'),L)
  bend(leaf,flip);leaf.position.y=-.014*flip**8;for(const m of scene.getObjectByName("Base").children)if(m.name.startsWith("Next_"))m.position.y=.03*flip**8
- let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max(3.83+.24*(1-opened)+(spread?.41*Math.sin(flip*PI):0)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:2.96+.64*(1-opened))/aspect)
+ let aspect=w/h,center=spread?2.5*(1-opened):2.55,half=Math.max((live?3.75:3.83)+.24*(1-opened)+(spread?.41*Math.sin(flip*PI):0)+.57*Math.sin(opened*PI),(spread?3.14+opened*2.52:(live?2.84:2.96)+.64*(1-opened))/aspect)
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.position.set(center+.87*(1-opened),17,2.9+1.2*(1-opened));camera.lookAt(center,0,0);camera.updateProjectionMatrix();R.render(scene,camera)
  }
  for(let id of ['cat','rare','edition','mode','slide','toc'])$(id).disabled=busy||!!drag||id==='mode'&&!R||id==='slide'&&opened===1&&!max();
  $('status').textContent=opened===0?'Collection  /  '+(edition?'Pop-Culture':'Classique'):cur===0?'Sommaire · '+tocTotal.got+' / '+tocTotal.total+' cartes':(spread?'Page'+(a<pages?'s ':' ')+(a-1)+(a<pages?' – '+a:''):'Page '+cur)+'  /  '+(pages-1)
  if(opened===1&&cur>0&&realPages.length){let p=realPages[Math.min((spread?a-1:cur)-1,realPages.length-1)];if(p)$('status').textContent+=' · '+p.cat+' '+p.part+'/'+p.parts}
- $('homeToc').disabled=busy||!opened||cur===0;$('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
+ $('homeToc').disabled=live?(busy||!!drag||!!scrub||opened===1&&cur===0&&!$('cat').value&&!$('rare').value):(busy||!opened||cur===0);$('go').textContent=opened?'Fermer':'Ouvrir';$('prev').disabled=!opened||cur===0;$('next').disabled=!opened||cur>=max()
  $('slide').value=Math.round((opened===1?t:opened)*100)
 }
 
@@ -275,7 +294,7 @@ function release(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;let d=dr
  else if(d.open){let to=cancel?0:+(opened>.43);motion(opened,to,450,x=>opened=x,()=>opened=to)}
  else settle(cancel?+(d.dir<0):+(t>.5))}
 stage.onpointerup=e=>release(e);stage.onpointercancel=e=>release(e,true)
-$('homeToc').onclick=()=>window.MFBook.goToPage(0);$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);$('go').onclick=toggle;$('exit').onclick=()=>$('zoom').close()
+$('homeToc').onclick=()=>{if(!live)return window.MFBook.goToPage(0);if(busy||drag||scrub)return;if($('cat').value||$('rare').value){$('cat').value='';$('rare').value='';refresh();}if(!opened)toggle();else window.MFBook.goToPage(0);};$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);$('go').onclick=toggle;$('exit').onclick=()=>$('zoom').close()
 let scrub=null
 function progress(v){
  if(busy||opened===1&&max()===0)return
