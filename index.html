@@ -389,6 +389,8 @@ body.kb .social{bottom:auto}
 .rkpct{display:block;margin-top:3px;font:700 12px var(--ui);font-style:normal;color:#ffd98a}
 .rkpct.full{color:#7dff9b}
 .rklist{display:grid;gap:10px}
+.seg.rkseg{width:min(340px,100%);justify-self:center;background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.2)}.seg.rkseg[hidden]{display:none}.seg.rkseg button{color:#e9e4f2;min-height:40px}.seg.rkseg button[aria-pressed="true"]{background:#ffd98a;color:#241a05}
+.rkmeta .popbadge{display:none}
 .btn{appearance:none;border:1px solid var(--line);background:var(--field);color:var(--fg);border-radius:10px;padding:11px 16px;font:600 15px var(--ui);cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-size:16px;padding:12px 20px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -1035,6 +1037,7 @@ button.slot.pick.ok{border-color:#2f9e63;background:rgba(63,191,127,.14)}
 <div id="rank" class="shop" role="dialog" aria-modal="true" aria-label="Classement" hidden>
   <div class="shopbox">
     <div class="shophead"><b>Classement</b><span class="shopbal" id="rankSub"></span><button class="bbtn" id="rankClose" type="button" aria-label="Fermer le classement">✕</button></div>
+    <div class="seg rkseg" id="rankSeg" role="group" aria-label="Choisir le classement" hidden><button type="button" aria-pressed="true">Classique</button><button type="button" data-pop="1" aria-pressed="false">Pop-Culture</button></div>
     <div class="shopbody" id="rankBody"></div>
   </div>
 </div>
@@ -5085,14 +5088,20 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
     setTimeout(()=>{if(CLOUD)refresh();},0);
     return {refresh,show,hide,status:()=>ST};})();
   window.MF_PACK_IMG=()=>SEASON&&SKINS[SEASON]?SKINS[SEASON].src[0]:PACK_SRC[0];  // image du booster normal (Coffre du Temple, coffre.js)
-  const BOARD=(function(){const root=$("rank");let open=false,players={};
+  const BOARD=(function(){const root=$("rank");let open=false,players={},pop=false;
+    const popOn=()=>!!(window.MF_POP&&MF_POP.enabled());
+    $("rankSeg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;pop=!!b.dataset.pop;render();$("rankBody").scrollTop=0;});
     function update(p){players=p;if(open)render();}
     function render(){
+      $("rankSeg").hidden=!popOn();if(!popOn())pop=false;
+      $("rankSeg").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(!!b.dataset.pop===pop)));
       const me=UID?{id:UID,...publicStats(),...(players[UID]||{}),...publicStats()}:null;
-      const rows=Object.entries(players).map(([id,v])=>({id,...v})).filter(v=>typeof v.unique==="number"&&v.id!==UID&&!v.paused);  // compte en pause : hors du classement
+      let rows=Object.entries(players).map(([id,v])=>({id,...v})).filter(v=>typeof v.unique==="number"&&v.id!==UID&&!v.paused);  // compte en pause : hors du classement
       if(me&&!ADMIN)rows.push(me);  // the admin is not ranked, even on their own screen
+      // extension Pop-Culture : mêmes règles, avec les chiffres publiés par le serveur (players/<uid>.pop)
+      if(pop)rows=rows.map(v=>({id:v.id,unique:0,cards:0,opened:0,by:{},...(v.pop||{})}));
       // égalité de cartes différentes : la plus haute rareté possédée, puis son nombre (et ainsi de suite en descendant), puis le total de cartes et les boosters ouverts
-      const TOPR=["Originel","Secret","Mythique","Légendaire","Épique","Rare","Peu commune","Commune"],nb=(r,t)=>+(r.by&&r.by[t])||0;
+      const TOPR=pop?["ultime-secrete","secret","legendaire","epique","ultra-rare","super-rare","rare"]:["Originel","Secret","Mythique","Légendaire","Épique","Rare","Peu commune","Commune"],nb=(r,t)=>+(r.by&&r.by[t])||0;
       const byRar=(a,b)=>{for(const t of TOPR){const d=nb(b,t)-nb(a,t);if(d)return d;}return 0;};
       rows.sort((a,b)=>b.unique-a.unique||byRar(a,b)||(b.cards||0)-(a.cards||0)||(b.opened||0)-(a.opened||0));
       $("rankSub").textContent=rows.length?`${rows.length} joueur${rows.length>1?"s":""}`:"";
@@ -5100,10 +5109,10 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       if(!DB||!UID){B.innerHTML=`<p class="shint">Le classement s'affiche quand la page est connectée à ton compte.</p>`;return;}
       if(!rows.length){B.innerHTML=`<p class="shint">Personne au classement pour l'instant.</p>`;return;}
       const medal=i=>["🥇","🥈","🥉"][i]||String(i+1);
-      const top=["Originel","Secret","Mythique","Légendaire"];
-      const NB=CARDS.filter(c=>!c.excl).length;  // only booster cards count, not the exclusives
+      const top=pop?["ultime-secrete","secret","legendaire"]:["Originel","Secret","Mythique","Légendaire"],pill=t=>pop?MF_POP.rarityPill(t):rpill(t);
+      const NB=pop?Math.max(1,...rows.map(r=>+r.total||0)):CARDS.filter(c=>!c.excl).length;  // only booster cards count, not the exclusives
       B.innerHTML=`<div class="rklist">${rows.map((r,i)=>{const pct=Math.min(100,Math.floor(100*r.unique/NB));  // arrondi vers le bas : 100 % seulement quand la collection est finie
-        const chips=top.filter(t=>r.by&&r.by[t]).map(t=>`${rpill(t)} ×${r.by[t]}`).join(" ");
+        const chips=top.filter(t=>r.by&&r.by[t]).map(t=>`${pill(t)} ×${r.by[t]}`).join(" ");
         return `<div class="rkrow${r.id===UID?" me":""}"><span class="rkpos">${medal(i)}</span><div style="min-width:0"><div class="rkname">${esc(r.id===UID?(PREFS.pseudo||"Toi")+" (toi)":SOCIAL.nameOf(r.id))}</div>
           <div class="rkbar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="rkmeta">${r.opened||0} booster${(r.opened||0)>1?"s":""} ouvert${(r.opened||0)>1?"s":""}${chips?" · "+chips:""}</div></div>
           <span class="rkn">${r.unique}<small>/ ${NB}</small><em class="rkpct${pct>=100?" full":""}">${pct} %</em></span></div>`;}).join("")}</div>`;}
