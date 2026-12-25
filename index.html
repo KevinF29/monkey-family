@@ -4876,8 +4876,8 @@ const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
         const t=x.kind==="want"?`${who} cherche <b>${esc(c.name.trim())}</b> ${rpill(c.rarity)} · offres dès ${fmt(+x.price||0)} 🍌`
           :`${who} a acheté <b>${esc(c.name.trim())}</b> ${rpill(c.rarity)} à <b>${esc(nameOf(x.with))}</b> pour ${fmt(+x.price||0)} 🍌`;
         return `<div class="fitem"><span class="fi" aria-hidden="true">${x.kind==="want"?"🔎":"🤝"}</span><p>${t}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
-      if(x.kind==="pop_pull"){if(!(window.MF_POP&&MF_POP.card(x.card)))return "";const pc=MF_POP.card(x.card);
-        return `<div class="fitem"><span class="fi" aria-hidden="true">🍿</span><p>${who} a tiré une carte ${MF_POP.rarityPill(String(x.rarity||""))}${pc?` : <b>${esc(pc.name)}</b>`:""}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
+      if(x.kind==="pop_pull"){if(!window.MF_POP)return "";  // nom de la carte masqué : seulement la rareté
+        return `<div class="fitem"><span class="fi" aria-hidden="true">🍿</span><p>${who} a tiré une carte ${MF_POP.rarityPill(String(x.rarity||""))}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;}
       if(x.kind==="pull")return `<div class="fitem"><span class="fi" aria-hidden="true">${icon(String(x.rarity||""))}</span><p>${who} a tiré une carte ${rpill(String(x.rarity||""))}<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
       if(x.kind==="complete"&&x.cat===ULT_CAT)return `<div class="fitem"><span class="fi" aria-hidden="true">👑</span><p>${who} a complété <b>toute la collection</b> et décroché la carte ultime !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
       if(x.kind==="slot"&&x.k==="3:singe")return `<div class="fitem"><span class="fi" aria-hidden="true">🎰</span><p>${who} a touché le <b>JACKPOT</b> à la Banana Machine : 7 boosters !<br><small>${ago(x.t)}</small></p>${reacts(x)}</div>`;
